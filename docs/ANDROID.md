@@ -2,6 +2,10 @@
 
 本文以 Linux 主机上的 Bash 为例，命令从引擎仓库根目录执行。Android 工程将选定项目的 C++ 玩法编入 `libmikanengine.so`，通过 SDL3 和 Vulkan 运行。相关文档见[文档入口](README.md)、[Linux 构建](LINUX.md)、[移植说明](PORTING.md)及 [Pixel Hop Twins 模板](../templates/pixel-hop-twins/README.md)。
 
+安卓游戏窗口通过 `SDL_WINDOW_FULLSCREEN` 与 Activity 的沉浸式系统栏保持一致；只在 Java 层临时隐藏系统栏，可能被 SDL 启动时排队的窗口样式请求覆盖。启动主题也声明全屏，返回前台时重新应用系统栏隐藏。用户仍可通过系统手势临时显示导航栏。
+
+游戏 HUD 应使用安全区布局避开刘海和系统遮挡；死亡等全屏遮罩使用独立的全视口 Canvas，并为遮罩和文字保存伸展/居中锚点。仅让 Canvas 随窗口伸展，不会自动把固定宽度的子矩形变成全屏。
+
 ## 工具版本与依赖
 
 | 项目 | 当前仓库配置 |
@@ -68,7 +72,7 @@ cmake -DGLSL_DIR="$PWD/engine/shaders/glsl" \
 
 ## Assimp 动态库
 
-默认路径是 `android/app/libs/arm64-v8a/libassimp.so`。Gradle 属性 `mikanAssimpLibrary` 可以指定其他同名动态库；设置后，原生链接与 APK 收集均使用该文件。当前 Android 共享运行时仍链接 Assimp，2D 项目也需要满足该链接依赖。
+默认路径是 `android/app/libs/arm64-v8a/libassimp.so`。Gradle 属性 `mikanAssimpLibrary` 可以指定其他同名动态库；设置后，原生链接与 APK 收集均使用该文件。这只在启用模型导入时需要；独立 2D 项目默认不链接、不打包 Assimp，可跳过本小节。
 
 已有兼容库时，可在构建命令中传入绝对路径。
 
@@ -189,3 +193,22 @@ gradle -p android :app:assembleDebug \
 ```
 
 该环境文件配置 JDK 21、Gradle 8.13、SDK 36、NDK r28c 及缓存目录。文档命令覆盖构建与检查流程，真机结果以对应设备的运行记录为准。
+
+### Optional runtime data and model import
+
+Standalone 2D packages no longer include `engine/fonts/simhei.ttf` or the editor's
+`i18n/en-US.json` by default. Project bitmap fonts are independent. Default debug
+text uses installed platform fonts (DirectWrite on Windows, Noto/Roboto on Android,
+Noto/DejaVu on Linux). An explicitly requested font can still be selected through
+`project.json` assets, e.g. `engine/fonts/simhei.ttf`, and loaded by its asset path.
+The same applies to an explicitly needed engine language pack.
+
+Assimp defaults to OFF for `runtimeProfile: "2d"` and ON for full/editor builds.
+Declare `"nativeDependencies": {"assimp": true}` in the project to opt in, or
+`false` to exclude model import in a full runtime. CMake overrides are
+`-DMIKAN_ENABLE_ASSIMP=AUTO|ON|OFF`; Android Gradle overrides are
+`-PmikanAssimp=true|false`. Disabling removes both importer linkage and the shared
+library, including stale copies in `jniLibs`; model import calls then report an
+unsupported-feature error rather than pretending to load. This switch disables
+ModelLoader's mesh/animation import API, including its PMX import route. Retain
+Assimp for projects using that API. It does not strip unrelated 3D engine code.

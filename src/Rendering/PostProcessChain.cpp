@@ -1,6 +1,9 @@
 #include "Rendering/PostProcessChain.h"
+#include <json.hpp>
+#include <cmath>
 #include "Core/EngineGlobal.h"
 #include "Core/EngineConfig.h"
+#include "Core/ProjectManager.h"
 #include "Core/VulkanContext.h"
 #include "Core/Log.h"
 #include "Core/VulkanManager.h"
@@ -508,6 +511,26 @@ bool PostProcessChain::LoadFromJson(const std::string& path, bool preserveRuntim
         }
         def.before = ExtractString(obj, "before");
         def.group = ExtractString(obj, "group");
+        if (const size_t value = FindKeyValue(obj, "parameters"); value != std::string::npos) {
+            std::string array; size_t end = 0;
+            if (!ExtractBalanced(obj, value, array, end)) return false;
+            try {
+                const auto rows = nlohmann::json::parse(array);
+                if (!rows.is_array() || rows.size() > 11) return false;
+                def.parameterCount=rows.size();
+                for (size_t row=0;row<rows.size();++row) {
+                    if (!rows[row].is_array() || rows[row].size()!=4) return false;
+                    for (size_t col=0;col<4;++col) {
+                        const float parameter=rows[row][col].get<float>();
+                        if (!std::isfinite(parameter)) return false;
+                        def.parameters[row][col]=parameter;
+                    }
+                }
+            } catch (const std::exception& error) {
+                LOGE("[PostProcessChain] invalid parameters for '%s': %s",def.name.c_str(),error.what());
+                return false;
+            }
+        }
         {
             float s = 1.0f;
             if (ExtractFloat(obj, "scale", s)) {
@@ -605,6 +628,18 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
     LOGD("[PostProcessChain] Build begin");
     Cleanup();
     if (m_Passes.empty()) return false;
+    // Explicit file inputs are loaded before command recording consumes them.
+    // Cache by resolved path so projects with equal asset names do not collide.
+    for (const auto& pass : m_Passes) if (pass.enabled) for (const auto& input : pass.inputs) {
+        if (input.source.rfind("texture:", 0) != 0) continue;
+        const auto path=ProjectManager::GetInstance().ResolveAssetPath(input.source.substr(8));
+        const auto name="postprocess:"+path;
+        if (!g_TexturePool || (!g_TexturePool->GetTexture(name) &&
+            !g_TexturePool->LoadTexture2D(name,path,SamplerType::LinearClamp))) {
+            LOGE("[PostProcessChain] Cannot load texture input: %s",path.c_str());
+            return false;
+        }
+    }
     m_FinalRenderPass = finalRenderPass;
     m_Width = workingWidth;
     m_Height = workingHeight;
@@ -620,6 +655,7 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
         if (!def.enabled) continue;
 
         // 末 pass 判定：最后一个启用的 pass 用 finalRenderPass（显示附件）——enable=false 的尾部 pass 不影响
+        if (def.parameterCount>3) rt.quad.SetStaticParameters(def.parameters+3,def.parameterCount-3);
         bool isLast = true;
         for (size_t j = i + 1; j < n; j++) {
             if (m_Passes[j].enabled) { isLast = false; break; }
@@ -738,9 +774,13 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
             }
             rt.quad.Init(m_FinalRenderPass, 0, def.shader.c_str(), maxInputs);
         }
+        if (rt.quad.GetPipeline() == VK_NULL_HANDLE) {
+            LOGE("[PostProcessChain] Cannot build pass '%s' (%s)", def.name.c_str(), def.shader.c_str());
+            Cleanup();
+            return false;
+        }
     }
 
-    m_TriangleDebugDisplay.Init(finalRenderPass, 0, "tonemap.frag.spv.triangle_debug_display.spv", 2);
     m_Built = true;
     LOGD("[PostProcessChain] built %zu passes (working %ux%u)", n, workingWidth, workingHeight);
     return true;
@@ -1002,6 +1042,13 @@ bool PostProcessChain::ResolveSource(const PassInput& in, const ExternalInputs& 
         out.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         return out.view != VK_NULL_HANDLE;
     }
+    if (s.rfind("texture:", 0) == 0) {
+        const auto path=ProjectManager::GetInstance().ResolveAssetPath(s.substr(8));
+        const auto* texture=g_TexturePool?g_TexturePool->GetTexture("postprocess:"+path):nullptr;
+        if (!texture) return false;
+        out.view=texture->imageView;out.sampler=SamplerFor(in);
+        return out.view!=VK_NULL_HANDLE;
+    }
     if (s.rfind("pass:", 0) == 0) {
         std::string target = s.substr(5);
         // 找到具名 pass 在 runtime 中的位置；若其被禁用，则与 pass:before 同语义——
@@ -1040,6 +1087,11 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
 {
     if (!m_Built) return;
     if (g_ShowTriangleDebug && !UsesHardwareRayTracing() && ext.compositeImage && ext.compositeView && finalFB) {
+        if (m_TriangleDebugDisplay.GetPipeline() == VK_NULL_HANDLE) {
+            m_TriangleDebugDisplay.Init(m_FinalRenderPass, 0,
+                "postprocess/tonemap.frag.spv.triangle_debug_display.spv", 2);
+        }
+        if (m_TriangleDebugDisplay.GetPipeline() != VK_NULL_HANDLE) {
         // A dedicated display pass avoids every temporal/AA profile and never
         // samples stale intermediate outputs while the normal chain is bypassed.
         PassInput nearest; nearest.filter = "Nearest";
@@ -1056,6 +1108,7 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
         m_TriangleDebugDisplay.Render(cmd, outputWidth, outputHeight, &ext.pushData);
         vkCmdEndRenderPass(cmd);
         return;
+        }
     }
     const float temporalFrame = static_cast<float>(s_PostProcessTemporalFrame++ % 65536u);
 
@@ -1177,6 +1230,7 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
         // bake also needs its own output extent to keep world texel size and
         // camera-origin snapping identical in the later water composite.
         PostProcessQuad::PushData passPush = ext.pushData;
+        for (size_t parameter=0;parameter<3;++parameter) passPush.parameters[parameter]=def.parameters[parameter];
         if (def.name == "waterline_lens") {
             passPush.frameInfo = ext.waterlinePlane;
         } else {

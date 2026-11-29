@@ -3,6 +3,8 @@
 #include "stb/stb_truetype.h"
 #include "msdfgen/msdfgen.h"
 #include "Rendering/FontAtlas.h"
+#include <fstream>
+#include <iterator>
 #include "Platform/SystemFont.h"
 #include "Rendering/Renderer2D.h"
 #include "Core/EngineConfig.h"
@@ -95,6 +97,23 @@ bool FontAtlas::LoadFontData(const std::string& ttfPath, int& faceIndex) {
         faceIndex = font->faceIndex;
         LOGI("[FontAtlas] Windows system family=%s face=%d", font->family.c_str(), faceIndex);
         return true;
+    }
+#endif
+#ifndef _WIN32
+    if (ttfPath.empty()) {
+        const char* candidates[]={
+#ifdef __ANDROID__
+            "/system/fonts/NotoSansCJK-Regular.ttc", "/system/fonts/NotoSansSC-Regular.otf", "/system/fonts/Roboto-Regular.ttf",
+#else
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/PingFang.ttc",
+#endif
+        };
+        for (const auto* path:candidates) {
+            std::ifstream file(path,std::ios::binary);if(!file)continue;
+            m_FontData.assign(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>());
+            if(!m_FontData.empty()){LOGI("[FontAtlas] Using installed font: %s",path);return true;}
+        }
+        LOGE("[FontAtlas] No installed default font; bitmap fonts remain available");return false;
     }
 #endif
     std::string fullPath = EngineConfig::ResolvePlatformPath(ttfPath);

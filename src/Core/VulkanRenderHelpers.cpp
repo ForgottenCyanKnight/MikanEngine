@@ -11,10 +11,12 @@
 #include "Rendering/PostProcessChain.h"
 #include "Rendering/RenderWorld.h"
 #include "Rendering/Renderer2D.h"
+#include "Rendering/SpriteBloom2D.h"
 #include "Rendering/TextRenderer.h"
 #include "SceneRenderer.h"
 #include "AtmosphereRenderer.h"
 #include "Game/GameManager.h"
+#include "Game/IWorldRenderModule.h"
 #include "UI/Canvas2D.h"
 #include "UI/RuntimeSettingsOverlay.h"
 #include "UI/VoxelHotbar.h"
@@ -279,6 +281,20 @@ void RenderUIOverlay(VkCommandBuffer commandBuffer, uint32_t width, uint32_t hei
                             const VkClearValue* clearValue)
 {
     if (uiPass == VK_NULL_HANDLE || fb == VK_NULL_HANDLE) return;
+    if (gridView == nullptr && ProjectManager::GetInstance().GetManifest().runtimeWorldSprites) {
+        if (auto* world = dynamic_cast<Game::IWorldRenderModule*>(Game::GameManager::GetInstance().GetCurrent())) {
+            world->RecordWorldFrame(commandBuffer, width, height);
+        }
+    }
+    auto& bloom=SpriteBloom2D::GetInstance();
+    auto& spriteRenderer=Renderer2D::GetInstance();
+    bool bloomed=false;
+    if(g_Standalone2DRuntime && swapchainMode && gridView==nullptr && bloom.IsEnabled()) {
+        UI::Canvas2D::GetInstance().SetViewport(width,height);
+        spriteRenderer.SetSwapchainUI(true);spriteRenderer.ResetFrame();
+        bloomed=bloom.RecordWorld(commandBuffer,width,height,spriteRenderer,g_SceneRenderer.GetRenderWorld());
+        spriteRenderer.SetSwapchainUI(false);
+    }
     VkRenderPassBeginInfo rp = {};
     rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     rp.renderPass = uiPass;
@@ -313,8 +329,19 @@ void RenderUIOverlay(VkCommandBuffer commandBuffer, uint32_t width, uint32_t hei
     // 2D 玩法层（世界层/普通精灵）：链后、UI 之前——不经过后处理（tonemap 结果之上直接画），
     // 绕开 G-Buffer/合成路径（该路径曾导致画布不在视口中央）
     UI::Canvas2D::GetInstance().SetViewport(width, height);
-    UI::Canvas2D::GetInstance().RenderWorld(
-        r2d, commandBuffer, g_SceneRenderer.GetRenderWorld());
+    if (gridView == nullptr && ProjectManager::GetInstance().GetManifest().runtimeWorldSprites) {
+        if (auto* world = dynamic_cast<Game::IWorldRenderModule*>(Game::GameManager::GetInstance().GetCurrent())) {
+            if (const auto texture = world->GetWorldFrameTexture()) {
+                r2d.BeginFrame(commandBuffer, UI::Canvas2D::GetInstance().GetUIViewProj(), width, height, false);
+                r2d.DrawSprite({0,0}, {width,height}, texture, {0,1}, {1,0}, {1,1,1,1}, 0);
+                r2d.Flush();
+            }
+        }
+    }
+    if(bloomed)bloom.Composite(commandBuffer,width,height);
+    else UI::Canvas2D::GetInstance().RenderWorld(r2d,commandBuffer,g_SceneRenderer.GetRenderWorld());
+    r2d.BeginFrame(commandBuffer,UI::Canvas2D::GetInstance().GetUIViewProj(),width,height,false);
+    r2d.RenderWorldDebugOverlay(width,height);
     // UI 层（画布 UI + 游戏 UI）
     UI::Canvas2D::GetInstance().RenderUI(
         r2d, commandBuffer, g_SceneRenderer.GetRenderWorld());

@@ -8,11 +8,35 @@
 #include "Platform/Export.h"
 #include <SDL3/SDL.h>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <unordered_map>
 
 namespace Input {
+
+struct PointerId {
+    bool touch = false;
+    std::uint64_t device = 0;
+    std::uint64_t contact = 0;
+    bool operator==(const PointerId& other) const {
+        return touch == other.touch && device == other.device && contact == other.contact;
+    }
+};
+
+enum class PointerPhase { Down, Move, Up, Cancel };
+
+struct PointerState {
+    PointerId id;
+    // Game viewport UV, top-left (0,0), Y down. Unclamped while dragging.
+    glm::vec2 uv;
+};
+
+struct PointerEvent {
+    PointerId id;
+    glm::vec2 uv;
+    PointerPhase phase;
+};
 
 class MIKAN_API InputSystem {
 public:
@@ -22,6 +46,21 @@ public:
     void Update();
     // Retain key edges even when a complete tap occurs between keyboard snapshots.
     void HandleKeyboardEvent(const SDL_KeyboardEvent& event);
+
+    // The runtime routes the same physical contacts as Canvas2D here. A drag
+    // starts inside the game viewport. Touch identity includes device/contact;
+    // the default ID represents the logical mouse's left button.
+    void HandlePointerEvent(PointerId id, glm::vec2 uv, PointerPhase phase);
+    void CancelPointers();
+    // Ordered edges/moves published by Update(), valid until the next Update().
+    // A complete same-frame tap retains Down and Up with their own coordinates.
+    // Consume this batch once per engine frame, not once per physics substep.
+    const std::vector<PointerEvent>& GetPointerEvents() const { return m_pointerEvents; }
+    const std::vector<PointerState>& GetActivePointers() const { return m_activePointers; }
+    // Scroll steps accumulated for the game viewport in this frame. Positive Y
+    // means scrolling up, after applying the device's natural-scroll direction.
+    void HandleScrollEvent(glm::vec2 steps);
+    glm::vec2 GetScrollDelta() const { return m_scrollDelta; }
 
     // ===== 动作查询(布尔)=====
     bool IsDown(const char* action) const;     // 按住
@@ -87,6 +126,12 @@ private:
     // 鼠标按钮状态(1..5)
     bool m_mouseDown[6] = {};
     bool m_mousePrev[6] = {};
+
+    std::vector<PointerState> m_activePointers;
+    std::vector<PointerEvent> m_pendingPointerEvents;
+    std::vector<PointerEvent> m_pointerEvents;
+    glm::vec2 m_pendingScrollDelta{0.0f};
+    glm::vec2 m_scrollDelta{0.0f};
 
     bool m_syntheticEnabled = false;
     glm::vec2 m_syntheticMove = glm::vec2(0.0f);

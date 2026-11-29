@@ -9,6 +9,7 @@
 #include <cfloat>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -23,6 +24,18 @@
 namespace {
 
 uint64_t g_renderWorldExtractionSerial = 0;
+
+template<class T>
+ECS::ComponentType CaptureSlot(ECS::Coordinator& coordinator)
+{
+    try { return coordinator.GetComponentType<T>(); }
+    catch (const std::logic_error&) { return ECS::MAX_COMPONENTS; }
+}
+
+bool HasCaptureComponent(const ECS::Signature& signature, ECS::ComponentType slot)
+{
+    return slot < ECS::MAX_COMPONENTS && signature.test(slot);
+}
 
 class CaptureRevisionBuilder {
 public:
@@ -195,6 +208,9 @@ uint64_t HashCamera2D(const ECS::Camera2DComponent& value)
 {
     CaptureRevisionBuilder hash;
     hash.AddScalar(value.enabled);
+    hash.AddVec2(value.center);
+    hash.AddScalar(value.zoom);
+    hash.AddScalar(value.rotationRadians);
     return hash.Finish();
 }
 
@@ -235,6 +251,8 @@ uint64_t HashSprite(const ECS::Sprite2DComponent& value)
     hash.AddVec2(value.uv0);
     hash.AddVec2(value.uv1);
     hash.AddVec4(value.color);
+    hash.AddScalar(static_cast<uint8_t>(value.colorMode));
+    hash.AddScalar(static_cast<uint8_t>(value.blendMode));
     hash.AddString(value.texture);
     hash.AddScalar(value.layer);
     hash.AddVec2(value.anchorMin);
@@ -418,12 +436,19 @@ bool PrepareComponentCapture(RenderWorld& out,
                              bool present,
                              uint64_t revision)
 {
+    if (!present) {
+        // Most 2D entities have no mesh/material/terrain/etc. Once absent,
+        // their revision is already zero; avoid rewriting all those slots on
+        // every frame. A removal still clears the old capture fingerprint.
+        const auto index = static_cast<std::size_t>(component);
+        if (snapshot.capturedComponentPresence[index] != 0)
+            snapshot.SetCaptureRevision(component, false, 0);
+        return false;
+    }
     const bool reuse = out.incrementalCaptureUsed &&
         snapshot.HasMatchingCaptureRevision(component, present, revision);
-    if (present) {
-        if (reuse) ++out.reusedComponentCount;
-        else ++out.recomputedComponentCount;
-    }
+    if (reuse) ++out.reusedComponentCount;
+    else ++out.recomputedComponentCount;
     snapshot.SetCaptureRevision(component, present, revision);
     return reuse;
 }
@@ -628,13 +653,47 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
     out.terrains.reserve(hierarchy.size());
     out.waters.reserve(hierarchy.size());
 
-    std::unordered_map<ECS::Entity, size_t> captureIndices;
-    captureIndices.reserve(out.hierarchyEntities.size());
+    // Resolve component slots once per capture, never in a static cache:
+    // game modules can unregister/reuse slots or recreate the coordinator.
+    struct ComponentSlots {
+        ECS::ComponentType transform,mesh,material,render,voxel,animator,vmd,
+            camera,camera2D,light,canvas,sprite,button,text,slice9,tilemap,
+            terrain,water,skybox,cloud,collider,rigidBody;
+    };
+    const ComponentSlots slots{
+        CaptureSlot<ECS::TransformComponent>(coordinator),
+        CaptureSlot<ECS::MeshComponent>(coordinator),
+        CaptureSlot<ECS::MaterialComponent>(coordinator),
+        CaptureSlot<ECS::RenderComponent>(coordinator),
+        CaptureSlot<ECS::VoxModelComponent>(coordinator),
+        CaptureSlot<ECS::AnimatorComponent>(coordinator),
+        CaptureSlot<ECS::VmdPlayerComponent>(coordinator),
+        CaptureSlot<ECS::CameraComponent>(coordinator),
+        CaptureSlot<ECS::Camera2DComponent>(coordinator),
+        CaptureSlot<ECS::LightComponent>(coordinator),
+        CaptureSlot<ECS::Canvas2DComponent>(coordinator),
+        CaptureSlot<ECS::Sprite2DComponent>(coordinator),
+        CaptureSlot<ECS::ButtonComponent>(coordinator),
+        CaptureSlot<ECS::TextComponent>(coordinator),
+        CaptureSlot<ECS::Slice9Component>(coordinator),
+        CaptureSlot<ECS::TilemapComponent>(coordinator),
+        CaptureSlot<ECS::TerrainComponent>(coordinator),
+        CaptureSlot<ECS::WaterComponent>(coordinator),
+        CaptureSlot<ECS::SkyboxComponent>(coordinator),
+        CaptureSlot<ECS::CloudVolumeComponent>(coordinator),
+        CaptureSlot<ECS::ColliderComponent>(coordinator),
+        CaptureSlot<ECS::RigidBodyComponent>(coordinator)};
+
+    // Entity IDs are bounded by MAX_ENTITIES. A flat local lookup avoids
+    // allocating/freeing thousands of hash nodes on every rendered frame.
+    std::array<uint32_t, ECS::MAX_ENTITIES> captureIndices;
+    constexpr uint32_t noCaptureIndex = std::numeric_limits<uint32_t>::max();
+    captureIndices.fill(noCaptureIndex);
     size_t entityWriteIndex = 0;
     for (const ECS::Entity entity : out.hierarchyEntities) {
+        if (entity >= ECS::MAX_ENTITIES) continue;
         RenderWorldEntity& snapshot = out.entities[entityWriteIndex++];
         const bool previousHasTransform = snapshot.capturedTransformHasTransform;
-        const ECS::Entity previousParent = snapshot.parent;
         const uint32_t previousLocalTransformVersion =
             snapshot.capturedTransformLocalVersion;
         const uint64_t previousParentWorldVersion =
@@ -645,30 +704,33 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
         const bool previousParentHasTransform =
             snapshot.capturedTransformParentHasTransform;
 
-        snapshot.ResetForBuild(out.incrementalCaptureUsed);
+        // BeginBuild already reset frame ownership while retaining capture
+        // fingerprints. Do not reset the same large snapshot record twice.
         snapshot.entity = entity;
         const ECS::Entity parent = scene.GetParent(entity);
         snapshot.parent = (parent != ECS::INVALID_ENTITY && coordinator.IsAlive(parent))
             ? parent
             : ECS::INVALID_ENTITY;
-        captureIndices[entity] = entityWriteIndex - 1;
+        captureIndices[entity] = static_cast<uint32_t>(entityWriteIndex - 1);
+        const ECS::Signature signature = coordinator.GetEntitySignature(entity);
         for (const ECS::Entity child : scene.GetChildren(entity)) {
             if (coordinator.IsAlive(child)) snapshot.children.push_back(child);
         }
         snapshot.visible = scene.IsVisible(entity);
 
         const ECS::TransformComponent* transformComponent = nullptr;
-        if (coordinator.HasComponent<ECS::TransformComponent>(entity)) {
+        if (HasCaptureComponent(signature, slots.transform)) {
             const auto& transform = coordinator.GetComponent<ECS::TransformComponent>(entity);
             transformComponent = &transform;
             snapshot.hasTransform = true;
             bool parentHasTransform = false;
             uint64_t parentWorldVersion = 0;
             if (snapshot.parent != ECS::INVALID_ENTITY) {
-                const auto parentIndex = captureIndices.find(snapshot.parent);
-                if (parentIndex != captureIndices.end()) {
+                const auto parentIndex = snapshot.parent < ECS::MAX_ENTITIES
+                    ? captureIndices[snapshot.parent] : noCaptureIndex;
+                if (parentIndex != noCaptureIndex) {
                     const RenderWorldEntity& parentSnapshot =
-                        out.entities[parentIndex->second];
+                        out.entities[parentIndex];
                     parentHasTransform = parentSnapshot.hasTransform;
                     if (parentHasTransform) {
                         parentWorldVersion = parentSnapshot.capturedTransformWorldVersion;
@@ -686,7 +748,6 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
 
             const uint64_t currentWorldVersion =
                 parentWorldVersion + static_cast<uint64_t>(transform.localVersion);
-            const bool previousParentMatches = previousParent == snapshot.parent;
             const bool capturedParentMatches = previousCapturedParent == snapshot.parent;
             const bool localVersionMatches =
                 previousLocalTransformVersion == transform.localVersion;
@@ -697,7 +758,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             const bool worldVersionMatches = previousWorldVersion == currentWorldVersion;
             const bool reuseTransform =
                 out.incrementalCaptureUsed && previousHasTransform &&
-                previousParentMatches && capturedParentMatches &&
+                capturedParentMatches &&
                 localVersionMatches && parentWorldVersionMatches &&
                 parentTransformPresenceMatches && worldVersionMatches;
             if (reuseTransform) {
@@ -729,7 +790,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.capturedTransformHasTransform = false;
         }
 
-        const bool hasMesh = coordinator.HasComponent<ECS::MeshComponent>(entity);
+        const bool hasMesh = HasCaptureComponent(signature, slots.mesh);
         const uint64_t meshRevision = hasMesh
             ? HashMesh(coordinator.GetComponent<ECS::MeshComponent>(entity)) : 0;
         const bool reuseMesh = PrepareComponentCapture(
@@ -741,7 +802,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.mesh.modelPath = mesh.modelPath;
         }
 
-        const bool hasMaterial = coordinator.HasComponent<ECS::MaterialComponent>(entity);
+        const bool hasMaterial = HasCaptureComponent(signature, slots.material);
         const uint64_t materialRevision = hasMaterial
             ? HashMaterial(coordinator.GetComponent<ECS::MaterialComponent>(entity)) : 0;
         const bool reuseMaterial = PrepareComponentCapture(
@@ -751,9 +812,9 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             CopyMaterial(coordinator.GetComponent<ECS::MaterialComponent>(entity), snapshot.material);
         }
 
-        const bool hasRenderComponent = coordinator.HasComponent<ECS::RenderComponent>(entity);
+        const bool hasRenderComponent = HasCaptureComponent(signature, slots.render);
         const bool forceWireframe = GetGameGraphicsOverrides().wireframe && (hasMesh ||
-            coordinator.HasComponent<ECS::VoxModelComponent>(entity));
+            HasCaptureComponent(signature, slots.voxel));
         const bool hasRenderFlags = hasRenderComponent || forceWireframe;
         const uint64_t renderFlagsRevision = (hasRenderComponent
             ? HashRenderFlags(coordinator.GetComponent<ECS::RenderComponent>(entity)) : 0)
@@ -774,7 +835,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.render.wireframe = render.wireframe || forceWireframe;
         }
 
-        const bool hasVoxel = coordinator.HasComponent<ECS::VoxModelComponent>(entity);
+        const bool hasVoxel = HasCaptureComponent(signature, slots.voxel);
         const uint64_t voxelRevision = hasVoxel
             ? HashVoxel(coordinator.GetComponent<ECS::VoxModelComponent>(entity)) : 0;
         const bool reuseVoxel = PrepareComponentCapture(
@@ -787,7 +848,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.voxel.isStatic = vox.isStatic;
         }
 
-        const bool hasAnimator = coordinator.HasComponent<ECS::AnimatorComponent>(entity);
+        const bool hasAnimator = HasCaptureComponent(signature, slots.animator);
         const uint64_t animatorRevision = hasAnimator
             ? HashAnimator(coordinator.GetComponent<ECS::AnimatorComponent>(entity)) : 0;
         const bool reuseAnimator = PrepareComponentCapture(
@@ -802,7 +863,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.animator.time = animator.time;
         }
 
-        const bool hasVmdPlayer = coordinator.HasComponent<ECS::VmdPlayerComponent>(entity);
+        const bool hasVmdPlayer = HasCaptureComponent(signature, slots.vmd);
         const uint64_t vmdRevision = hasVmdPlayer
             ? HashVmd(coordinator.GetComponent<ECS::VmdPlayerComponent>(entity)) : 0;
         const bool reuseVmd = PrepareComponentCapture(
@@ -815,7 +876,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.vmd.hasMotion = !vmd.motionPath.empty();
         }
 
-        const bool hasCamera = coordinator.HasComponent<ECS::CameraComponent>(entity) &&
+        const bool hasCamera = HasCaptureComponent(signature, slots.camera) &&
             snapshot.hasTransform;
         const uint64_t cameraRevision = hasCamera
             ? HashCamera(coordinator.GetComponent<ECS::CameraComponent>(entity), transformComponent)
@@ -846,17 +907,21 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             out.cameras.push_back(snapshot.camera);
         }
 
-        const bool hasCamera2D = coordinator.HasComponent<ECS::Camera2DComponent>(entity);
+        const bool hasCamera2D = HasCaptureComponent(signature, slots.camera2D);
         const uint64_t camera2DRevision = hasCamera2D
             ? HashCamera2D(coordinator.GetComponent<ECS::Camera2DComponent>(entity)) : 0;
         const bool reuseCamera2D = PrepareComponentCapture(
             out, snapshot, RenderWorldCaptureComponent::Camera2D, hasCamera2D, camera2DRevision);
         snapshot.hasCamera2D = hasCamera2D;
         if (hasCamera2D && !reuseCamera2D) {
-            snapshot.camera2DEnabled = coordinator.GetComponent<ECS::Camera2DComponent>(entity).enabled;
+            const auto& camera = coordinator.GetComponent<ECS::Camera2DComponent>(entity);
+            snapshot.camera2DEnabled = camera.enabled;
+            snapshot.camera2DCenter = camera.center;
+            snapshot.camera2DZoom = camera.zoom;
+            snapshot.camera2DRotationRadians = camera.rotationRadians;
         }
 
-        const bool hasLight = coordinator.HasComponent<ECS::LightComponent>(entity) &&
+        const bool hasLight = HasCaptureComponent(signature, slots.light) &&
             snapshot.hasTransform;
         const uint64_t lightRevision = hasLight
             ? HashLight(coordinator.GetComponent<ECS::LightComponent>(entity), transformComponent)
@@ -888,7 +953,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             out.lights.push_back(snapshot.light);
         }
 
-        const bool hasCanvas = coordinator.HasComponent<ECS::Canvas2DComponent>(entity);
+        const bool hasCanvas = HasCaptureComponent(signature, slots.canvas);
         const uint64_t canvasRevision = hasCanvas
             ? HashCanvas(coordinator.GetComponent<ECS::Canvas2DComponent>(entity)) : 0;
         const bool reuseCanvas = PrepareComponentCapture(
@@ -904,7 +969,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.canvas.scaleWithViewport = canvas.scaleWithViewport;
         }
 
-        const bool hasSprite = coordinator.HasComponent<ECS::Sprite2DComponent>(entity);
+        const bool hasSprite = HasCaptureComponent(signature, slots.sprite);
         const uint64_t spriteRevision = hasSprite
             ? HashSprite(coordinator.GetComponent<ECS::Sprite2DComponent>(entity)) : 0;
         const bool reuseSprite = PrepareComponentCapture(
@@ -920,6 +985,8 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.sprite.uv0 = sprite.uv0;
             snapshot.sprite.uv1 = sprite.uv1;
             snapshot.sprite.color = sprite.color;
+            snapshot.sprite.colorMode = sprite.colorMode;
+            snapshot.sprite.blendMode = sprite.blendMode;
             snapshot.sprite.texture = sprite.texture;
             snapshot.sprite.layer = sprite.layer;
             snapshot.sprite.anchorMin = sprite.anchorMin;
@@ -930,7 +997,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.sprite.labelColor = sprite.labelColor;
         }
 
-        const bool hasButton = coordinator.HasComponent<ECS::ButtonComponent>(entity);
+        const bool hasButton = HasCaptureComponent(signature, slots.button);
         const uint64_t buttonRevision = hasButton
             ? HashButton(coordinator.GetComponent<ECS::ButtonComponent>(entity)) : 0;
         const bool reuseButton = PrepareComponentCapture(
@@ -954,7 +1021,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.button.hovered = button.hovered;
         }
 
-        const bool hasText = coordinator.HasComponent<ECS::TextComponent>(entity);
+        const bool hasText = HasCaptureComponent(signature, slots.text);
         const uint64_t textRevision = hasText
             ? HashText(coordinator.GetComponent<ECS::TextComponent>(entity)) : 0;
         const bool reuseText = PrepareComponentCapture(
@@ -976,7 +1043,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.text.measuredHeight = text.measuredHeight;
         }
 
-        const bool hasSlice9 = coordinator.HasComponent<ECS::Slice9Component>(entity);
+        const bool hasSlice9 = HasCaptureComponent(signature, slots.slice9);
         const uint64_t slice9Revision = hasSlice9
             ? HashSlice9(coordinator.GetComponent<ECS::Slice9Component>(entity)) : 0;
         const bool reuseSlice9 = PrepareComponentCapture(
@@ -998,14 +1065,14 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.slice9.texHeight = slice.texHeight;
         }
 
-        const bool hasTilemap = coordinator.HasComponent<ECS::TilemapComponent>(entity);
+        const bool hasTilemap = HasCaptureComponent(signature, slots.tilemap);
         const bool reuseTilemap = PrepareComponentCapture(
             out, snapshot, RenderWorldCaptureComponent::Tilemap,
             hasTilemap, hasTilemap ? 1ull : 0ull);
         snapshot.hasTilemap = hasTilemap;
         (void)reuseTilemap;
 
-        const bool hasTerrain = coordinator.HasComponent<ECS::TerrainComponent>(entity) &&
+        const bool hasTerrain = HasCaptureComponent(signature, slots.terrain) &&
             snapshot.hasTransform;
         const bool forceTerrainWireframe = hasTerrain && GetGameGraphicsOverrides().wireframe;
         const uint64_t terrainRevision = (hasTerrain
@@ -1023,7 +1090,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             if (snapshot.visible && snapshot.terrain.enabled) out.terrains.push_back(snapshot.terrain);
         }
 
-        const bool hasWater = coordinator.HasComponent<ECS::WaterComponent>(entity) &&
+        const bool hasWater = HasCaptureComponent(signature, slots.water) &&
             snapshot.hasTransform;
         const uint64_t waterRevision = hasWater
             ? HashWater(coordinator.GetComponent<ECS::WaterComponent>(entity)) : 0;
@@ -1038,7 +1105,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             if (snapshot.visible && snapshot.water.enabled) out.waters.push_back(snapshot.water);
         }
 
-        const bool hasSkybox = coordinator.HasComponent<ECS::SkyboxComponent>(entity);
+        const bool hasSkybox = HasCaptureComponent(signature, slots.skybox);
         const uint64_t skyboxRevision = hasSkybox
             ? HashSkybox(coordinator.GetComponent<ECS::SkyboxComponent>(entity)) : 0;
         const bool reuseSkybox = PrepareComponentCapture(
@@ -1056,7 +1123,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             out.skyboxes.push_back(snapshot.skybox);
         }
 
-        const bool hasCloud = coordinator.HasComponent<ECS::CloudVolumeComponent>(entity);
+        const bool hasCloud = HasCaptureComponent(signature, slots.cloud);
         const uint64_t cloudRevision = hasCloud
             ? HashCloud(coordinator.GetComponent<ECS::CloudVolumeComponent>(entity)) : 0;
         const bool reuseCloud = PrepareComponentCapture(
@@ -1071,7 +1138,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             out.clouds.push_back(snapshot.cloud);
         }
 
-        const bool hasCollider = coordinator.HasComponent<ECS::ColliderComponent>(entity);
+        const bool hasCollider = HasCaptureComponent(signature, slots.collider);
         const uint64_t colliderRevision = hasCollider
             ? HashCollider(coordinator.GetComponent<ECS::ColliderComponent>(entity)) : 0;
         const bool reuseCollider = PrepareComponentCapture(
@@ -1086,7 +1153,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.collider.useOBB = collider.useOBB;
         }
 
-        const bool hasRigidBody = coordinator.HasComponent<ECS::RigidBodyComponent>(entity);
+        const bool hasRigidBody = HasCaptureComponent(signature, slots.rigidBody);
         const uint64_t rigidBodyRevision = hasRigidBody
             ? HashRigidBody(coordinator.GetComponent<ECS::RigidBodyComponent>(entity)) : 0;
         const bool reuseRigidBody = PrepareComponentCapture(
@@ -1108,16 +1175,16 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
     // 不建实体（源 glTF 即真源，同一模型多实例各随其变换）；Spot 以全向点光近似，
     // Directional 跳过（引擎方向光槽由场景方向光/大气控制）。castShadow=false
     // 绕开 8 盏 cube shadow 上限，走既有无阴影点光路径（shadow_info.x=-1 → factor 1.0）。
-    for (const ECS::Entity entity : out.hierarchyEntities) {
-        if (!coordinator.HasComponent<ECS::MeshComponent>(entity)) continue;
-        const auto& mesh = coordinator.GetComponent<ECS::MeshComponent>(entity);
-        if (mesh.type != ECS::MeshType::Model || mesh.modelPath.empty()) continue;
+    for (const RenderWorldEntity& snapshot : out.entities) {
+        if (!snapshot.hasMesh || !snapshot.hasTransform) continue;
+        const auto& mesh = snapshot.mesh;
+        if (mesh.type != RenderMeshType::Model || mesh.modelPath.empty()) continue;
         const auto& imported = Rendering::GltfLightRegistry::GetInstance().GetLights(mesh.modelPath);
         if (imported.empty()) continue;
-        const glm::mat4 world = scene.GetWorldMatrix(entity);
+        const glm::mat4& world = snapshot.transform.worldMatrix;
         for (const auto& il : imported) {
             RenderLightData ld;
-            ld.entity = entity;
+            ld.entity = snapshot.entity;
             ld.type = RenderLightType::Point;
             ld.color = il.color;
             ld.intensity = il.intensity;

@@ -41,6 +41,8 @@ std::string SceneSerializer::SerializeSprite2DComponent(Entity entity) {
     json << "        \"uv0\": [" << component.uv0.x << ", " << component.uv0.y << "]," << std::endl;
     json << "        \"uv1\": [" << component.uv1.x << ", " << component.uv1.y << "]," << std::endl;
     json << "        \"color\": [" << component.color.x << ", " << component.color.y << ", " << component.color.z << ", " << component.color.w << "]," << std::endl;
+    json << "        \"colorMode\": " << static_cast<int>(component.colorMode) << "," << std::endl;
+    json << "        \"blendMode\": " << static_cast<int>(component.blendMode) << "," << std::endl;
     json << "        \"texture\": \"" << EscapeString(component.texture) << "\"," << std::endl;
     json << "        \"layer\": " << component.layer << "," << std::endl;
     json << "        \"anchorMin\": [" << component.anchorMin.x << ", " << component.anchorMin.y << "]," << std::endl;
@@ -157,6 +159,11 @@ void SceneSerializer::DeserializeSprite2DComponent(Entity entity, SceneJsonView 
     if (uv1.size() >= 2) comp.uv1 = glm::vec2(uv1[0], uv1[1]);
     std::vector<float> color = spriteJson.FloatArray("color");
     if (color.size() >= 4) comp.color = glm::vec4(color[0], color[1], color[2], color[3]);
+    const int colorMode = spriteJson.Number("colorMode", 0);
+    const int blendMode = spriteJson.Number("blendMode", 0);
+    comp.colorMode = colorMode == 1 ? SpriteColorMode2D::Mask : SpriteColorMode2D::Tint;
+    comp.blendMode = blendMode == 1 ? SpriteBlendMode2D::Additive :
+                     blendMode == 2 ? SpriteBlendMode2D::Premultiplied : SpriteBlendMode2D::Alpha;
     std::string texture = spriteJson.String("texture");
     comp.texture = texture;
     comp.layer = spriteJson.Number("layer", comp.layer);

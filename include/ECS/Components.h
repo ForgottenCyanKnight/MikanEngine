@@ -11,6 +11,7 @@
 #include "Types.h"
 #include "World/WorldTypes.h"
 #include "Core/TmxLoader.h"
+#include "Rendering/SpriteMaterial2D.h"
 
 namespace ECS {
 
@@ -279,6 +280,7 @@ struct MIKAN_API Camera2DComponent {
     bool enabled = true;
     glm::vec2 center = glm::vec2(0.0f);
     float zoom = 1.0f;
+    float rotationRadians = 0.0f; // Camera roll in canvas coordinates; zero preserves existing framing.
 
     // ===== 跟随(序列化) =====
     std::string followTargetName = "";      // 跟随目标实体名(空 = 不跟随; 加载后解析为 followTarget)
@@ -570,6 +572,8 @@ struct MIKAN_API Sprite2DComponent {
     glm::vec2 uv0 = glm::vec2(0.0f);
     glm::vec2 uv1 = glm::vec2(1.0f);
     glm::vec4 color = glm::vec4(1.0f);
+    SpriteColorMode2D colorMode = SpriteColorMode2D::Tint;
+    SpriteBlendMode2D blendMode = SpriteBlendMode2D::Alpha;
     std::string texture = "";     // Renderer2D 已注册的纹理名（空 = 纯色）
     int layer = 0;                // 渲染层（整数；数字越大越在上层）
     // ===== 锚点拉伸布局（0-1 归一化相对父容器） =====

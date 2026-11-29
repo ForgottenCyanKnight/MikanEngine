@@ -1,16 +1,11 @@
 #pragma once
 // InputGlobals.h - input / camera / run-mode globals (P0 refactor: split from EngineGlobal.h)
 #include "Platform/Export.h"
+#include "Core/RunMode.h"
 #include <vulkan/vulkan.h>
 #include "Camera.h"
 #include "InputController.h"
 #include "ECS/Types.h"
-
-// Run mode enum (runtime mode: editor vs standalone game)
-enum class RunMode {
-    Editor,  // Editor mode: full UI, offscreen rendering
-    Game     // Game mode: direct rendering, control panel floating only
-};
 
 // Gizmo operation mode
 enum class GizmoMode {

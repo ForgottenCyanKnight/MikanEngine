@@ -16,6 +16,7 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/euler_angles.hpp>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -52,7 +53,9 @@ Physics2DSystem& Physics2DSystem::GetInstance() {
 }
 
 void Physics2DSystem::Initialize() {
-    Physics2DManager::GetInstance().Initialize();
+    auto& physics = Physics2DManager::GetInstance();
+    if (!physics.IsInitialized()) m_PhysicsTimeRemaining = 0.0;
+    physics.Initialize();
 }
 
 void Physics2DSystem::VisitEntity(ECS::Entity e) {
@@ -149,18 +152,40 @@ void Physics2DSystem::SyncTransform(ECS::Entity e) {
 }
 
 void Physics2DSystem::Update(float dt) {
+    m_PhysicsTimeRemaining = 0.0;
+    UpdateStep(dt, false);
+}
+
+void Physics2DSystem::UpdateFixed(float dt) {
+    auto& physics = Physics2DManager::GetInstance();
+    physics.ClearHitEvents();
+    if (!physics.IsInitialized() || !std::isfinite(dt) || dt <= 0.0f) return;
+
+    constexpr float step = 1.0f / 60.0f;
+    constexpr int maxSteps = 6;
+    // Bound catch-up after a stall and retain the fractional step between frames.
+    m_PhysicsTimeRemaining += std::min<double>(dt, maxSteps * double(step));
+    for (int i = 0; i < maxSteps && m_PhysicsTimeRemaining >= step; ++i) {
+        m_PhysicsTimeRemaining -= step;
+        UpdateStep(step, true);
+    }
+}
+
+void Physics2DSystem::UpdateStep(float dt, bool appendHits) {
     // 1. 推进物理
-    Physics2DManager::GetInstance().Update(dt);
+    Physics2DManager::GetInstance().Update(dt, appendHits);
     // 2. 同步实体(b2Body 创建 + Transform 写回)
     auto& sceneECS = ECS::SceneECS::GetInstance();
     for (const auto& root : sceneECS.GetRootEntities()) {
         VisitEntity(root);
     }
     // 3. 派发接触/触发事件(在写回之后: 回调读到的是物理结算后的最新位置)
-    DispatchContactEvents();
+    if (std::isfinite(dt) && dt >= 0.0f) DispatchContactEvents();
 }
 
 void Physics2DSystem::ClearBodies() {
+    m_PhysicsTimeRemaining = 0.0;
+    Physics2DManager::GetInstance().ClearHitEvents();
     auto& coordinator = ECS::Coordinator::GetInstance();
     b2WorldId world = *Physics2DManager::GetInstance().GetWorldIdPtr();
     if (!b2World_IsValid(world)) return;

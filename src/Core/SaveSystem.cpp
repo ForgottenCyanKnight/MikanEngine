@@ -28,7 +28,13 @@ namespace Save {
 const std::string& GetSaveDir() {
     static const std::string dir = []() {
         std::string base;
+#ifdef __ANDROID__
+        // SDL's base path can refer to read-only APK assets. Progress/settings
+        // must survive restarts in this application's writable private data.
+        if (const char* p = SDL_GetAndroidInternalStoragePath()) base = std::string(p) + "/";
+#else
         if (const char* p = SDL_GetBasePath()) base = p;
+#endif
         const std::string d = base + "saves/";
         std::error_code ec;
         std::filesystem::create_directories(d, ec);

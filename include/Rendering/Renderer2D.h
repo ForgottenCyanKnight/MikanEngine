@@ -8,12 +8,16 @@
 // 实际显示 y 向下。因此"屏幕上方"= y 较小;传入数学 y(向上)会视觉颠倒。
 #include "Platform/Export.h"
 #include "RendererBase.h"
+#include "DrawState2D.h"
+#include "FrameVertexArena2D.h"
+#include "PrimitiveVisibility2D.h"
 #include <vulkan/vulkan.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 #include <vector>
 #include <string>
 #include <unordered_map>
+#include <memory>
 
 class TexturePool;
 enum class SamplerType;
@@ -41,6 +45,10 @@ struct MIKAN_API Quad2D {
 // 带 MIKAN_API(dllimport) 的 constexpr 定义会触发 MSVC C2491）
 inline constexpr int SHADER_MODE_BITMAP = 0;
 inline constexpr int SHADER_MODE_SDF = 1;
+inline constexpr int SHADER_MODE_MASK = 4;
+inline constexpr int SHADER_MODE_MASK_ADDITIVE = 5;
+inline constexpr int SHADER_MODE_PREMULTIPLIED = 6;
+inline constexpr int SHADER_MODE_MASK_PREMULTIPLIED = 7;
 
 // 三角形图元：3 个显式顶点，各自携带 UV。quad 的 uv0/uv1 是"角点对"插值模型，
 // 无法表达任意三角形 UV；tight sprite mesh 必须逐顶点 UV，故单独立类型。
@@ -54,6 +62,8 @@ struct MIKAN_API Tri2D {
     int layer = 0;
     int shaderMode = 0;
     float screenPxRange = 0.0f;
+    // Optional gradient colors; multiplied by color (the common tint).
+    glm::vec4 vertexColors[3] = {glm::vec4(1), glm::vec4(1), glm::vec4(1)};
 };
 
 // Sprite 轮廓网格（CPU 一次性生成，按名字缓存；overdraw 优化）。
@@ -71,6 +81,29 @@ struct MIKAN_API SpriteMesh2D {
 
 class MIKAN_API Renderer2D {
 public:
+    struct FrameStatistics {
+        uint64_t vertices = 0, quads = 0, triangles = 0;
+        uint32_t flushes = 0, bufferGrowths = 0, allocationFailures = 0;
+        uint64_t submittedQuads = 0, submittedTriangles = 0;
+        uint64_t culledQuads = 0, culledTriangles = 0;
+        uint64_t transparentPrimitives = 0, degeneratePrimitives = 0, invalidPrimitives = 0;
+        uint32_t drawCalls = 0, pipelineBinds = 0, textureBinds = 0, orderSorts = 0;
+    };
+    const FrameStatistics& GetFrameStatistics() const;
+    const FrameStatistics& GetPreviousFrameStatistics() const;
+    // Capture only world geometry. Diagnostic lines are rendered after bloom,
+    // before HUD; neither lines nor UI recursively enter the capture.
+    void SetWorldDebugVisualization(bool bounds, bool triangles);
+    void BeginWorldDebugCapture();
+    void EndWorldDebugCapture();
+    void RenderWorldDebugOverlay(uint32_t width, uint32_t height);
+    uint64_t GetWorldDebugLineCount() const;
+    void SetPrimitiveCullingEnabled(bool enabled);
+    bool IsPrimitiveCullingEnabled() const { return m_PrimitiveCullingEnabled; }
+    // Same coordinates as DrawQuad, before the current DrawState transform.
+    // Callers may reject an offscreen sprite before texture/layout work. This
+    // query does not count as a submitted or culled draw in FrameStatistics.
+    bool IsQuadVisible(glm::vec2 p0,glm::vec2 p1,glm::vec2 p2,glm::vec2 p3) const;
     struct RenderViewContext {
         glm::mat4 view = glm::mat4(1.0f);
         glm::mat4 projection = glm::mat4(1.0f);
@@ -93,6 +126,9 @@ public:
     // （Vulkan 命令缓冲统一提交后，所有 draw 读取的是缓冲最终状态）。
     void ResetFrame();
     void DrawQuad(const Quad2D& quad);
+    void PushTransform(const glm::mat3& transform, float opacity = 1, BlendMode2D blend = BlendMode2D::Inherit) { m_DrawState.Push(transform, opacity, blend); }
+    void PopTransform() { m_DrawState.Pop(); }
+    const DrawState2D::State& GetDrawState() const { return m_DrawState.Current(); }
     // 便捷：纯色矩形 / 带纹理精灵（pos 为左下角, size 为宽高）
     void DrawRect(glm::vec2 pos, glm::vec2 size, const glm::vec4& color, int layer = 0);
     void DrawSprite(glm::vec2 pos, glm::vec2 size, VkDescriptorSet texture,
@@ -133,6 +169,15 @@ public:
     uint32_t GetPendingTriangleCount() const { return (uint32_t)m_Tris.size(); }
     // 提交全部图元（纹理分组合批）
     void Flush();
+    // Explicit requests only: shader modes 2..7, render-pass bits
+    // 0=offscreen,1=overlay,2=display UI,3=swapchain UI. Deferred until Init
+    // when necessary, and replayed on compatible render-pass recreation.
+    bool PrewarmMaterialPipelines(uint32_t shaderModes,uint32_t passMask);
+    // Explicit color-only FP16 target. Linear shaders decode sprite RGB before
+    // blending; ordinary/UI pipelines are unaffected. Call outside a render pass.
+    bool PrepareLinearTarget(VkRenderPass pass,uint32_t shaderModes);
+    void SetLinearTargetActive(bool active);
+    void ReleaseLinearTarget();
     // 场景视图 pass 隔离：切换到第二顶点缓冲（与游戏视图共享缓冲会互相覆盖）
     void UseSecondaryBuffer(bool use) { m_UseSecondaryBuffer = use; }
     // UI 叠加模式：链末 tonemap 之后画 UI，alpha 混合叠加在离屏结果之上
@@ -172,7 +217,11 @@ private:
                        VkRenderPass displayUIPass, VkRenderPass swapchainUIPass);
     void CleanupPipelines();
     bool CreateWhiteTexture();
-    void EnsureVertexCapacity(size_t quads);
+    VulkanPipeline* GetMaterialPipeline(int pass, int shaderMode);
+    VulkanPipeline* GetLinearTargetPipeline(int shaderMode);
+    VulkanPipeline m_MaterialPipelines[4][6]; // modes 2..7; lazily created when used
+    PipelineConfig m_BitmapConfig, m_OffscreenBitmapConfig;
+    void SyncVertexFrame();
 
     // 描述符
     VkDescriptorSetLayout m_TextureLayout = VK_NULL_HANDLE;
@@ -197,28 +246,34 @@ private:
     // 三重缓冲：每个交换链帧使用独立的 host-visible 顶点缓冲，避免 CPU
     // 重写本帧 UI 时覆盖 GPU 仍在读取的上一/上上帧文字和图元。
     static constexpr uint32_t MAX_FRAMES_IN_FLIGHT = 3;
-    VulkanBuffer m_VertexBuffers[MAX_FRAMES_IN_FLIGHT];
-    VulkanBuffer m_VertexBuffersSecondary[MAX_FRAMES_IN_FLIGHT];   // SceneView 与 GameView 的 pass 隔离
+    struct VertexPage { std::unique_ptr<VulkanBuffer> buffer; uint32_t capacity = 0; };
+    std::vector<VertexPage> m_VertexPages[MAX_FRAMES_IN_FLIGHT][2];
+    Rendering2D::FrameVertexArena m_VertexArena;
+    uint64_t m_VertexFrameSerial = ~uint64_t(0);
+    FrameStatistics m_FrameStatistics;
     bool m_UseSecondaryBuffer = false;
     uint32_t m_CurrentFrameIndex = 0;
     VkRenderPass m_OffscreenPass = VK_NULL_HANDLE;
     VkRenderPass m_OverlayPass = VK_NULL_HANDLE;
     VkRenderPass m_DisplayUIPass = VK_NULL_HANDLE;
     VkRenderPass m_SwapchainUIPass = VK_NULL_HANDLE;
-    uint32_t m_MaxVertices = 0;
-    uint32_t m_VertexWriteOffset = 0;  // 帧内累计已写入顶点数（跨 BeginFrame/Flush 周期递增，ResetFrame 清零）
     VkCommandBuffer m_Cmd = VK_NULL_HANDLE;
     bool m_IsOverlay = false;           // 当前周期用 overlay(主窗口) 管线还是离屏管线
     bool m_IsDisplayUI = false;         // 当前周期用 UI 叠加管线（编辑器：显示附件 pass）
     bool m_IsSwapchainUI = false;       // 当前周期用 UI 叠加管线（游戏模式：swapchain pass）
     glm::mat4 m_ViewProj = glm::mat4(1.0f);
     RenderViewContext m_RenderViewContext;
+    DrawState2D m_DrawState;
     std::vector<Quad2D> m_Quads;   // 每帧收集
     std::vector<Tri2D> m_Tris;     // 每帧收集（Flush 与 m_Quads 合流排序，保持层序）
+    Rendering2D::PrimitiveVisibility2D m_PrimitiveVisibility;
+    bool m_PrimitiveCullingEnabled = true;
+    struct PrimitiveRef { uint32_t index; bool isTri; };
+    std::vector<PrimitiveRef> m_PrimitiveOrder;
+    std::vector<uint32_t> m_PrimitiveStarts;
     // Sprite 轮廓网格缓存（GenerateSpriteMesh* 生成）与纹理源路径记录
     std::unordered_map<std::string, SpriteMesh2D> m_SpriteMeshes;
     std::unordered_map<std::string, std::string> m_TexturePaths;
 
-    static constexpr uint32_t MAX_QUADS = 16384;      // 单帧图元上限（64K 顶点）
     static constexpr uint32_t MAX_2D_TEXTURES = 256;  // 2D 纹理描述符上限
 };

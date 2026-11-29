@@ -1,5 +1,6 @@
 // Renderer2D.cpp - 2D 渲染核心实现（图元合批 + 纹理描述符管理）
 #include "Rendering/Renderer2D.h"
+#include "Rendering/SpriteBloom2D.h"
 #include "Core/EngineGlobal.h"
 #include "Core/EngineConfig.h"
 #include "Core/RuntimeCapabilities.h"
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <chrono>
 #include "Rendering/RenderStats.h"
 #include "Core/Log.h"
 #include "Core/LogStream.h"
@@ -21,6 +23,31 @@
 extern TexturePool* g_TexturePool;
 
 namespace {
+    uint32_t g_MaterialWarmupModes[4]{};
+    bool g_MaterialWarmupActive=false;
+    VkRenderPass g_LinearTargetPass=VK_NULL_HANDLE;
+    bool g_LinearTargetActive=false;
+    VulkanPipeline g_LinearTargetPipelines[8];
+    Renderer2D::FrameStatistics g_Previous2DStatistics;
+    bool g_DebugBounds=false,g_DebugTriangles=false,g_DebugCapture=false;
+    struct DebugLine2D {glm::vec2 a,b;glm::vec4 color;};
+    std::vector<DebugLine2D> g_DebugLines;
+    void CaptureDebugPrimitive(const glm::vec2* points,int count,const glm::mat4& vp) {
+        if(!g_DebugCapture||(!g_DebugBounds&&!g_DebugTriangles))return;
+        glm::vec2 p[4];
+        for(int i=0;i<count;++i){const auto v=vp*glm::vec4(points[i],0,1);if(!std::isfinite(v.w)||v.w<=0)return;p[i]=glm::vec2(v)/v.w;}
+        if(g_DebugBounds){
+            auto lo=p[0],hi=p[0];for(int i=1;i<count;++i){lo=glm::min(lo,p[i]);hi=glm::max(hi,p[i]);}
+            const glm::vec4 cyan(.1f,1,.85f,.85f);
+            g_DebugLines.push_back({lo,{hi.x,lo.y},cyan});g_DebugLines.push_back({{hi.x,lo.y},hi,cyan});
+            g_DebugLines.push_back({hi,{lo.x,hi.y},cyan});g_DebugLines.push_back({{lo.x,hi.y},lo,cyan});
+        }
+        if(g_DebugTriangles){
+            const glm::vec4 gold(1,.72f,.15f,.8f);
+            for(int i=0;i<count;++i)g_DebugLines.push_back({p[i],p[(i+1)%count],gold});
+            if(count==4)g_DebugLines.push_back({p[0],p[2],gold});
+        }
+    }
     constexpr uint32_t VERTEX_STRIDE = sizeof(Vertex2D);
     constexpr uint32_t QUAD_VERTICES = 6;  // 2 个三角形展开（非索引）
 
@@ -301,7 +328,7 @@ bool Renderer2D::Init(VkRenderPass offscreenPass, VkRenderPass overlayPass, VkRe
     m_OverlayPass = overlayPass;
     m_DisplayUIPass = displayUIPass;
     m_SwapchainUIPass = swapchainUIPass;
-    return true;
+    return PrewarmMaterialPipelines(0,0);
 }
 
 bool Renderer2D::InitDeviceResources() {
@@ -342,27 +369,8 @@ bool Renderer2D::InitDeviceResources() {
         return false;
     }
 
-    // 4. 顶点缓冲（固定容量：MAX_QUADS * 6 顶点 * 32B = 3MB）
-    const VkDeviceSize bufferSize = (VkDeviceSize)MAX_QUADS * QUAD_VERTICES * VERTEX_STRIDE;
-    for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; ++frame) {
-        if (!m_VertexBuffers[frame].Create(bufferSize,
-                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
-            LOGSTREAM(Error) << "[Renderer2D] Failed to create vertex buffer" << std::endl;
-            return false;
-        }
-        m_VertexBuffers[frame].Map();  // 显式映射：Flush 直接写 GetMappedPtr()
-        if (g_Standalone2DRuntime) continue;
-        // SceneView 专用缓冲：避免同一帧不同 render pass 的 UI 顶点相互覆盖。
-        if (!m_VertexBuffersSecondary[frame].Create(bufferSize,
-                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
-            LOGSTREAM(Error) << "[Renderer2D] Failed to create secondary vertex buffer" << std::endl;
-            return false;
-        }
-        m_VertexBuffersSecondary[frame].Map();
-    }
-    m_MaxVertices = MAX_QUADS * QUAD_VERTICES;
+    // Vertex pages are allocated on first actual use and cached per fence-safe
+    // swapchain slot; small 2D scenes do not reserve a worst-case buffer.
     return true;
 }
 
@@ -427,6 +435,8 @@ bool Renderer2D::InitPipelines(VkRenderPass offscreenPass, VkRenderPass overlayP
         0
     };
     offscreenConfig.subpass = 1;      // MRT 几何 subpass（0=z-prepass）
+    m_BitmapConfig = config;
+    m_OffscreenBitmapConfig = offscreenConfig;
     if (offscreenPass != VK_NULL_HANDLE) {
         if (!m_Pipeline.Create(offscreenPass, m_TextureLayout, offscreenConfig)) {
             LOGSTREAM(Error) << "[Renderer2D] Failed to create offscreen pipeline" << std::endl;
@@ -489,6 +499,7 @@ bool Renderer2D::InitPipelines(VkRenderPass offscreenPass, VkRenderPass overlayP
 }
 
 void Renderer2D::CleanupPipelines() {
+    for(auto& pass : m_MaterialPipelines) for(auto& pipeline : pass) pipeline.Cleanup();
     m_Pipeline.Cleanup();
     m_OverlayPipeline.Cleanup();
     m_SdfPipeline.Cleanup();
@@ -502,17 +513,15 @@ void Renderer2D::CleanupPipelines() {
 }
 
 void Renderer2D::Cleanup() {
+    SpriteBloom2D::GetInstance().Cleanup();
+    ReleaseLinearTarget();
+    g_DebugLines.clear();g_DebugCapture=g_DebugBounds=g_DebugTriangles=false;g_Previous2DStatistics={};
+    for(auto& modes:g_MaterialWarmupModes)modes=0;
     CleanupPipelines();
     m_Quads.clear();
     m_Tris.clear();
-    for (uint32_t frame = 0; frame < MAX_FRAMES_IN_FLIGHT; ++frame) {
-        if (m_VertexBuffers[frame].GetBuffer() != VK_NULL_HANDLE) {
-            m_VertexBuffers[frame].Cleanup();
-        }
-        if (m_VertexBuffersSecondary[frame].GetBuffer() != VK_NULL_HANDLE) {
-            m_VertexBuffersSecondary[frame].Cleanup();
-        }
-    }
+    for(auto& frame : m_VertexPages) for(auto& lane : frame) lane.clear();
+    m_VertexArena.Clear(); m_VertexFrameSerial=~uint64_t(0);
     if (m_WhiteSampler) { vkDestroySampler(g_Device, m_WhiteSampler, g_Allocator); m_WhiteSampler = VK_NULL_HANDLE; }
     if (m_WhiteView) { vkDestroyImageView(g_Device, m_WhiteView, g_Allocator); m_WhiteView = VK_NULL_HANDLE; }
     if (m_WhiteImage) { vkDestroyImage(g_Device, m_WhiteImage, g_Allocator); m_WhiteImage = VK_NULL_HANDLE; }
@@ -524,25 +533,68 @@ void Renderer2D::Cleanup() {
 }
 
 void Renderer2D::BeginFrame(VkCommandBuffer cmd, const glm::mat4& viewProj, uint32_t width, uint32_t height, bool overlay) {
+    m_DrawState.Reset();
     m_Cmd = cmd;
     m_ViewProj = viewProj;
+    m_PrimitiveVisibility.SetView(viewProj,width,height);
     m_Quads.clear();
     m_Tris.clear();
     // FrameRender 已等待当前 swapchain image 对应的 fence；轮换到该帧槽后，
     // 本次 CPU 写入不会覆盖 GPU 仍在消费的其他帧顶点数据。
-    m_CurrentFrameIndex = GetCurrentFrameIndex() % MAX_FRAMES_IN_FLIGHT;
+    SyncVertexFrame();
     m_IsOverlay = overlay;
     m_CurrentPipeline = overlay ? &m_OverlayPipeline : &m_Pipeline;
-    (void)width; (void)height;
 }
 
+void Renderer2D::SyncVertexFrame() {
+    m_CurrentFrameIndex=GetCurrentFrameIndex()%MAX_FRAMES_IN_FLIGHT;
+    const uint64_t serial=GetCurrentFrameSerial();
+    m_VertexArena.BeginFrame(m_CurrentFrameIndex,serial);
+    if(serial!=m_VertexFrameSerial) {g_Previous2DStatistics=m_FrameStatistics;m_VertexFrameSerial=serial;m_FrameStatistics={};}
+}
 void Renderer2D::ResetFrame() {
-    m_VertexWriteOffset = 0;
+    // Several views/passes may reset in one physical frame. Already recorded
+    // draws must retain their own bytes until this slot's fence is signaled.
+    SyncVertexFrame();
+}
+
+const Renderer2D::FrameStatistics& Renderer2D::GetFrameStatistics() const{return m_FrameStatistics;}
+const Renderer2D::FrameStatistics& Renderer2D::GetPreviousFrameStatistics() const{return g_Previous2DStatistics;}
+void Renderer2D::SetWorldDebugVisualization(bool bounds,bool triangles){g_DebugBounds=bounds;g_DebugTriangles=triangles;}
+void Renderer2D::BeginWorldDebugCapture(){g_DebugLines.clear();g_DebugCapture=true;}
+void Renderer2D::EndWorldDebugCapture(){g_DebugCapture=false;}
+uint64_t Renderer2D::GetWorldDebugLineCount()const{return g_DebugLines.size();}
+void Renderer2D::RenderWorldDebugOverlay(uint32_t width,uint32_t height){
+    const auto viewport=glm::vec2(width,height);
+    for(const auto& line:g_DebugLines)DrawLine((line.a*.5f+.5f)*viewport,(line.b*.5f+.5f)*viewport,1.0f,line.color,0);
+    if(!g_DebugLines.empty())Flush();
+}
+void Renderer2D::SetPrimitiveCullingEnabled(bool enabled){m_PrimitiveCullingEnabled=enabled;}
+bool Renderer2D::IsQuadVisible(glm::vec2 p0,glm::vec2 p1,glm::vec2 p2,glm::vec2 p3)const{
+    const glm::vec2 points[]={m_DrawState.Point(p0),m_DrawState.Point(p1),m_DrawState.Point(p2),m_DrawState.Point(p3)};
+    return m_PrimitiveVisibility.Classify(points,m_PrimitiveCullingEnabled)==Rendering2D::PrimitiveVisibility::Visible;
 }
 
 void Renderer2D::DrawQuad(const Quad2D& quad) {
-    if (m_Quads.size() >= MAX_QUADS) return;  // 超上限丢弃（安全）
-    m_Quads.push_back(quad);
+    ++m_FrameStatistics.submittedQuads;
+    Quad2D q = quad;
+    q.p0 = m_DrawState.Point(q.p0); q.p1 = m_DrawState.Point(q.p1);
+    q.p2 = m_DrawState.Point(q.p2); q.p3 = m_DrawState.Point(q.p3);
+    q.color = m_DrawState.Color(q.color);
+    if(!std::isfinite(q.color.a)){++m_FrameStatistics.invalidPrimitives;return;}
+    if(q.color.a<=0){++m_FrameStatistics.transparentPrimitives;return;}
+    const glm::vec2 points[]={q.p0,q.p1,q.p2,q.p3};
+    switch(m_PrimitiveVisibility.Classify(points,m_PrimitiveCullingEnabled)){
+    case Rendering2D::PrimitiveVisibility::Outside:++m_FrameStatistics.culledQuads;return;
+    case Rendering2D::PrimitiveVisibility::Degenerate:++m_FrameStatistics.degeneratePrimitives;return;
+    case Rendering2D::PrimitiveVisibility::Invalid:++m_FrameStatistics.invalidPrimitives;return;
+    default:break;
+    }
+    q.screenPxRange*=std::max(glm::length(glm::vec2(m_DrawState.Current().transform[0])),glm::length(glm::vec2(m_DrawState.Current().transform[1])));
+    if(m_DrawState.Current().blend==BlendMode2D::Additive && q.shaderMode<=1) q.shaderMode+=2;
+    else if(m_DrawState.Current().blend==BlendMode2D::Additive && q.shaderMode==SHADER_MODE_MASK) q.shaderMode=SHADER_MODE_MASK_ADDITIVE;
+    CaptureDebugPrimitive(points,4,m_ViewProj);
+    m_Quads.push_back(q);
 }
 
 void Renderer2D::DrawRect(glm::vec2 pos, glm::vec2 size, const glm::vec4& color, int layer) {
@@ -577,32 +629,25 @@ void Renderer2D::DrawSlice9(glm::vec2 pos, glm::vec2 size, VkDescriptorSet textu
         return;
     }
 
-    const float bL = border.x, bR = border.y, bT = border.z, bB = border.w;
-    // 边框不能超过目标尺寸的一半
-    const float maxBorderX = size.x * 0.45f;
-    const float maxBorderY = size.y * 0.45f;
-    const float bl = std::min(bL, maxBorderX);
-    const float br = std::min(bR, maxBorderX);
-    const float bt = std::min(bT, maxBorderY);
-    const float bb = std::min(bB, maxBorderY);
-
-    // 源 UV 分段：按 border/size 比例
-    const float uL  = uv0.x + (uv1.x - uv0.x) * (bl / srcSize.x);
-    const float uR  = uv1.x - (uv1.x - uv0.x) * (br / srcSize.x);
-    const float vB  = uv0.y + (uv1.y - uv0.y) * (bb / srcSize.y);
-    const float vT  = uv1.y - (uv1.y - uv0.y) * (bt / srcSize.y);
-
-    // 目标坐标分段
-    const float x0 = pos.x,  x1 = pos.x + bl,  x2 = pos.x + size.x - br,  x3 = pos.x + size.x;
-    const float y0 = pos.y,  y1 = pos.y + bb,  y2 = pos.y + size.y - bt,  y3 = pos.y + size.y;
-
-    // UV 坐标对: [bottom, top]×[left, right] — 9 格
-    const float uCol[4] = { uv0.x, uL, uR, uv1.x };   // left, mid-left, mid-right, right
-    const float vRow[4] = { uv0.y, vB, vT, uv1.y };   // bottom, mid-bottom, mid-top, top
-
-    // 目标坐标对
-    const float xCol[4] = { x0, x1, x2, x3 };
-    const float yRow[4] = { y0, y1, y2, y3 };
+    if (size.x <= 0.0f || size.y <= 0.0f) return;
+    // Source cuts stay fixed when the destination is smaller than its borders.
+    // Callers may scale border and srcSize together to set the display density.
+    float sl=std::max(0.0f,border.x), sr=std::max(0.0f,border.y);
+    float st=std::max(0.0f,border.z), sb=std::max(0.0f,border.w);
+    const float sourceX=std::min(1.0f,srcSize.x/std::max(sl+sr,1e-6f));
+    const float sourceY=std::min(1.0f,srcSize.y/std::max(st+sb,1e-6f));
+    sl*=sourceX;sr*=sourceX;st*=sourceY;sb*=sourceY;
+    const float fitX=std::min(1.0f,size.x/std::max(sl+sr,1e-6f));
+    const float fitY=std::min(1.0f,size.y/std::max(st+sb,1e-6f));
+    const float bl=sl*fitX,br=sr*fitX,bt=st*fitY,bb=sb*fitY;
+    const float uCol[4]={uv0.x,uv0.x+(uv1.x-uv0.x)*sl/srcSize.x,
+                        uv1.x-(uv1.x-uv0.x)*sr/srcSize.x,uv1.x};
+    // UI positions increase downwards; atlas V increases upwards. Flush maps
+    // each quad's upper vertices to uv1.y, so visit source rows top to bottom.
+    const float vRow[4]={uv1.y,uv1.y-(uv1.y-uv0.y)*st/srcSize.y,
+                        uv0.y+(uv1.y-uv0.y)*sb/srcSize.y,uv0.y};
+    const float xCol[4]={pos.x,pos.x+bl,pos.x+size.x-br,pos.x+size.x};
+    const float yRow[4]={pos.y,pos.y+bt,pos.y+size.y-bb,pos.y+size.y};
 
     // 遍历 3×3 格（跳过面积为 0 的格子）
     for (int row = 0; row < 3; ++row) {
@@ -616,8 +661,8 @@ void Renderer2D::DrawSlice9(glm::vec2 pos, glm::vec2 size, VkDescriptorSet textu
             q.p1 = glm::vec2(vx1, vy0);
             q.p2 = glm::vec2(vx1, vy1);
             q.p3 = glm::vec2(vx0, vy1);
-            q.uv0 = glm::vec2(uCol[col], vRow[row]);
-            q.uv1 = glm::vec2(uCol[col + 1], vRow[row + 1]);
+            q.uv0 = glm::vec2(uCol[col], vRow[row + 1]);
+            q.uv1 = glm::vec2(uCol[col + 1], vRow[row]);
             q.color = color;
             q.texture = texture;
             q.layer = layer;
@@ -704,9 +749,24 @@ void Renderer2D::DrawRing(glm::vec2 center, float radius, float thickness,
 }
 
 void Renderer2D::DrawTriangle(const Tri2D& tri) {
-    if (m_Tris.size() >= MAX_QUADS) return;  // 超上限丢弃（安全）
+    ++m_FrameStatistics.submittedTriangles;
     Tri2D t = tri;
+    t.p0 = m_DrawState.Point(t.p0); t.p1 = m_DrawState.Point(t.p1); t.p2 = m_DrawState.Point(t.p2);
+    t.color = m_DrawState.Color(t.color);
+    if(!std::isfinite(t.color.a)){++m_FrameStatistics.invalidPrimitives;return;}
+    if(t.color.a<=0){++m_FrameStatistics.transparentPrimitives;return;}
+    const glm::vec2 points[]={t.p0,t.p1,t.p2};
+    switch(m_PrimitiveVisibility.Classify(points,m_PrimitiveCullingEnabled)){
+    case Rendering2D::PrimitiveVisibility::Outside:++m_FrameStatistics.culledTriangles;return;
+    case Rendering2D::PrimitiveVisibility::Degenerate:++m_FrameStatistics.degeneratePrimitives;return;
+    case Rendering2D::PrimitiveVisibility::Invalid:++m_FrameStatistics.invalidPrimitives;return;
+    default:break;
+    }
+    t.screenPxRange*=std::max(glm::length(glm::vec2(m_DrawState.Current().transform[0])),glm::length(glm::vec2(m_DrawState.Current().transform[1])));
+    if(m_DrawState.Current().blend==BlendMode2D::Additive && t.shaderMode<=1) t.shaderMode+=2;
+    else if(m_DrawState.Current().blend==BlendMode2D::Additive && t.shaderMode==SHADER_MODE_MASK) t.shaderMode=SHADER_MODE_MASK_ADDITIVE;
     if (t.texture == VK_NULL_HANDLE) t.texture = m_WhiteDescriptor;
+    CaptureDebugPrimitive(points,3,m_ViewProj);
     m_Tris.push_back(t);
 }
 
@@ -856,12 +916,11 @@ void Renderer2D::Flush() {
     // 合流排序: layer 优先(小 layer 先画=下层), 同 layer 按(shaderMode,纹理)分组。
     // quad 与 triangle 处于同一层序流——DrawSpriteMesh 的三角形必须与普通 quad
     // 保持正确的层叠关系，因此不能分开排序/绘制。
-    struct PrimRef { uint32_t index; bool isTri; };
-    std::vector<PrimRef> order;
+    auto& order=m_PrimitiveOrder;order.clear();
     order.reserve((size_t)quadCount + triCount);
     for (uint32_t i = 0; i < quadCount; ++i) order.push_back({ i, false });
     for (uint32_t i = 0; i < triCount; ++i) order.push_back({ i, true });
-    auto keyOf = [&](const PrimRef& r, int& layer, int& mode, VkDescriptorSet& tex) {
+    auto keyOf = [&](const PrimitiveRef& r, int& layer, int& mode, VkDescriptorSet& tex) {
         if (r.isTri) {
             const Tri2D& t = m_Tris[r.index];
             layer = t.layer; mode = t.shaderMode; tex = t.texture;
@@ -870,8 +929,7 @@ void Renderer2D::Flush() {
             layer = q.layer; mode = q.shaderMode; tex = q.texture;
         }
     };
-    std::stable_sort(order.begin(), order.end(),
-                     [&](const PrimRef& a, const PrimRef& b) {
+    const auto before=[&](const PrimitiveRef& a, const PrimitiveRef& b) {
         int la = 0, lb = 0, ma = 0, mb = 0;
         VkDescriptorSet ta = VK_NULL_HANDLE, tb = VK_NULL_HANDLE;
         keyOf(a, la, ma, ta);
@@ -879,38 +937,52 @@ void Renderer2D::Flush() {
         if (la != lb) return la < lb;
         if (ma != mb) return ma < mb;
         return ta < tb;
-    });
+    };
+    if(!std::is_sorted(order.begin(),order.end(),before)){
+        std::stable_sort(order.begin(),order.end(),before);++m_FrameStatistics.orderSorts;
+    }
 
     // 写入顶点：quad=6 顶点(2 三角形展开)，tri=3 顶点
     // UV 约定：quad 侧保持原有"顶点 UV 的 v 与四边形上/下边对调"翻转（SDL 纹理
     // 在 GPU 上上下颠倒）；Tri2D 的 uv 已是最终采样值，直接透传。
     const uint32_t totalVertices = quadCount * QUAD_VERTICES + triCount * 3u;
-    // 容量检查：帧内累计 + 本次周期的顶点数不能超过固定缓冲上限
-    // （超限丢弃本次周期，避免越界写破坏先前周期的顶点数据）
-    if (m_VertexWriteOffset + totalVertices > m_MaxVertices) {
-        LOGE("[Renderer2D] Vertex buffer overflow (offset=%u verts=%u), dropping this pass",
-                m_VertexWriteOffset, totalVertices);
-        return;
+    const auto allocation=m_VertexArena.Allocate(m_UseSecondaryBuffer,totalVertices);
+    auto& pages=m_VertexPages[m_CurrentFrameIndex][m_UseSecondaryBuffer?1:0];
+    while(pages.size()<=allocation.page)pages.emplace_back();
+    auto& page=pages[allocation.page];
+    if(!page.buffer || page.capacity<allocation.capacity) {
+        // This page has not been used this frame. The frame slot's fence was
+        // waited before its renderer serial began, so replacing it is safe.
+        auto buffer=std::make_unique<VulkanBuffer>();
+        if(!buffer->Create(VkDeviceSize(allocation.capacity)*VERTEX_STRIDE,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
+            ++m_FrameStatistics.allocationFailures;
+            LOGE("[Renderer2D] Cannot allocate vertex page (%u vertices)",allocation.capacity);
+            return;
+        }
+        buffer->Map();
+        if(!buffer->GetMappedPtr()) {++m_FrameStatistics.allocationFailures;return;}
+        page.buffer=std::move(buffer);page.capacity=allocation.capacity;
+        ++m_FrameStatistics.bufferGrowths;
     }
-    VulkanBuffer& vertexStorage = m_UseSecondaryBuffer
-        ? m_VertexBuffersSecondary[m_CurrentFrameIndex]
-        : m_VertexBuffers[m_CurrentFrameIndex];
-    Vertex2D* verts = static_cast<Vertex2D*>(vertexStorage.GetMappedPtr());
+    VulkanBuffer& vertexStorage=*page.buffer;
+    Vertex2D* verts=static_cast<Vertex2D*>(vertexStorage.GetMappedPtr());
+    const uint32_t vertexWriteOffset=allocation.first;
 
-    std::vector<uint32_t> primStart(order.size() + 1);
+    auto& primStart=m_PrimitiveStarts;primStart.resize(order.size()+1);
     uint32_t cursor = 0;
     for (size_t k = 0; k < order.size(); ++k) {
         primStart[k] = cursor;
         if (order[k].isTri) {
             const Tri2D& t = m_Tris[order[k].index];
-            Vertex2D* v = verts + (m_VertexWriteOffset + cursor);
-            v[0] = { t.p0, t.uv0, t.color, t.screenPxRange };
-            v[1] = { t.p1, t.uv1, t.color, t.screenPxRange };
-            v[2] = { t.p2, t.uv2, t.color, t.screenPxRange };
+            Vertex2D* v = verts + (vertexWriteOffset + cursor);
+            v[0] = { t.p0, t.uv0, t.color*t.vertexColors[0], t.screenPxRange };
+            v[1] = { t.p1, t.uv1, t.color*t.vertexColors[1], t.screenPxRange };
+            v[2] = { t.p2, t.uv2, t.color*t.vertexColors[2], t.screenPxRange };
             cursor += 3;
         } else {
             const Quad2D& q = m_Quads[order[k].index];
-            Vertex2D* v = verts + (m_VertexWriteOffset + cursor);
+            Vertex2D* v = verts + (vertexWriteOffset + cursor);
             const float range = q.screenPxRange;
             v[0] = { q.p0, { q.uv0.x, q.uv1.y }, q.color, range };   // 左下 ← 纹理底部
             v[1] = { q.p1, { q.uv1.x, q.uv1.y }, q.color, range };   // 右下
@@ -931,10 +1003,13 @@ void Renderer2D::Flush() {
     // 按 (shaderMode, 纹理) 分组 draw：组内一次 vkCmdDraw
     // 管线按 (overlay, shaderMode) 选择；firstVertex 是【顶点索引】单位，
     // 需加上本周期在缓冲中的起始顶点偏移（m_VertexWriteOffset 已是顶点数）
-    const uint32_t passBaseVertex = m_VertexWriteOffset;
+    const uint32_t passBaseVertex = vertexWriteOffset;
     size_t groupStart = 0;
     int currentMode = 0;
     VkDescriptorSet currentTex = VK_NULL_HANDLE;
+    VkPipeline boundPipeline=VK_NULL_HANDLE;
+    VkPipelineLayout boundLayout=VK_NULL_HANDLE;
+    VkDescriptorSet boundTexture=VK_NULL_HANDLE;
     {
         int layer = 0;
         keyOf(order[0], layer, currentMode, currentTex);
@@ -961,17 +1036,33 @@ void Renderer2D::Flush() {
             } else {
                 p = (currentMode == SHADER_MODE_SDF) ? &m_SdfPipeline : &m_Pipeline;
             }
+            if(!g_LinearTargetActive && currentMode>=2 && currentMode<=SHADER_MODE_MASK_PREMULTIPLIED) {
+                const int pass=m_IsSwapchainUI ? (m_SwapchainUIPass==m_OverlayPass?1:3) : m_IsDisplayUI?2:m_IsOverlay?1:0;
+                p=GetMaterialPipeline(pass,currentMode);
+            }
+            if(g_LinearTargetActive)p=GetLinearTargetPipeline(currentMode);
             // 防御：管线未创建（如 SDF shader 缺失）时跳过该组，避免 bind NULL 崩溃
             if (p->GetPipeline() == VK_NULL_HANDLE) {
                 LOGW("[Renderer2D] Skipping group of %u vert(s): pipeline not created (mode=%d)",
                         groupVertices, currentMode);
             } else {
-                vkCmdBindPipeline(m_Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p->GetPipeline());
-                vkCmdPushConstants(m_Cmd, p->GetLayout(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4), &m_ViewProj);
-                vkCmdBindDescriptorSets(m_Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    p->GetLayout(), 0, 1, &currentTex, 0, nullptr);
+                if(boundPipeline!=p->GetPipeline()){
+                    vkCmdBindPipeline(m_Cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p->GetPipeline());
+                    boundPipeline=p->GetPipeline();++m_FrameStatistics.pipelineBinds;
+                }
+                const bool layoutChanged=boundLayout!=p->GetLayout();
+                if(layoutChanged){
+                    vkCmdPushConstants(m_Cmd,p->GetLayout(),VK_SHADER_STAGE_VERTEX_BIT,0,sizeof(glm::mat4),&m_ViewProj);
+                    boundLayout=p->GetLayout();
+                }
+                if(layoutChanged||boundTexture!=currentTex){
+                    vkCmdBindDescriptorSets(m_Cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,
+                        p->GetLayout(),0,1,&currentTex,0,nullptr);
+                    boundTexture=currentTex;++m_FrameStatistics.textureBinds;
+                }
                 vkCmdDraw(m_Cmd, groupVertices, 1,
                           passBaseVertex + primStart[groupStart], 0);
+                ++m_FrameStatistics.drawCalls;
             }
             if (i < order.size()) {
                 groupStart = i;
@@ -982,11 +1073,71 @@ void Renderer2D::Flush() {
     }
 
     // 本周期结束：累计顶点写入位置，供下一周期（下一次 BeginFrame/Flush）接续
-    m_VertexWriteOffset += totalVertices;
+    m_FrameStatistics.vertices+=totalVertices;m_FrameStatistics.quads+=quadCount;m_FrameStatistics.triangles+=triCount;
+    ++m_FrameStatistics.flushes;
+    m_Quads.clear();m_Tris.clear();
 }
 
 bool Renderer2D::LoadTexture(const std::string& name, const std::string& filePath) {
     return LoadTexture(name, filePath, SamplerType::Linear);
+}
+
+void Renderer2D::ReleaseLinearTarget(){
+    for(auto& pipeline:g_LinearTargetPipelines)pipeline.Cleanup();
+    g_LinearTargetPass=VK_NULL_HANDLE;g_LinearTargetActive=false;
+}
+void Renderer2D::SetLinearTargetActive(bool active){g_LinearTargetActive=active&&g_LinearTargetPass!=VK_NULL_HANDLE;}
+bool Renderer2D::PrepareLinearTarget(VkRenderPass pass,uint32_t modes){
+    if(!pass||!m_TextureLayout||(modes&~0xffu))return false;
+    if(pass!=g_LinearTargetPass){ReleaseLinearTarget();g_LinearTargetPass=pass;}
+    for(int mode=0;mode<8;++mode)if(modes&(1u<<mode))if(!GetLinearTargetPipeline(mode)->GetPipeline())return false;
+    return true;
+}
+VulkanPipeline* Renderer2D::GetLinearTargetPipeline(int mode){
+    mode=std::clamp(mode,0,7);auto& pipeline=g_LinearTargetPipelines[mode];
+    if(pipeline.GetPipeline()||!g_LinearTargetPass)return &pipeline;
+    auto config=m_BitmapConfig;config.fragShader="ui/ui2d_linear.frag.spv";
+    config.fragmentSpecialization=FragmentSpecializationConstant{0,uint32_t(mode)};
+    if(mode==2||mode==3||mode==5){config.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;config.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;}
+    if(mode==6||mode==7)config.srcColorBlendFactor=VK_BLEND_FACTOR_ONE;
+    pipeline.Create(g_LinearTargetPass,m_TextureLayout,config);
+    LOGI("[2DLinearPipeline] mode=%d success=%d",mode,pipeline.GetPipeline()!=VK_NULL_HANDLE);
+    return &pipeline;
+}
+
+bool Renderer2D::PrewarmMaterialPipelines(uint32_t shaderModes,uint32_t passMask) {
+    if((shaderModes&~0xfcu)||(passMask&~0xfu))return false;
+    for(int pass=0;pass<4;++pass)if(passMask&(1u<<pass))g_MaterialWarmupModes[pass]|=shaderModes;
+    if(m_TextureLayout==VK_NULL_HANDLE)return true;
+    const VkRenderPass passes[]{m_OffscreenPass,m_OverlayPass,m_DisplayUIPass,m_SwapchainUIPass};
+    bool ready=true;g_MaterialWarmupActive=true;
+    for(int pass=0;pass<4;++pass){
+        if(passes[pass]==VK_NULL_HANDLE)continue;
+        const int actual=(pass==3&&m_SwapchainUIPass==m_OverlayPass)?1:pass;
+        for(int mode=2;mode<=7;++mode)if(g_MaterialWarmupModes[pass]&(1u<<mode))ready=GetMaterialPipeline(actual,mode)->GetPipeline()!=VK_NULL_HANDLE&&ready;
+    }
+    g_MaterialWarmupActive=false;return ready;
+}
+
+VulkanPipeline* Renderer2D::GetMaterialPipeline(int pass, int shaderMode) {
+    auto& pipeline=m_MaterialPipelines[pass][shaderMode-2];
+    if(pipeline.GetPipeline()!=VK_NULL_HANDLE) return &pipeline;
+    const VkRenderPass passes[]{m_OffscreenPass,m_OverlayPass,m_DisplayUIPass,m_SwapchainUIPass};
+    if(passes[pass]==VK_NULL_HANDLE) return &pipeline;
+    auto config=pass==0?m_OffscreenBitmapConfig:m_BitmapConfig;
+    if(shaderMode==2 || shaderMode==3 || shaderMode==SHADER_MODE_MASK_ADDITIVE) {
+        config.dstColorBlendFactor=VK_BLEND_FACTOR_ONE;
+        config.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE;
+    }
+    if(shaderMode==SHADER_MODE_PREMULTIPLIED || shaderMode==SHADER_MODE_MASK_PREMULTIPLIED)
+        config.srcColorBlendFactor=VK_BLEND_FACTOR_ONE;
+    if(shaderMode==3) config.fragShader="ui/ui2d_sdf.frag.spv";
+    else if(shaderMode==SHADER_MODE_MASK || shaderMode==SHADER_MODE_MASK_ADDITIVE || shaderMode==SHADER_MODE_MASK_PREMULTIPLIED)
+        config.fragShader="ui/ui2d_mask.frag.spv";
+    const auto begin=std::chrono::steady_clock::now();
+    pipeline.Create(passes[pass],m_TextureLayout,config);
+    LOGI("[2DMaterialPipeline] pass=%d mode=%d phase=%s milliseconds=%.3f success=%d",pass,shaderMode,g_MaterialWarmupActive?"warmup":"draw",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count(),pipeline.GetPipeline()!=VK_NULL_HANDLE);
+    return &pipeline;
 }
 
 bool Renderer2D::LoadTexture(const std::string& name, const std::string& filePath, SamplerType samplerType) {
@@ -1186,9 +1337,4 @@ bool Renderer2D::CreateWhiteTexture() {
     vkUpdateDescriptorSets(g_Device, 1, &write, 0, nullptr);
 
     return true;
-}
-
-void Renderer2D::EnsureVertexCapacity(size_t quads) {
-    // 固定容量缓冲：超上限时截断（Flush 已按 MAX_QUADS 丢弃，这里防御）
-    (void)quads;
 }

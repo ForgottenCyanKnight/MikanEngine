@@ -187,13 +187,21 @@ void Canvas2D::SetViewport(uint32_t width, uint32_t height) {
     // 世界：以 m_WorldCenter 为中心，zoom 缩放（同上, 显示 y 向下）
     float halfW = (float)width * 0.5f / m_WorldZoom;
     float halfH = (float)height * 0.5f / m_WorldZoom;
-    m_WorldViewProj = glm::ortho(m_WorldCenter.x - halfW, m_WorldCenter.x + halfW,
-                                 m_WorldCenter.y - halfH, m_WorldCenter.y + halfH);
+    if (m_WorldRotationRadians == 0.0f) {
+        // Retain the exact legacy matrix for every existing unrotated camera.
+        m_WorldViewProj = glm::ortho(m_WorldCenter.x - halfW, m_WorldCenter.x + halfW,
+                                   m_WorldCenter.y - halfH, m_WorldCenter.y + halfH);
+    } else {
+        m_WorldViewProj = glm::ortho(-halfW, halfW, -halfH, halfH) *
+            glm::rotate(glm::mat4(1), -m_WorldRotationRadians, glm::vec3(0, 0, 1)) *
+            glm::translate(glm::mat4(1), glm::vec3(-m_WorldCenter, 0));
+    }
 }
 
-void Canvas2D::SetWorldCamera(glm::vec2 center, float zoom) {
+void Canvas2D::SetWorldCamera(glm::vec2 center, float zoom, float rotationRadians) {
     m_WorldCenter = center;
     m_WorldZoom = std::max(zoom, 0.01f);
+    m_WorldRotationRadians = std::isfinite(rotationRadians) ? rotationRadians : 0.0f;
     SetViewport(m_Width, m_Height);  // 重建矩阵
 }
 
@@ -204,7 +212,7 @@ void Canvas2D::SyncCameraFromScene() {
 
     if (found != ECS::INVALID_ENTITY) {
         auto& c = coordinator.GetComponent<ECS::Camera2DComponent>(found);
-        SetWorldCamera(c.center, c.zoom);
+        SetWorldCamera(c.center, c.zoom, c.rotationRadians);
     } else {
         SetWorldCamera(glm::vec2(0.0f), 1.0f); // 无组件:默认(与旧行为一致)
     }
@@ -344,11 +352,20 @@ bool Canvas2D::GetEntityLayout(ECS::Entity entity, const glm::vec2& viewport,
     return false;
 }
 
+const Canvas2DRenderStats& Canvas2D::GetRenderStats() const {
+    return m_RenderStats;
+}
+
 void Canvas2D::RenderWorld(Renderer2D& r2d, VkCommandBuffer cmd, const ::RenderWorld& world) {
     // 世界层（玩法：世界相机, 离屏管线, 与 3D 同受后处理）
     m_RenderingUI = false;
+    m_RenderStats.worldRootCandidates = world.world2DRootIndices.size();
+    m_RenderStats.worldSpriteCandidates = 0;
+    m_RenderStats.culledWorldSprites = 0;
     r2d.BeginFrame(cmd, m_WorldViewProj, m_Width, m_Height, false);
+    r2d.BeginWorldDebugCapture();
     RenderECSNodes(r2d, world, false);
+    r2d.EndWorldDebugCapture();
     r2d.Flush();
 }
 
@@ -356,6 +373,8 @@ void Canvas2D::RenderUI(Renderer2D& r2d, VkCommandBuffer cmd, const ::RenderWorl
     // UI 层（屏幕坐标）：与玩法层同一离屏 render pass 内渲染（当前无 bloom 时无差别）。
     // 注：未来实现 bloom 时，需为 UI 建独立 LOAD_OP_LOAD render pass 在 bloom 之后叠加，UI 才不受影响。
     m_RenderingUI = true;
+    m_RenderStats.canvasRootCandidates = world.canvasRootIndices.size();
+    m_RenderStats.uiNodesVisited = 0;
     r2d.BeginFrame(cmd, m_UIViewProj, m_Width, m_Height, false);
     RenderECSNodes(r2d, world, true);
     r2d.Flush();
@@ -365,9 +384,10 @@ void Canvas2D::RenderUI(Renderer2D& r2d, VkCommandBuffer cmd, const ::RenderWorl
 void Canvas2D::RenderECSNodes(Renderer2D& r2d, const ::RenderWorld& world, bool uiPass) {
     // Unity Canvas 模型：UI 实体作为 Canvas 父节点的子级（相对画布的屏幕坐标，支持嵌套层级累加）；
     // 世界层(isUI=false)实体作为根节点直接渲染（世界坐标）。
-    for (const ECS::Entity entity : world.rootEntities) {
-        const RenderWorldEntity* node = world.Find(entity);
-        if (node == nullptr) continue;
+    const auto& roots = uiPass ? world.canvasRootIndices : world.world2DRootIndices;
+    for (const std::size_t index : roots) {
+        const RenderWorldEntity* node = &world.entities[index];
+        const auto entity = node->entity;
         // 画布：UI 层渲染其子级（递归）
         if (node->hasCanvas) {
             if (uiPass) RenderCanvasChildren(r2d, world, entity);
@@ -420,6 +440,7 @@ void Canvas2D::RenderCanvasChildren(Renderer2D& r2d, const ::RenderWorld& world,
 void Canvas2D::RenderCanvasNodeRecursive(Renderer2D& r2d, const ::RenderWorld& world, ECS::Entity entity,
                                          glm::vec2 parentPos, glm::vec2 parentSize, float referenceScale, int depth) {
     if (depth > 32) return;  // 防御: 历史数据可能存在环, 限制深度避免死循环
+    ++m_RenderStats.uiNodesVisited;
     // 可见性：实体或祖先被隐藏（SceneECS::SetVisible）→ 跳过自身与子树
     const RenderWorldEntity* node = world.Find(entity);
     if (node == nullptr || !node->visible) return;
@@ -458,7 +479,23 @@ void Canvas2D::RenderSpriteEntityAt(Renderer2D& r2d, const RenderWorldEntity& en
                                     glm::vec2 size, float referenceScale) {
     if (!entity.hasSprite) return;
     const auto& s2d = entity.sprite;
-    VkDescriptorSet tex = s2d.texture.empty() ? r2d.GetWhiteTexture() : r2d.GetTexture(s2d.texture);
+    if (!m_RenderingUI) ++m_RenderStats.worldSpriteCandidates;
+    // A Button may draw a label extending beyond its background. Let the
+    // renderer test each of those primitives rather than cull the whole node.
+    const bool canCullNode = !m_RenderingUI && s2d.type != RenderSpriteType::Button;
+    const int materialMode = SpriteMaterialShaderMode(s2d.colorMode, s2d.blendMode);
+    auto drawSprite = [&](glm::vec2 position, glm::vec2 extent, VkDescriptorSet texture,
+                          glm::vec2 uv0, glm::vec2 uv1, glm::vec4 color) {
+        Quad2D quad;
+        quad.p0 = position;
+        quad.p1 = position + glm::vec2(extent.x, 0);
+        quad.p2 = position + extent;
+        quad.p3 = position + glm::vec2(0, extent.y);
+        quad.texture = texture;
+        quad.uv0 = uv0; quad.uv1 = uv1; quad.color = color;
+        quad.layer = s2d.layer; quad.shaderMode = materialMode;
+        r2d.DrawQuad(quad);
+    };
 
     // 2D 旋转(绕实体中心, z 轴)。旋转时手动构建四边形(四角旋转)。
     const float rotDeg = entity.hasTransform ? entity.transform.eulerAngles.z : 0.0f;
@@ -479,34 +516,49 @@ void Canvas2D::RenderSpriteEntityAt(Renderer2D& r2d, const RenderWorldEntity& en
             if (i == 0) q.p0 = v; else if (i == 1) q.p1 = v;
             else if (i == 2) q.p2 = v; else q.p3 = v;
         }
+        if (canCullNode && !r2d.IsQuadVisible(q.p0, q.p1, q.p2, q.p3)) {
+            ++m_RenderStats.culledWorldSprites;
+            return;
+        }
         q.uv0 = s2d.uv0; q.uv1 = s2d.uv1;
         q.color = ApplyCanvasOpacity(
             (s2d.type == RenderSpriteType::Button && s2d.hovered)
                 ? glm::vec4(0.25f, 0.30f, 0.45f, 1.0f) : s2d.color,
             m_RenderingUI);
-        q.texture = tex;
+        q.texture = s2d.texture.empty() ? r2d.GetWhiteTexture() : r2d.GetTexture(s2d.texture);
         q.layer = s2d.layer;
+        q.shaderMode = materialMode;
         r2d.DrawQuad(q);
         return;
     }
 
+    // Reject offscreen world tiles before a descriptor/name lookup or draw
+    // collection. The renderer also clips direct callers, using the same VP.
+    if (canCullNode && !r2d.IsQuadVisible(pos, pos + glm::vec2(size.x, 0),
+                                          pos + size, pos + glm::vec2(0, size.y))) {
+        ++m_RenderStats.culledWorldSprites;
+        return;
+    }
+    const VkDescriptorSet tex = s2d.texture.empty() ? r2d.GetWhiteTexture() : r2d.GetTexture(s2d.texture);
+
     switch (s2d.type) {
     case RenderSpriteType::Rect:
-        r2d.DrawRect(pos, size, ApplyCanvasOpacity(s2d.color, m_RenderingUI), s2d.layer);
+        drawSprite(pos, size, r2d.GetWhiteTexture(), {0, 0}, {1, 1},
+                   ApplyCanvasOpacity(s2d.color, m_RenderingUI));
         break;
     case RenderSpriteType::Sprite:
-        r2d.DrawSprite(pos, size, tex, s2d.uv0, s2d.uv1,
-                       ApplyCanvasOpacity(s2d.color, m_RenderingUI), s2d.layer);
+        drawSprite(pos, size, tex, s2d.uv0, s2d.uv1,
+                   ApplyCanvasOpacity(s2d.color, m_RenderingUI));
         break;
     case RenderSpriteType::Button: {
         glm::vec4 c = s2d.hovered ? glm::vec4(0.25f, 0.30f, 0.45f, 1.0f) : s2d.color;
-        r2d.DrawRect(pos, size, ApplyCanvasOpacity(c, m_RenderingUI), s2d.layer);
+        drawSprite(pos, size, r2d.GetWhiteTexture(), {0, 0}, {1, 1},
+                   ApplyCanvasOpacity(c, m_RenderingUI));
         if (!s2d.texture.empty()) {
             glm::vec2 iconSize = size * 0.6f;
-            r2d.DrawSprite(pos + (size - iconSize) * 0.5f, iconSize, tex,
-                           s2d.uv0, s2d.uv1,
-                           ApplyCanvasOpacity(glm::vec4(1.0f), m_RenderingUI),
-                           s2d.layer);  // 同层(图标后画, 在按钮之上)
+            drawSprite(pos + (size - iconSize) * 0.5f, iconSize, tex,
+                       s2d.uv0, s2d.uv1,
+                       ApplyCanvasOpacity(glm::vec4(1.0f), m_RenderingUI));
         }
         // 按钮标签（SDF 渲染，居中；字号 0 = 自动取按钮高度 30%）
         if (!s2d.label.empty()) {

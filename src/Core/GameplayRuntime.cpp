@@ -107,7 +107,10 @@ void GameplayRuntime::Tick(float deltaTime) {
         ECS::Coordinator::GetInstance().GetSystem<ECS::PlayerControllerSystem>()->Update(deltaTime);
         g_PhysicsSystemPtr->Update(deltaTime);
     }
-    Physics2DSystem::GetInstance().Update(deltaTime);
+    const auto& manifest = ProjectManager::GetInstance().GetManifest();
+    auto& physics2D = Physics2DSystem::GetInstance();
+    if (manifest.standalone2D && manifest.runtimePhysics2D) physics2D.UpdateFixed(deltaTime);
+    else physics2D.Update(deltaTime);
     Camera2DSystem::GetInstance().Update(deltaTime);
     UI::TweenSystem::GetInstance().Update(deltaTime);
     SpriteAnimatorSystem::GetInstance().Update(deltaTime);

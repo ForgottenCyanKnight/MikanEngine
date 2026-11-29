@@ -40,6 +40,7 @@ std::atomic<std::uint64_t> g_AtomicManifestSequence{0};
 void EnableRuntimeFeature(ProjectManifest& manifest, const std::string& feature)
 {
     if (feature == "physics2d") manifest.runtimePhysics2D = true;
+    else if (feature == "world2d") manifest.runtimeWorldSprites = true;
     else if (feature == "audio") manifest.runtimeAudio = true;
     else throw std::invalid_argument("Unknown runtime feature: " + feature);
 }
@@ -817,6 +818,16 @@ bool ProjectManager::SaveManifest() {
             m_manifest.assets.end());
 
         nlohmann::json j;
+        // Build dependency choices belong to the project, even when editor UI
+        // changes only assets/settings. Do not silently reset them on save.
+        {
+            std::ifstream input(Utf8Path(m_projectRoot) / "project.json");
+            if (input) {
+                const auto original = nlohmann::json::parse(input, nullptr, false);
+                if (original.is_object() && original.contains("nativeDependencies"))
+                    j["nativeDependencies"] = original.at("nativeDependencies");
+            }
+        }
         j["formatVersion"] = kCurrentProjectFormatVersion;
         j["name"] = m_manifest.name;
         j["scene"] = m_manifest.scene;
@@ -828,6 +839,7 @@ bool ProjectManager::SaveManifest() {
             j["runtimeProfile"] = "2d";
             nlohmann::json features = nlohmann::json::array();
             if (m_manifest.runtimePhysics2D) features.push_back("physics2d");
+            if (m_manifest.runtimeWorldSprites) features.push_back("world2d");
             if (m_manifest.runtimeAudio) features.push_back("audio");
             if (!features.empty()) j["runtimeFeatures"] = std::move(features);
         }

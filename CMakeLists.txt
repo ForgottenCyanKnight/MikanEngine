@@ -26,6 +26,9 @@ if(MIKAN_CPU_ONLY)
     return()
 endif()
 
+set(MIKAN_DEPENDENCY_PROJECT "${MIKAN_PROJECT_PATH}")
+include(cmake/MikanAssimp.cmake)
+
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
 endif()
@@ -121,7 +124,11 @@ set_target_properties(MikanVulkanLoader PROPERTIES
 
 # This source checkout carries Assimp's public headers. Linux links the host's
 # Assimp shared library (install libassimp-dev on a development machine).
+if(MIKAN_ASSIMP_ENABLED)
 find_library(MIKAN_ASSIMP_LIBRARY NAMES assimp libassimp.so.5 REQUIRED)
+else()
+set(MIKAN_ASSIMP_LIBRARY "")
+endif()
 endif()
 
 # ======================= Jolt Physics =======================
@@ -143,7 +150,8 @@ target_include_directories(msdfgen PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/dependencies)
 
 # ======================= Box2D 3.0.0 (2D 物理; C 源码, 句柄式 API) =======================
-file(GLOB_RECURSE BOX2D_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/box2d/src/*.c)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Box2DFrictionCompat.cmake")
+mikan_box2d_friction_sources("${CMAKE_CURRENT_SOURCE_DIR}" BOX2D_SOURCES BOX2D_PRIVATE_SOURCE_DIR)
 # MSVC 适配: 上游 v3.0.0 的 src/allocate.c 直接 include <stdatomic.h>，MSVC 需显式
 # 开启 C11 atomics（旧 /D_Atomic= 置空宏只对 vendored msvc_compat 桩有效，对系统头会 C1189）
 add_library(Box2D STATIC ${BOX2D_SOURCES})
@@ -154,7 +162,7 @@ endif()
 target_include_directories(Box2D PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/box2d/include)
 target_include_directories(Box2D PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/box2d/src
+    ${BOX2D_PRIVATE_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/dependencies/box2d/extern/simde)
 
 
@@ -376,6 +384,8 @@ set(GAME_SOURCES
     src/World/WorldRenderer.cpp
     # 2D 渲染核心与场景图（UI 与 2D 玩法共用）
     src/Rendering/Renderer2D.cpp
+    src/Rendering/SpriteBloom2D.cpp
+    src/Rendering/WorldSpriteRenderer.cpp
     src/Rendering/FontAtlas.cpp
     src/Rendering/TextRenderer.cpp
     src/UI/Canvas2D.cpp
@@ -472,14 +482,14 @@ endif()
 
 target_link_libraries(Game PRIVATE JoltPhysics msdfgen Box2D)
 if(WIN32)
-    target_link_libraries(Game PRIVATE SDL3::SDL3-shared SDL3_image vulkan-1 assimp-vc143-mtd)  # ktx 走运行时 LoadLibrary 动态加载
+    target_link_libraries(Game PRIVATE SDL3::SDL3-shared SDL3_image vulkan-1 $<$<BOOL:${MIKAN_ASSIMP_ENABLED}>:assimp-vc143-mtd>)  # ktx 走运行时 LoadLibrary 动态加载
     target_sources(Game PRIVATE src/Platform/Windows/SystemFont.cpp)
     target_link_libraries(Game PRIVATE imm32 version dxguid ole32 winmm dwrite dbghelp psapi)  # winmm/ole32: miniaudio WASAPI 需要; dbghelp/psapi: 崩溃栈符号化
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(Game PRIVATE SDL3::SDL3-static SDL3_image::SDL3_image-static
         MikanVulkanLoader "${MIKAN_ASSIMP_LIBRARY}" ${CMAKE_DL_LIBS} Threads::Threads m)
 else()
-    target_link_libraries(Game PRIVATE SDL3 SDL3_image vulkan-1 assimp-vc143-mtd)
+    target_link_libraries(Game PRIVATE SDL3 SDL3_image vulkan-1 $<$<BOOL:${MIKAN_ASSIMP_ENABLED}>:assimp-vc143-mtd>)
 endif()
 
 # ======================= Editor - editor (ImGui windows, assets, previews) =======================
@@ -572,6 +582,20 @@ endif()
 # ======================= MikanTestRunner.exe - gameplay-only host =======================
 # Links Game.dll for ECS/physics/plugin code, but its entry never initializes SDL Video or Vulkan.
 add_executable(MikanTestRunner src/Core/GameplayTestHost.cpp)
+add_executable(MikanPhysicsWorldLifetimeTests tests/PhysicsWorldLifetimeTests.cpp)
+target_include_directories(MikanPhysicsWorldLifetimeTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MikanPhysicsWorldLifetimeTests PRIVATE MIKAN_USE_GAME ${JOLT_COMPILE_DEFINITIONS})
+target_link_libraries(MikanPhysicsWorldLifetimeTests PRIVATE Game)
+set_target_properties(MikanPhysicsWorldLifetimeTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
+
+# Exercise the production camera system and Canvas matrices without SDL Video/Vulkan startup.
+add_executable(MikanCamera2DSystemTests tests/Camera2DSystemTests.cpp)
+target_include_directories(MikanCamera2DSystemTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MikanCamera2DSystemTests PRIVATE MIKAN_USE_GAME ${JOLT_COMPILE_DEFINITIONS})
+target_link_libraries(MikanCamera2DSystemTests PRIVATE Game)
+set_target_properties(MikanCamera2DSystemTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
+add_test(NAME camera_2d_render_frame_contract COMMAND MikanCamera2DSystemTests)
+set_tests_properties(camera_2d_render_frame_contract PROPERTIES TIMEOUT 120)
 
 # Headless vox reconstruction: existing runtime geometry/AS modules, no raster pipeline.
 target_sources(Game PRIVATE
@@ -595,7 +619,11 @@ endif()
 if(WIN32)
     set(DLL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/x64")
     set(KTX_DLL_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/tools/ktx/bin/ktx.dll")
-    foreach(DLL_NAME SDL3_image.dll assimp-vc143-mtd.dll ktx.dll)
+    set(_runtime_dlls SDL3_image.dll ktx.dll)
+    if(MIKAN_ASSIMP_ENABLED)
+        list(APPEND _runtime_dlls assimp-vc143-mtd.dll)
+    endif()
+    foreach(DLL_NAME ${_runtime_dlls})
         set(DLL_SOURCE_PATH "${DLL_SOURCE_DIR}/${DLL_NAME}")
         if("${DLL_NAME}" STREQUAL "ktx.dll")
             set(DLL_SOURCE_PATH "${KTX_DLL_SOURCE}")

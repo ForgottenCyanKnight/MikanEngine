@@ -138,6 +138,8 @@ manifest.json 记录每份原文的来源路径、上游 URL/版本引用、大�
 - Assimp 的本地新版头文件声明与 5.0.0 DLL 的原始许可证分别保留。
 - SDL_image 官方 3.2.4 包中的 x64 可选编解码声明一并保存；这不表示发布包实际包含每种可选 DLL。
 - 模型、纹理、字体、音乐及游戏项目素材需按各自来源保留授权，本代码库清单不替这些素材授予使用权。
+- 可选 HD-2D 程序天空的散射实现改编自 [Unity Built-in Shaders 的 Skybox/Procedural](https://github.com/TwoTailsGames/Unity-Built-in-Shaders/blob/master/DefaultResourcesExtra/Skybox-Procedural.shader)，Copyright (c) 2016 Unity Technologies，MIT。原文保存在 `engine/licenses/Unity-Builtin-Shaders-MIT.txt`；使用该 shader 的精简项目须将此许可列入资源清单。
+- 可选 `world2d` ACES 显示变换使用 Academy 的 AP0/AP1、色适应与 RRT/ODT 数学参考，以及 Stephen Hill / [MJP Baking Lab](https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl) 的显示曲线拟合；独立 GLSL 实现位于 `engine/shaders/glsl/world2d/aces_display.glsl`。分别保留 Copyright 2015 A.M.P.A.S. 的许可 `engine/licenses/ACES-Academy.txt` 和 Copyright 2016 MJP 的 MIT 许可 `engine/licenses/BakingLab-MIT.txt`，随使用它们的项目打包。Unity URP 源文件仅在引擎项目目录之外用于研究与验证，不随引擎或游戏包分发。
 
 ## 发布与验证
 

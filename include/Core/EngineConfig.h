@@ -70,6 +70,24 @@ namespace EngineConfig
         return ProjectManager::GetInstance().GetEngineAssetPath(TEXTURES_PATH) + textureName;
     }
 
+    // Prefer installed fonts. Bundled fonts remain explicit optional assets.
+    inline std::string GetDefaultFontPath()
+    {
+#ifdef _WIN32
+        return {}; // FontAtlas / ImGui use DirectWrite on Windows.
+#else
+        const char* candidates[]={
+#ifdef __ANDROID__
+            "/system/fonts/NotoSansCJK-Regular.ttc", "/system/fonts/NotoSansSC-Regular.otf", "/system/fonts/Roboto-Regular.ttf",
+#else
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/PingFang.ttc",
+#endif
+        };
+        for(const auto* path:candidates){SDL_PathInfo info{};if(SDL_GetPathInfo(path,&info)&&info.type==SDL_PATHTYPE_FILE)return path;}
+        return {}; // FontAtlas reports unavailable; project bitmap fonts are independent.
+#endif
+    }
+
     // Explicit font assets; Windows default UI/text fonts are obtained from DirectWrite.
     inline std::string GetFontPath(const char* fontName)
     {

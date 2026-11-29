@@ -50,6 +50,8 @@
 namespace Physics {
 
 namespace {
+std::mutex s_joltRuntimeMutex;
+unsigned s_joltRuntimeUsers = 0;
 
 // Jolt keeps its dependency/barrier graph, while actual execution is routed
 // through the engine-wide scheduler. This removes the second native thread

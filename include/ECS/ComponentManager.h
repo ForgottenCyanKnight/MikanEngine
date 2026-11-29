@@ -25,20 +25,46 @@ public:
         if (m_ComponentTypes.find(typeName) != m_ComponentTypes.end()) {
             throw std::logic_error("Registering component type more than once: " + typeName);
         }
-        if (m_NextComponentType >= MAX_COMPONENTS) {
+        if (m_FreeComponentTypes.empty() && m_NextComponentType >= MAX_COMPONENTS) {
             throw std::overflow_error("ECS component signature capacity exhausted");
         }
 
-        // 分配组件类型ID
-        m_ComponentTypes.insert({typeName, m_NextComponentType});
+        // Construct first: a throwing component constructor must not consume a slot.
+        auto array = std::make_shared<ComponentArray<T>>();
+        const bool reused = !m_FreeComponentTypes.empty();
+        const ComponentType typeId = reused ? m_FreeComponentTypes.back() : m_NextComponentType;
+        m_ComponentTypes.insert({typeName, typeId});
+        m_ComponentArrays.insert({typeName, std::move(array)});
 
-        // 创建组件数组
-        m_ComponentArrays.insert({typeName, std::make_shared<ComponentArray<T>>()});
+        // Existing type IDs never move when a plugin releases one of its slots.
+        if (reused) {
+            m_TypeNamesById[typeId] = typeName;
+            m_FreeComponentTypes.pop_back();
+        } else {
+            m_TypeNamesById.push_back(typeName);
+            ++m_NextComponentType;
+        }
+        ++m_RegistryRevision;
+    }
 
-        // ID → typeName 反向映射(注册顺序即 ID,供编辑器按签名反查组件名)
-        m_TypeNamesById.push_back(typeName);
-
-        ++m_NextComponentType;
+    // Destroy all instances and unregister dependent systems before releasing a
+    // plugin component. The empty array's destructor must run before dlclose.
+    template<typename T>
+    bool UnregisterComponent() {
+        const std::string typeName = typeid(T).name();
+        const auto type = m_ComponentTypes.find(typeName);
+        if (type == m_ComponentTypes.end()) return false;
+        const auto array = m_ComponentArrays.find(typeName);
+        if (std::static_pointer_cast<ComponentArray<T>>(array->second)->GetSize() != 0) {
+            throw std::logic_error("Cannot unregister component with live instances: " + typeName);
+        }
+        const ComponentType typeId = type->second;
+        m_FreeComponentTypes.push_back(typeId);
+        m_ComponentTypes.erase(type);
+        m_TypeNamesById[typeId].clear();
+        ++m_RegistryRevision;
+        m_ComponentArrays.erase(array);
+        return true;
     }
 
     template<typename T>
@@ -48,8 +74,10 @@ public:
         static ComponentManager* boundInstance = nullptr;
         static ComponentType cachedType = 0;
         static std::uint64_t boundGeneration = 0;
+        static std::uint64_t boundRevision = 0;
         static bool resolved = false;
-        if (resolved && boundInstance == this && boundGeneration == m_InstanceGeneration) {
+        if (resolved && boundInstance == this && boundGeneration == m_InstanceGeneration &&
+            boundRevision == m_RegistryRevision) {
             return cachedType;
         }
 
@@ -60,6 +88,7 @@ public:
         }
         boundInstance = this;
         boundGeneration = m_InstanceGeneration;
+        boundRevision = m_RegistryRevision;
         cachedType = it->second;
         resolved = true;
         return cachedType;
@@ -121,6 +150,7 @@ public:
 private:
     inline static std::atomic<std::uint64_t> s_NextInstanceGeneration{1};
     const std::uint64_t m_InstanceGeneration;
+    std::uint64_t m_RegistryRevision = 0;
 
     // 组件类型名称到ID的映射 (std::string so the key matches across DLLs)
     std::unordered_map<std::string, ComponentType> m_ComponentTypes{};
@@ -130,18 +160,24 @@ private:
 
     // 下一个组件类型ID
     ComponentType m_NextComponentType{};
+    std::vector<ComponentType> m_FreeComponentTypes{};
 
     // 注册顺序 → typeid 名(与 ComponentType ID 一一对应,供反向查询)
     std::vector<std::string> m_TypeNamesById{};
 
     template<typename T>
-    std::shared_ptr<ComponentArray<T>> GetComponentArray() {
+    ComponentArray<T>* GetComponentArray() {
         // 缓存按实例代际绑定。仅比较 this 不够：场景重建时新对象可能复用同一地址，
         // 这会让缓存继续持有旧场景的 ComponentArray。
         static ComponentManager* boundInstance = nullptr;
-        static std::shared_ptr<ComponentArray<T>> cachedArray;
+        // Neither an owning pointer nor a weak control block may escape the
+        // plugin's lifetime. The registry owns the array; revision/generation
+        // checks protect this non-owning cache on the ECS main thread.
+        static ComponentArray<T>* cachedArray = nullptr;
         static std::uint64_t boundGeneration = 0;
-        if (boundInstance == this && boundGeneration == m_InstanceGeneration && cachedArray) {
+        static std::uint64_t boundRevision = 0;
+        if (boundInstance == this && boundGeneration == m_InstanceGeneration &&
+            boundRevision == m_RegistryRevision && cachedArray) {
             return cachedArray;
         }
 
@@ -152,7 +188,8 @@ private:
         }
         boundInstance = this;
         boundGeneration = m_InstanceGeneration;
-        cachedArray = std::static_pointer_cast<ComponentArray<T>>(it->second);
+        boundRevision = m_RegistryRevision;
+        cachedArray = static_cast<ComponentArray<T>*>(it->second.get());
         return cachedArray;
     }
 };

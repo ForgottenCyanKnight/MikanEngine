@@ -1,0 +1,115 @@
+--- a/src/world.h
++++ b/src/world.h
+@@ -11,6 +11,7 @@
+ #include "stack_allocator.h"
+ 
+ #include "box2d/types.h"
++#include "mikan_friction_compat.h"
+ 
+ typedef struct b2ContactSim b2ContactSim;
+ 
+@@ -136,6 +137,10 @@
+ 
+ 	b2Profile profile;
+ 
++	// Optional per-world material rule, backported without changing b2WorldDef.
++	MikanBox2DFrictionCallback* mikanFrictionCallback;
++	void* mikanFrictionContext;
++
+ 	b2PreSolveFcn* preSolveFcn;
+ 	void* preSolveContext;
+ 
+@@ -163,6 +168,8 @@
+ 	bool inUse;
+ } b2World;
+ 
++float b2MikanMixFriction( b2World* world, float frictionA, float frictionB );
++
+ b2World* b2GetWorldFromId( b2WorldId id );
+ b2World* b2GetWorld( int index );
+ b2World* b2GetWorldLocked( int index );
+--- a/src/world.c
++++ b/src/world.c
+@@ -26,6 +26,7 @@
+ #include "box2d/box2d.h"
+ 
+ #include <float.h>
++#include <math.h>
+ #include <stdio.h>
+ #include <string.h>
+ 
+@@ -2316,6 +2317,49 @@
+ }
+ #endif
+ 
++float b2MikanMixFriction( b2World* world, float frictionA, float frictionB )
++{
++	if ( world->mikanFrictionCallback != NULL )
++	{
++		float mixed = world->mikanFrictionCallback( frictionA, frictionB, world->mikanFrictionContext );
++		if ( isfinite( mixed ) && mixed >= 0.0f )
++		{
++			return mixed;
++		}
++	}
++	return sqrtf( frictionA * frictionB );
++}
++
++bool mikan_b2World_SetFrictionCallback( b2WorldId worldId, MikanBox2DFrictionCallback* callback, void* context )
++{
++	if ( !b2World_IsValid( worldId ) )
++	{
++		return false;
++	}
++	b2World* world = b2GetWorldFromId( worldId );
++	if ( world->locked )
++	{
++		return false;
++	}
++	world->mikanFrictionCallback = callback;
++	world->mikanFrictionContext = context;
++	// Refresh awake and sleeping contacts, including those already touching.
++	int count = b2Array( world->contactArray ).count;
++	for ( int index = 0; index < count; ++index )
++	{
++		b2Contact* contact = world->contactArray + index;
++		if ( contact->contactId == B2_NULL_INDEX )
++		{
++			continue;
++		}
++		b2ContactSim* sim = b2GetContactSim( world, contact );
++		const b2Shape* shapeA = world->shapeArray + sim->shapeIdA;
++		const b2Shape* shapeB = world->shapeArray + sim->shapeIdB;
++		sim->friction = b2MikanMixFriction( world, shapeA->friction, shapeB->friction );
++	}
++	return true;
++}
++
+ void b2World_SetCustomFilterCallback( b2WorldId worldId, b2CustomFilterFcn* fcn, void* context )
+ {
+ 	b2World* world = b2GetWorldFromId( worldId );
+--- a/src/contact.c
++++ b/src/contact.c
+@@ -37,13 +37,6 @@
+ // - As long as contacts are created in deterministic order, island link order is deterministic.
+ // - This keeps the order of contacts in islands deterministic
+ 
+-// Friction mixing law. The idea is to allow either shape to drive the friction to zero.
+-// For example, anything slides on ice.
+-static inline float b2MixFriction( float friction1, float friction2 )
+-{
+-	return sqrtf( friction1 * friction2 );
+-}
+-
+ // Restitution mixing law. The idea is allow for anything to bounce off an inelastic surface.
+ // For example, a superball bounces on anything.
+ static inline float b2MixRestitution( float restitution1, float restitution2 )
+@@ -320,7 +313,7 @@
+ 	contactSim->shapeIdB = shapeIdB;
+ 	contactSim->cache = b2_emptyDistanceCache;
+ 	contactSim->manifold = ( b2Manifold ){ 0 };
+-	contactSim->friction = b2MixFriction( shapeA->friction, shapeB->friction );
++	contactSim->friction = b2MikanMixFriction( world, shapeA->friction, shapeB->friction );
+ 	contactSim->restitution = b2MixRestitution( shapeA->restitution, shapeB->restitution );
+ 	contactSim->tangentSpeed = 0.0f;
+ 	contactSim->simFlags = 0;

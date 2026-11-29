@@ -35,18 +35,27 @@ struct CanvasPointerId {
 
 enum class CanvasPointerPhase { Move, Down, Up, Cancel };
 
+struct Canvas2DRenderStats {
+    uint64_t worldRootCandidates = 0;
+    uint64_t worldSpriteCandidates = 0;
+    uint64_t culledWorldSprites = 0;
+    uint64_t canvasRootCandidates = 0;
+    uint64_t uiNodesVisited = 0;
+};
+
 // ===== 画布：ECS 场景树驱动 + 双相机 + 渲染/交互 =====
 class MIKAN_API Canvas2D {
 public:
     static Canvas2D& GetInstance();
 
     void SetViewport(uint32_t width, uint32_t height);
-    void SetWorldCamera(glm::vec2 center, float zoom = 1.0f);  // 玩法层正交相机
+    void SetWorldCamera(glm::vec2 center, float zoom = 1.0f, float rotationRadians = 0.0f);  // 玩法层正交相机
     // 从场景树读取 Camera2DComponent 驱动世界层相机(无组件则默认 (0,0,1))。每帧调用。
     void SyncCameraFromScene();
     // 视图矩阵公开(供游戏世界/UI 层渲染在 Canvas 之外追加内容,与场景树 2D 实体同相机)
     const glm::mat4& GetWorldViewProj() const { return m_WorldViewProj; }
     const glm::mat4& GetUIViewProj() const { return m_UIViewProj; }
+    const Canvas2DRenderStats& GetRenderStats() const;
 
     void Clear();
 
@@ -119,6 +128,7 @@ private:
     uint32_t m_Width = 1920;
     uint32_t m_Height = 1080;
     glm::vec2 m_WorldCenter = { 0.0f, 0.0f };
+    float m_WorldRotationRadians = 0.0f;
     float m_WorldZoom = 1.0f;
     glm::vec2 m_SafeMinUv{0.0f};
     glm::vec2 m_SafeMaxUv{1.0f};
@@ -127,6 +137,7 @@ private:
     std::vector<std::string> m_HeldActions;
     std::vector<std::string> m_PressedActions;
     bool m_RenderingUI = false;      // 仅 UI pass 使用全局透明度，世界层保持原材质
+    Canvas2DRenderStats m_RenderStats;
 };
 
 } // namespace UI

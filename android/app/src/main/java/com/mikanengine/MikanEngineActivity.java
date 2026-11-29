@@ -123,6 +123,20 @@ public class MikanEngineActivity extends SDLActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Reapply after the decor is attached when returning from another app.
+        // SDL's native window uses SDL_WINDOW_FULLSCREEN as well, so its queued
+        // window-style update no longer undoes this immersive request.
+        getWindow().getDecorView().post(new Runnable() {
+            @Override
+            public void run() {
+                hideSystemUI();
+            }
+        });
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {

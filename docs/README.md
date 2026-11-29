@@ -27,3 +27,5 @@ Linux 的 `MIKAN_PROJECT_PATH` 和 Android 的 `mikanProjectPath` 都要指向�
 | 软件 DDA 与降噪掩码 | [SOFTWARE_DDA](SOFTWARE_DDA.md)、[NRD_SPECULAR_MASK](NRD_SPECULAR_MASK.md) |
 
 需要核对当前实现时，以 [CMake presets](../CMakePresets.json)、[Linux 项目打包规则](../cmake/LinuxProject.cmake)、[Android 构建入口](../android/app/build.gradle) 和 [Android 资源收集器](../android/mikan_project_assets.gradle) 为准。
+
+- [肉鸽基础模块](ROGUELIKE_CORE.md)：房间图、编组/波次、跨层选择、分帧准备和驻留策略。

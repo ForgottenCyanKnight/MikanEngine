@@ -33,6 +33,8 @@ uint64_t EstimateContainerBytes(const RenderWorld& world)
     AddVectorStorage(world.rootEntities, bytes);
     AddVectorStorage(world.hierarchyEntities, bytes);
     AddVectorStorage(world.entities, bytes);
+    AddVectorStorage(world.world2DRootIndices, bytes);
+    AddVectorStorage(world.canvasRootIndices, bytes);
     AddVectorStorage(world.modelGroups, bytes);
     AddVectorStorage(world.voxGroups, bytes);
     AddVectorStorage(world.modelEntities, bytes);

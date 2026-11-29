@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 #include <iostream>
 #include <fstream>
+#include <algorithm>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_filesystem.h>
 #include "Rendering/RenderStats.h"
@@ -96,6 +97,7 @@ void PostProcessQuad::Cleanup()
     if (m_CameraUBOMapped) { vkUnmapMemory(g_Device, m_CameraUBOMem); m_CameraUBOMapped = nullptr; }
     if (m_CameraUBO != VK_NULL_HANDLE) { vkDestroyBuffer(g_Device, m_CameraUBO, g_Allocator); m_CameraUBO = VK_NULL_HANDLE; }
     if (m_CameraUBOMem != VK_NULL_HANDLE) { vkFreeMemory(g_Device, m_CameraUBOMem, g_Allocator); m_CameraUBOMem = VK_NULL_HANDLE; }
+    m_EffectBuffer.Cleanup();
     for (auto& kv : m_SamplerCache) {
         if (kv.second != VK_NULL_HANDLE && g_Device != VK_NULL_HANDLE) {
             vkDestroySampler(g_Device, kv.second, g_Allocator);
@@ -144,6 +146,21 @@ void PostProcessQuad::Init(VkRenderPass renderPass, uint32_t subpass, const char
     CreatePipeline(renderPass, subpass);
     CreateDescriptorSet();
 
+    if (!m_EffectParameters.empty()) {
+        glm::vec4 data[8]{};
+        std::copy_n(m_EffectParameters.begin(), std::min(size_t(8), m_EffectParameters.size()), data);
+        if (!m_EffectBuffer.Create(sizeof(data), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
+            Cleanup();return;
+        }
+        m_EffectBuffer.Map();m_EffectBuffer.Write(data,sizeof(data));
+        VkDescriptorBufferInfo info{m_EffectBuffer.GetBuffer(),0,sizeof(data)};
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet=m_DescriptorSet;write.dstBinding=m_MaxInputs+1;write.descriptorCount=1;
+        write.descriptorType=VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;write.pBufferInfo=&info;
+        vkUpdateDescriptorSets(g_Device,1,&write,0,nullptr);
+    }
+
     // 写 UBO descriptor（binding = m_MaxInputs）
     {
         VkDescriptorBufferInfo bufInfo = {};
@@ -191,7 +208,7 @@ void PostProcessQuad::CreateDescriptorSetLayout()
 {
     // binding 0..m_MaxInputs-1: COMBINED_IMAGE_SAMPLER（纹理输入）
     // binding m_MaxInputs: UNIFORM_BUFFER（CameraUBO）
-    std::vector<VkDescriptorSetLayoutBinding> bindings(m_MaxInputs + 1);
+    std::vector<VkDescriptorSetLayoutBinding> bindings(m_MaxInputs + 1 + !m_EffectParameters.empty());
     for (uint32_t i = 0; i < m_MaxInputs; i++) {
         bindings[i].binding = i;
         bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -204,6 +221,10 @@ void PostProcessQuad::CreateDescriptorSetLayout()
     bindings[m_MaxInputs].descriptorCount = 1;
     bindings[m_MaxInputs].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     bindings[m_MaxInputs].pImmutableSamplers = nullptr;
+    if (!m_EffectParameters.empty()) {
+        bindings[m_MaxInputs+1]=bindings[m_MaxInputs];
+        bindings[m_MaxInputs+1].binding=m_MaxInputs+1;
+    }
 
     VkDescriptorSetLayoutCreateInfo layoutInfo = {};
     layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -219,7 +240,7 @@ void PostProcessQuad::CreateDescriptorPool()
     poolSizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     poolSizes[0].descriptorCount = m_MaxInputs * 4;
     poolSizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    poolSizes[1].descriptorCount = 4;
+    poolSizes[1].descriptorCount = m_EffectParameters.empty()?4:8;
     VkDescriptorPoolCreateInfo poolInfo = {};
     poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolInfo.poolSizeCount = 2;
@@ -231,7 +252,7 @@ void PostProcessQuad::CreateDescriptorPool()
 
 void PostProcessQuad::CreatePipeline(VkRenderPass renderPass, uint32_t subpass)
 {
-    auto vertexShaderCode = readFile(EngineConfig::GetShaderPath("fullscreen.vert.spv"));
+    auto vertexShaderCode = readFile(EngineConfig::GetShaderPath("common/fullscreen.vert.spv"));
     auto fragmentShaderCode = readFile(EngineConfig::GetShaderPath(m_FragShaderName.c_str()));
     if (vertexShaderCode.empty() || fragmentShaderCode.empty()) return;
 

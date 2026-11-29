@@ -16,10 +16,12 @@ set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 
 set(PROJECT_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../..)
 
+set(MIKAN_DEPENDENCY_PROJECT "${MIKAN_ANDROID_PROJECT_PATH}")
+include("${PROJECT_ROOT}/cmake/MikanAssimp.cmake")
 include("${PROJECT_ROOT}/cmake/MikanMobileRuntimeSources.cmake")
 
 # Android exposes aligned_alloc starting at API 28. Keep minSdk 26 support.
-set_source_files_properties("${PROJECT_ROOT}/dependencies/box2d/src/allocate.c"
+set_source_files_properties("${BOX2D_PRIVATE_SOURCE_DIR}/allocate.c"
     PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/Box2DAndroidAllocation.h")
 
 set(SDL_SHARED ON CACHE BOOL "" FORCE)
@@ -118,7 +120,9 @@ target_include_directories(mikanengine PRIVATE
 )
 
 set(MIKAN_ANDROID_ASSIMP_LIBRARY "" CACHE FILEPATH "Optional Android libassimp.so override")
-if(MIKAN_ANDROID_ASSIMP_LIBRARY)
+if(NOT MIKAN_ASSIMP_ENABLED)
+    set(assimp_library "")
+elseif(MIKAN_ANDROID_ASSIMP_LIBRARY)
     add_library(mikan_android_assimp SHARED IMPORTED)
     set_target_properties(mikan_android_assimp PROPERTIES IMPORTED_LOCATION "${MIKAN_ANDROID_ASSIMP_LIBRARY}")
     set(assimp_library mikan_android_assimp)

@@ -237,3 +237,11 @@ projects/engine-samples/test/log/
 
 # Auto-generated BVH/TLAS disk caches (see include/Rendering/BVHCachePath.h)
 cache/
+
+# Engine API documentation and notices required by distributed shaders.
+!/docs/ROGUELIKE_CORE.md
+!/engine/licenses/
+/engine/licenses/*
+!/engine/licenses/ACES-Academy.txt
+!/engine/licenses/BakingLab-MIT.txt
+!/engine/licenses/Unity-Builtin-Shaders-MIT.txt

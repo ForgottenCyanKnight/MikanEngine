@@ -106,3 +106,5 @@ lib/x64/vulkan-1.lib filter=lfs diff=lfs merge=lfs -text
 # Preserve the sample's original license and attribution texts byte-for-byte.
 /templates/pixel-hop-twins/licenses/*.txt -text -whitespace
 /templates/pixel-hop-twins/licenses/UPSTREAM_README.md -text -whitespace
+# Preserve unified-diff context indentation in the Box2D source backport.
+/patches/box2d-friction-callback.patch -whitespace

@@ -143,6 +143,7 @@ JPH::BodyID PhysicsManager::CreateRigidBody(const RigidBodyInfo& info) {
                                 JPH::EAllowedDOFs::TranslationZ;
     }
     
+    if (info.allowedDOFs) settings.mAllowedDOFs = *info.allowedDOFs;
     // 动态刚体使用连续线性碰撞，避免小/高速物体在离散步进中跨过薄碰撞体。
     // 静态和运动学体保持离散模式；它们的位置由场景/脚本控制，不应走动态 CCD 路径。
     settings.mMotionQuality = motionType == JPH::EMotionType::Dynamic

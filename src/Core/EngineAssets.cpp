@@ -40,9 +40,6 @@ struct FixedEntry {
 };
 
 const FixedEntry kFixedFiles[] = {
-#ifndef _WIN32
-    { "font",    "simhei.ttf"           }, // TextRenderer 默认字体（EngineMain.cpp:763）
-#endif
     { "texture", "atmo_lut1.png"        }, // 物理天空 LUT（AtmosphereRenderer.cpp:40）
     { "texture", "atmo_lut2.png"        }, // 物理天空 LUT（AtmosphereRenderer.cpp:41；用户已从 ktx2 换成 png 版）
     { "texture", "atmo_lut_combined.png" },
@@ -58,7 +55,6 @@ const FixedEntry kFixedFiles[] = {
 };
 
 const FixedEntry kVoxelPrototypeFiles[] = {
-    { "font", "simhei.ttf" },
     { "texture", "Blocks.png" },
     { "texture", "white.png" },
     { "texture", "black.png" },
@@ -66,7 +62,6 @@ const FixedEntry kVoxelPrototypeFiles[] = {
 };
 
 const FixedEntry kAndroid2DFiles[] = {
-    { "font", "simhei.ttf" },
     { "texture", "white.png" },
     { "texture", "black.png" },
     { "texture", "skybox/EnvironmentMap/snow_field_puresky_1k.hdr" },

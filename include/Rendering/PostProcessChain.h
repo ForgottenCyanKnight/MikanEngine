@@ -33,6 +33,9 @@ public:
         std::string before;
         std::string group;              // 模块组（JSON "group"）：bloom/taa/aa.smaa 等，开关单位
         std::vector<PassInput> inputs;
+        // Three push vec4s followed by up to eight optional static UBO vec4s.
+        glm::vec4 parameters[11] = {};
+        size_t parameterCount=0;
     };
 
     // 从 JSON 加载链定义（如 engine/postprocess_chain.json）。

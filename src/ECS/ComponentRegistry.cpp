@@ -175,6 +175,7 @@ static const FieldMeta s_Camera2DFields[] = {
     FIELD(Camera2DComponent, enabled, Bool, "启用"),
     FIELD(Camera2DComponent, center, Vec2, "中心"),
     FIELD(Camera2DComponent, zoom, Float, "缩放"),
+    FIELD(Camera2DComponent, rotationRadians, Float, "旋转(弧度)"),
     FIELD(Camera2DComponent, followTargetName, String, "跟随目标(实体名)"),
     FIELD(Camera2DComponent, followOffset, Vec2, "跟随偏移"),
     FIELD(Camera2DComponent, dampX, Float, "阻尼X"),

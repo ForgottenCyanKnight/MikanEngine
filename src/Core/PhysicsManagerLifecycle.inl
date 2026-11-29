@@ -49,19 +49,18 @@ void PhysicsManager::Initialize() {
         return;
     }
 
-    // 初始化JoltPhysics
-    JPH::RegisterDefaultAllocator();
-    
-    // 设置Trace回调函数
-    JPH::Trace = Physics::JoltTrace;
-    
-    // 创建Factory
-    if (JPH::Factory::sInstance == nullptr) {
-        JPH::Factory::sInstance = new JPH::Factory();
+    // Type registration is process-wide; private gameplay worlds may coexist
+    // with the editor/CPU host world. Release it only after the last world.
+    {
+        std::lock_guard<std::mutex> lock(s_joltRuntimeMutex);
+        if (s_joltRuntimeUsers++ == 0) {
+            JPH::RegisterDefaultAllocator();
+            JPH::Trace = Physics::JoltTrace;
+            if (!JPH::Factory::sInstance) JPH::Factory::sInstance = new JPH::Factory();
+            JPH::RegisterTypes();
+        }
+        m_runtimeAcquired = true;
     }
-    
-    // 注册所有类型
-    JPH::RegisterTypes();
     
     // 创建临时分配器
     tempAllocator = new JPH::TempAllocatorImpl(10 * 1024 * 1024);
@@ -139,17 +138,29 @@ void PhysicsManager::Shutdown() {
     delete tempAllocator;
     tempAllocator = nullptr;
     
-    if (JPH::Factory::sInstance) {
-        delete JPH::Factory::sInstance;
-        JPH::Factory::sInstance = nullptr;
+    if (m_runtimeAcquired) {
+        std::lock_guard<std::mutex> lock(s_joltRuntimeMutex);
+        m_runtimeAcquired = false;
+        if (--s_joltRuntimeUsers == 0) {
+            JPH::UnregisterTypes();
+            delete JPH::Factory::sInstance;
+            JPH::Factory::sInstance = nullptr;
+        }
     }
+}
+
+bool PhysicsManager::SetFixedTimeStep(float seconds) {
+    if (!std::isfinite(seconds) || seconds <= 0 || seconds > .1f) return false;
+    m_fixedTimeStep = seconds;
+    m_timeAccumulator = 0;
+    return true;
 }
 
 void PhysicsManager::Update(float deltaTime) {
     if (!physicsSystem) return;
     
     // 优化：使用固定时间步长进行物理更新，提升稳定性和性能
-    const float fixedDeltaTime = 1.0f / 60.0f; // 60Hz 固定步长
+    const float fixedDeltaTime = m_fixedTimeStep;
     const int collisionSteps = 1;
     
     // 累积时间（属于当前 PhysicsManager 生命周期，停止/重建后不会继承旧值）

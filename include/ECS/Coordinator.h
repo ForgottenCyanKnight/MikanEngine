@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <array>
+#include <algorithm>
 
 namespace ECS {
 
@@ -18,10 +20,23 @@ public:
     static Coordinator& GetInstance();
 
     void Init() {
+        m_BatchDepth=0;m_PendingSignatures.clear();m_PendingGeneration.fill(0);m_SignatureDispatchCount=0;
         m_EntityManager = std::make_unique<EntityManager>();
         m_ComponentManager = std::make_unique<ComponentManager>();
         m_SystemManager = std::make_unique<SystemManager>();
     }
+
+    // Defer query membership until a complete construction is available.
+    // Component access remains immediate; system iteration observes committed entities.
+    class ConstructionBatch {
+    public:
+        explicit ConstructionBatch(Coordinator& owner,bool enabled=true):m_Owner(enabled?&owner:nullptr){if(m_Owner)++m_Owner->m_BatchDepth;}
+        ConstructionBatch(const ConstructionBatch&)=delete;
+        ConstructionBatch& operator=(const ConstructionBatch&)=delete;
+        ~ConstructionBatch(){if(m_Owner)m_Owner->EndConstructionBatch();}
+    private:Coordinator* m_Owner;
+    };
+    uint64_t SignatureDispatchCount()const{return m_SignatureDispatchCount;}
 
     // 实体管理
     Entity CreateEntity() {
@@ -57,6 +72,21 @@ public:
     }
 
     template<typename T>
+    bool UnregisterComponent() {
+        if (!m_ComponentManager) return false;
+        ComponentType typeId;
+        try {
+            typeId = m_ComponentManager->GetComponentType<T>();
+        } catch (const std::logic_error&) {
+            return false;
+        }
+        if (m_SystemManager && m_SystemManager->UsesComponent(typeId)) {
+            throw std::logic_error("Unregister dependent systems before their component");
+        }
+        return m_ComponentManager->UnregisterComponent<T>();
+    }
+
+    template<typename T>
     void AddComponent(Entity entity, T component) {
         EnsureEntityAlive(entity);
         m_ComponentManager->AddComponent<T>(entity, std::move(component));
@@ -67,7 +97,7 @@ public:
         m_EntityManager->SetSignature(entity, signature);
 
         // 通知系统实体签名改变
-        m_SystemManager->EntitySignatureChanged(entity, signature);
+        NotifySignature(entity, signature);
     }
 
     template<typename T>
@@ -81,7 +111,7 @@ public:
         m_EntityManager->SetSignature(entity, signature);
 
         // 通知系统实体签名改变
-        m_SystemManager->EntitySignatureChanged(entity, signature);
+        NotifySignature(entity, signature);
     }
 
     template<typename T>
@@ -136,6 +166,11 @@ public:
     }
 
     template<typename T>
+    bool UnregisterSystem() {
+        return m_SystemManager && m_SystemManager->UnregisterSystem<T>();
+    }
+
+    template<typename T>
     std::shared_ptr<T> GetSystem() {
         return m_SystemManager->GetSystem<T>();
     }
@@ -146,6 +181,24 @@ public:
     }
 
 private:
+    void NotifySignature(Entity entity,Signature signature){
+        if(m_BatchDepth){
+            const auto generation=GetEntityGeneration(entity);
+            if(m_PendingGeneration[entity]!=generation){m_PendingSignatures.push_back(GetEntityHandle(entity));m_PendingGeneration[entity]=generation;}
+        }else{++m_SignatureDispatchCount;m_SystemManager->EntitySignatureChanged(entity,signature);}
+    }
+    void EndConstructionBatch(){
+        if(--m_BatchDepth)return;
+        auto pending=std::move(m_PendingSignatures);m_PendingSignatures.clear();
+        // Clear marks before callbacks, which can themselves construct entities.
+        for(const auto handle:pending)if(m_PendingGeneration[handle.entity]==handle.generation)m_PendingGeneration[handle.entity]=0;
+        for(const auto handle:pending)if(IsAlive(handle)){++m_SignatureDispatchCount;m_SystemManager->EntitySignatureChanged(handle.entity,m_EntityManager->GetSignature(handle.entity));}
+        if(!m_BatchDepth&&m_PendingSignatures.empty()){m_PendingSignatures.swap(pending);m_PendingSignatures.clear();}
+    }
+    unsigned m_BatchDepth=0;
+    uint64_t m_SignatureDispatchCount=0;
+    std::array<EntityGeneration,MAX_ENTITIES> m_PendingGeneration{};
+    std::vector<EntityHandle> m_PendingSignatures;
     void EnsureEntityAlive(Entity entity) const {
         if (!IsAlive(entity)) {
             throw std::out_of_range("ECS entity is not alive");

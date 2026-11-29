@@ -1,3 +1,6 @@
+#if defined(MIKAN_ENABLE_ASSIMP) && !MIKAN_ENABLE_ASSIMP
+#include "ModelLoaderNoAssimp.inl"
+#else
 #include "ModelLoader.h"
 #include "Core/AssetRegistry.h"
 #include "Core/ProjectManager.h"
@@ -1959,3 +1962,5 @@ bool ModelLoader::SampleAnimation(const AnimationClip& clip, float time, std::ve
     }
     return true;
 }
+
+#endif // MIKAN_ENABLE_ASSIMP

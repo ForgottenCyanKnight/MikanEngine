@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <glm/glm.hpp>
+#include "Rendering/RendererBase.h"
 
 // 后处理全屏四边形：0-16 个纹理输入槽（binding 0..N-1，COMBINED_IMAGE_SAMPLER），每槽独立 sampler
 // 用于 PostProcessChain 的每个 pass（顶点 fullscreen.vert，fragment 为各 pass 自定义 shader）
@@ -68,9 +69,16 @@ public:
         // 云专用月光辐照度：不能复用 lightColor，因为原型昼夜系统会在夜间
         // 降低太阳方向光强度，而月光需要保持独立的夜间照明。
         glm::vec4 moonLightColor = glm::vec4(0.18f, 0.25f, 0.45f, 1.0f);
+        // Optional authored pass parameters; total push range stays at the
+        // Vulkan guaranteed 128-byte minimum. Existing shaders use the prefix.
+        glm::vec4 parameters[3] = {};
     };
+    static_assert(sizeof(PushData) == 128, "Postprocess push constants must fit Vulkan's guaranteed range");
 
     void Init(VkRenderPass renderPass, uint32_t subpass, const char* fragShaderName, uint32_t maxInputs = 8);
+    // Configure immutable constants before Init, while no work is in flight.
+    // Optional std140 vec4[8] UBO at binding maxInputs+1; unused passes allocate none.
+    void SetStaticParameters(const glm::vec4* values, size_t count) { m_EffectParameters.assign(values, values+count); }
     ~PostProcessQuad();
     void Cleanup();
 
@@ -115,4 +123,6 @@ private:
     VkBuffer m_CameraUBO = VK_NULL_HANDLE;
     VkDeviceMemory m_CameraUBOMem = VK_NULL_HANDLE;
     void* m_CameraUBOMapped = nullptr;
+    std::vector<glm::vec4> m_EffectParameters;
+    VulkanBuffer m_EffectBuffer;
 };

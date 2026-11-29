@@ -32,10 +32,10 @@ void Camera2DSystem::SetViewport(uint32_t width, uint32_t height) {
 
 ECS::Entity Camera2DSystem::GetActiveCamera() {
     auto& coordinator = ECS::Coordinator::GetInstance();
-    if (m_ActiveCamera != ECS::INVALID_ENTITY &&
-        coordinator.HasComponent<ECS::Camera2DComponent>(m_ActiveCamera) &&
-        coordinator.GetComponent<ECS::Camera2DComponent>(m_ActiveCamera).enabled) {
-        return m_ActiveCamera;
+    if (coordinator.IsAlive(m_ActiveCamera) &&
+        coordinator.HasComponent<ECS::Camera2DComponent>(m_ActiveCamera.entity) &&
+        coordinator.GetComponent<ECS::Camera2DComponent>(m_ActiveCamera.entity).enabled) {
+        return m_ActiveCamera.entity;
     }
     return FindFirstEnabledCamera();
 }
@@ -66,7 +66,8 @@ void Camera2DSystem::Reset() {
         for (const auto& child : sceneECS.GetChildren(e)) visit(child);
     };
     for (const auto& root : sceneECS.GetRootEntities()) visit(root);
-    m_ActiveCamera = ECS::INVALID_ENTITY;
+    m_ActiveCamera = {};
+    m_HasLastCameraCenter = false;
     m_MissingTargetDiagnostics.clear();
 }
 
@@ -85,20 +86,21 @@ void Camera2DSystem::Rebind() {
 }
 
 void Camera2DSystem::Update(float dt) {
-    const ECS::Entity active = FindFirstEnabledCamera();
+    auto& coordinator = ECS::Coordinator::GetInstance();
+    const auto active = coordinator.GetEntityHandle(FindFirstEnabledCamera());
     if (active != m_ActiveCamera) {
         m_ActiveCamera = active;
-        if (m_ActiveCamera != ECS::INVALID_ENTITY) {
-            auto& c = ECS::Coordinator::GetInstance().GetComponent<ECS::Camera2DComponent>(m_ActiveCamera);
+        m_HasLastCameraCenter = false;
+        if (coordinator.IsAlive(m_ActiveCamera)) {
+            auto& c = coordinator.GetComponent<ECS::Camera2DComponent>(m_ActiveCamera.entity);
             ResetCameraRuntime(c);
-            ResolveTarget(m_ActiveCamera, c);
+            ResolveTarget(m_ActiveCamera.entity, c);
         }
     }
-    if (m_ActiveCamera != ECS::INVALID_ENTITY) {
-        auto& coordinator = ECS::Coordinator::GetInstance();
-        if (coordinator.HasComponent<ECS::Camera2DComponent>(m_ActiveCamera)) {
-            auto& c = coordinator.GetComponent<ECS::Camera2DComponent>(m_ActiveCamera);
-            if (c.enabled) UpdateCamera(m_ActiveCamera, c, dt);
+    if (coordinator.IsAlive(m_ActiveCamera)) {
+        if (coordinator.HasComponent<ECS::Camera2DComponent>(m_ActiveCamera.entity)) {
+            auto& c = coordinator.GetComponent<ECS::Camera2DComponent>(m_ActiveCamera.entity);
+            if (c.enabled) UpdateCamera(m_ActiveCamera.entity, c, dt);
         }
     }
 }
@@ -174,6 +176,16 @@ void Camera2DSystem::UpdateCamera(ECS::Entity e, ECS::Camera2DComponent& c, floa
             c.currentCenter.x += (desired.x - c.currentCenter.x) * kx;
             c.currentCenter.y += (desired.y - c.currentCenter.y) * ky;
         }
+    } else {
+        // Without a follow target, center is caller-owned input, not the last
+        // system-follow cache. A gameplay camera may write it only on fixed
+        // ticks; keep that pose on intervening render frames instead of
+        // replacing it with the center captured when this camera was enabled.
+        // Bounds and shake below still apply to manually positioned cameras.
+        if (!m_HasLastCameraCenter || c.center != m_LastCameraCenter) {
+            c.currentCenter = c.center;
+        }
+        c.initialized = false;
     }
 
     // confiner: 相机中心限制在 [boundMin + 半视口, boundMax - 半视口], 视野不越界
@@ -192,21 +204,26 @@ void Camera2DSystem::UpdateCamera(ECS::Entity e, ECS::Camera2DComponent& c, floa
                                          : (regionMinY + regionMaxY) * 0.5f;
     }
 
+    // Shake is a rendering offset, never input to the next frame's damping,
+    // manual pose or confiner. Keep currentCenter as the unshaken base pose.
+    glm::vec2 renderedCenter = c.currentCenter;
     // 屏幕震动(伪噪声 × 剩余时长比例衰减; 叠加在最终中心之上, 可短暂越出 confiner)
     if (c.shakeDuration > 0.0f && c.shakeStrength > 0.0f) {
         c.shakeElapsed += safeDt;
         c.shakeDuration -= safeDt;
         const float env = c.shakeStrength *
                           (c.shakeTotalDuration > 0.0f ? std::max(0.0f, c.shakeDuration / c.shakeTotalDuration) : 0.0f);
-        c.currentCenter.x += Noise(c.shakeElapsed * c.shakeFrequency) * env;
-        c.currentCenter.y += Noise(c.shakeElapsed * c.shakeFrequency * 1.31f + 2.2f) * env;
+        renderedCenter.x += Noise(c.shakeElapsed * c.shakeFrequency) * env;
+        renderedCenter.y += Noise(c.shakeElapsed * c.shakeFrequency * 1.31f + 2.2f) * env;
         if (c.shakeDuration <= 0.0f) {
             c.shakeStrength = 0.0f; // 结束归零
         }
     }
 
     // 写回: Canvas2D::SyncCameraFromScene 读取 center
-    c.center = c.currentCenter;
+    c.center = renderedCenter;
+    m_LastCameraCenter = renderedCenter;
+    m_HasLastCameraCenter = true;
 }
 
 ECS::Entity Camera2DSystem::FindFirstEnabledCamera() {

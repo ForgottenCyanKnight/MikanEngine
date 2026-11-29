@@ -52,7 +52,35 @@ static int RunEngineLoop(SDL_Window* window,
     using PointerPhase = UI::CanvasPointerPhase;
     const auto windowId = SDL_GetWindowID(window);
     auto& canvas = UI::Canvas2D::GetInstance();
+    auto& gameplayInput = Input::InputSystem::GetInstance();
     std::vector<CanvasPointerChange> canvasPointerChanges;
+    const auto pointerInputEnabled = [&] {
+        if (g_ProjectSelectionPending || g_IsPaused ||
+            UI::RuntimeSettingsOverlay::GetInstance().IsOpen()) return false;
+        if (g_RunMode == RunMode::Game) return true;
+#if !defined(__ANDROID__) && !defined(MIKAN_OPENHARMONY)
+        return g_EditorPlayViewActive &&
+            (!editorActive || !s_editorIsGameRunning || s_editorIsGameRunning()) &&
+            (!editorActive || !s_editorIsGamePaused || !s_editorIsGamePaused());
+#else
+        return false;
+#endif
+    };
+    const auto recordCanvasPointer = [&](UI::CanvasPointerId id, glm::vec2 position, PointerPhase phase) {
+        canvasPointerChanges.push_back({id, position, phase});
+        if (!pointerInputEnabled()) return;
+        const bool touch = id != UI::CanvasPointerId{};
+        glm::vec2 uv = position;
+        if (!touch || g_RunMode != RunMode::Game) {
+            int width = 0, height = 0;
+            SDL_GetWindowSize(window, &width, &height);
+            uv = Input::GamePointerUv(touch ? position * glm::vec2(width, height) : position, window);
+        }
+        const auto inputPhase = phase == PointerPhase::Down ? Input::PointerPhase::Down :
+            phase == PointerPhase::Up ? Input::PointerPhase::Up :
+            phase == PointerPhase::Cancel ? Input::PointerPhase::Cancel : Input::PointerPhase::Move;
+        gameplayInput.HandlePointerEvent({touch, id.device, id.contact}, uv, inputPhase);
+    };
     auto& coordinator = ECS::Coordinator::GetInstance();
     const auto& manifest = ProjectManager::GetInstance().GetManifest();
     const bool updatePhysics2D = !g_Standalone2DRuntime ||
@@ -200,6 +228,7 @@ static int RunEngineLoop(SDL_Window* window,
         SDL_Event event;
         Input::ClearGamePointerEdges();
         canvasPointerChanges.clear();
+        if (!pointerInputEnabled()) gameplayInput.CancelPointers();
         const bool voxelTouch = enableVoxelTouch && g_World && !g_ProjectSelectionPending &&
             g_RunMode == RunMode::Game;
         g_InputController.SetVoxelTouchEnabled(voxelTouch);
@@ -268,6 +297,14 @@ static int RunEngineLoop(SDL_Window* window,
                 }
             }
             const bool uiConsumed = settingsConsumed || touchConsumed || ProcessVoxelHotbarEvent(event, window, hotbarPress);
+            if (!uiConsumed && pointerInputEnabled() && event.type == SDL_EVENT_MOUSE_WHEEL &&
+                event.wheel.windowID == windowId) {
+                const auto uv = Input::GamePointerUv({event.wheel.mouse_x, event.wheel.mouse_y}, window);
+                if (uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f) {
+                    const float direction = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;
+                    gameplayInput.HandleScrollEvent(direction * glm::vec2(event.wheel.x, event.wheel.y));
+                }
+            }
             if ((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) &&
                 event.key.windowID == windowId &&
                 (event.type == SDL_EVENT_KEY_UP || (!uiConsumed && !g_ProjectSelectionPending && !g_IsPaused))) {
@@ -284,19 +321,20 @@ static int RunEngineLoop(SDL_Window* window,
                   event.type == SDL_EVENT_WINDOW_MINIMIZED) && event.window.windowID == windowId)) {
                 canvas.CancelPointers();
                 canvasPointerChanges.clear();
+                gameplayInput.CancelPointers();
             }
             if (!g_ProjectSelectionPending && !g_IsPaused) {
                 // SDL also emits a synthetic mouse event for the first finger.
                 // The gameplay Canvas receives the original contact exactly once.
                 if (mouseButton && event.button.windowID == windowId && event.button.button == SDL_BUTTON_LEFT &&
                     event.button.which != SDL_TOUCH_MOUSEID && (!uiConsumed || !event.button.down)) {
-                    canvasPointerChanges.push_back({{}, {event.button.x, event.button.y},
-                        event.button.down ? PointerPhase::Down : PointerPhase::Up});
+                    recordCanvasPointer({}, {event.button.x, event.button.y},
+                        event.button.down ? PointerPhase::Down : PointerPhase::Up);
                 } else if (!uiConsumed && event.type == SDL_EVENT_MOUSE_MOTION &&
                            event.motion.windowID == windowId && event.motion.which != SDL_TOUCH_MOUSEID) {
-                    canvasPointerChanges.push_back({{}, {event.motion.x, event.motion.y}, PointerPhase::Move});
+                    recordCanvasPointer({}, {event.motion.x, event.motion.y}, PointerPhase::Move);
                 } else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE && event.window.windowID == windowId) {
-                    canvasPointerChanges.push_back({{}, {-1.0f, -1.0f}, PointerPhase::Cancel});
+                    recordCanvasPointer({}, {-1.0f, -1.0f}, PointerPhase::Cancel);
                 } else if (!voxelFinger && event.type >= SDL_EVENT_FINGER_FIRST && event.type <= SDL_EVENT_FINGER_LAST &&
                            (event.tfinger.windowID == windowId || event.tfinger.windowID == 0) &&
                            event.tfinger.touchID != SDL_MOUSE_TOUCHID) {
@@ -304,8 +342,8 @@ static int RunEngineLoop(SDL_Window* window,
                         event.type == SDL_EVENT_FINGER_UP ? PointerPhase::Up :
                         event.type == SDL_EVENT_FINGER_CANCELED ? PointerPhase::Cancel : PointerPhase::Move;
                     if (!uiConsumed || phase == PointerPhase::Up || phase == PointerPhase::Cancel) {
-                        canvasPointerChanges.push_back({{event.tfinger.touchID, event.tfinger.fingerID},
-                                                       {event.tfinger.x, event.tfinger.y}, phase});
+                        recordCanvasPointer({event.tfinger.touchID, event.tfinger.fingerID},
+                                            {event.tfinger.x, event.tfinger.y}, phase);
                     }
                 }
             }
@@ -366,12 +404,14 @@ static int RunEngineLoop(SDL_Window* window,
                 event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
             {
                 g_IsPaused = true; // 窗口最小化或隐藏时暂停渲染
+                AudioManager::GetInstance().SetSuspended(true);
                 LOGI("[Android] App backgrounded or window hidden - pausing render");
             }
             if (event.type == SDL_EVENT_WINDOW_SHOWN || event.type == SDL_EVENT_WINDOW_RESTORED ||
                 event.type == SDL_EVENT_DID_ENTER_FOREGROUND)
             {
                 g_IsPaused = false; // 窗口显示或恢复时恢复渲染
+                AudioManager::GetInstance().SetSuspended(false);
                 LOGI("[Android] App foregrounded or window shown - resuming render");
                 
                 // Android 从后台恢复时，即使没有 RESIZED 事件，也需要重建 surface
@@ -485,8 +525,12 @@ static int RunEngineLoop(SDL_Window* window,
             }
             // 2D 物理(Box2D): 仅运行态(工具栏播放)步进, 暂停/停止冻结
             if (updatePhysics2D) {
-                Physics2DSystem::GetInstance().Update(deltaTime);
+                auto& physics2D = Physics2DSystem::GetInstance();
+                if (g_Standalone2DRuntime) physics2D.UpdateFixed(deltaTime);
+                else physics2D.Update(deltaTime);
             }
+        } else if (updatePhysics2D) {
+            Physics2DManager::GetInstance().ClearHitEvents();
         }
         const double engineCpuPhysicsMs = engineCpuProfileEnabled
             ? std::chrono::duration<double, std::milli>(
@@ -739,6 +783,7 @@ static int RunEngineLoop(SDL_Window* window,
                 : EngineCpuProfileClock::time_point{};
             {
                 // 引擎标准输入: 快照本帧键盘/鼠标状态(游戏经 InputSystem 查询动作)
+                if (!gameRunning || gamePaused || !pointerInputEnabled()) gameplayInput.CancelPointers();
                 Input::InputSystem::GetInstance().Update();
                 // Cinemachine 风格 2D 智能相机: 计算 Camera2DComponent.center(跟随/阻尼/前视/边界/震动)
                 auto& camera2D = Camera2DSystem::GetInstance();

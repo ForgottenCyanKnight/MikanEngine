@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <typeindex>
 #include <cassert>
+#include <stdexcept>
 
 namespace ECS {
 
@@ -28,6 +29,28 @@ public:
         std::string typeName = typeid(T).name();
         assert(m_Systems.find(typeName) != m_Systems.end() && "System not registered before use.");
         return std::static_pointer_cast<T>(m_Systems[typeName]);
+    }
+
+    // Call after destroying the system's entities and releasing any pointers
+    // retained by the plugin. No callback or destructor may outlive its module.
+    template<typename T>
+    bool UnregisterSystem() {
+        const std::string typeName = typeid(T).name();
+        const auto system = m_Systems.find(typeName);
+        if (system == m_Systems.end()) return false;
+        if (system->second && !system->second->m_Entities.empty()) {
+            throw std::logic_error("Cannot unregister system with live entities: " + typeName);
+        }
+        m_Signatures.erase(typeName);
+        m_Systems.erase(system);
+        return true;
+    }
+
+    bool UsesComponent(ComponentType typeId) const {
+        for (const auto& [name, signature] : m_Signatures) {
+            if (signature.test(typeId)) return true;
+        }
+        return false;
     }
 
     template<typename T>

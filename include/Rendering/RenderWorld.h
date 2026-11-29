@@ -11,6 +11,7 @@
 #include "ECS/Types.h"
 #include "Rendering/ParticleSystem.h"
 #include "Rendering/SceneTypes.h"
+#include "Rendering/SpriteMaterial2D.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -189,6 +190,8 @@ struct MIKAN_API RenderSpriteData {
     glm::vec2 uv0 = glm::vec2(0.0f);
     glm::vec2 uv1 = glm::vec2(1.0f);
     glm::vec4 color = glm::vec4(1.0f);
+    SpriteColorMode2D colorMode = SpriteColorMode2D::Tint;
+    SpriteBlendMode2D blendMode = SpriteBlendMode2D::Alpha;
     std::string texture;
     int layer = 0;
     glm::vec2 anchorMin = glm::vec2(0.0f);
@@ -408,6 +411,9 @@ struct MIKAN_API RenderWorldEntity {
     RenderCameraData camera;
     bool hasCamera2D = false;
     bool camera2DEnabled = false;
+    glm::vec2 camera2DCenter{0};
+    float camera2DZoom = 1;
+    float camera2DRotationRadians = 0;
     bool hasLight = false;
     RenderLightData light;
     bool hasCanvas = false;
@@ -500,6 +506,9 @@ struct MIKAN_API RenderWorldEntity {
             collider = RenderColliderData{};
             rigidBody = RenderRigidBodyData{};
             camera2DEnabled = false;
+            camera2DCenter = glm::vec2(0);
+            camera2DZoom = 1;
+            camera2DRotationRadians = 0;
         }
     }
 
@@ -544,6 +553,10 @@ struct MIKAN_API RenderWorld {
     std::vector<ECS::Entity> rootEntities;
     std::vector<ECS::Entity> hierarchyEntities;
     std::vector<RenderWorldEntity> entities;
+    // Indices into this immutable snapshot, in the same order as rootEntities.
+    // UI rendering must not walk every world tile merely to find its Canvas.
+    std::vector<std::size_t> world2DRootIndices;
+    std::vector<std::size_t> canvasRootIndices;
     std::vector<RenderModelGroup> modelGroups;
     std::vector<RenderVoxGroup> voxGroups;
     // View-independent entity lists derived during ECS extraction.  SceneView
@@ -577,6 +590,8 @@ struct MIKAN_API RenderWorld {
         recomputedComponentCount = 0;
         rootEntities.clear();
         hierarchyEntities.clear();
+        world2DRootIndices.clear();
+        canvasRootIndices.clear();
         modelGroups.clear();
         voxGroups.clear();
         modelEntities.clear();
@@ -607,6 +622,8 @@ struct MIKAN_API RenderWorld {
         recomputedComponentCount = 0;
         rootEntities.clear();
         hierarchyEntities.clear();
+        world2DRootIndices.clear();
+        canvasRootIndices.clear();
         entities.clear();
         modelGroups.clear();
         voxGroups.clear();
@@ -634,6 +651,22 @@ struct MIKAN_API RenderWorld {
         indexByEntity.reserve(entities.size());
         for (size_t i = 0; i < entities.size(); ++i) {
             indexByEntity[entities[i].entity] = i;
+        }
+        world2DRootIndices.clear();
+        canvasRootIndices.clear();
+        for (const ECS::Entity root : rootEntities) {
+            const auto found = indexByEntity.find(root);
+            if (found == indexByEntity.end()) continue;
+            const auto index = found->second;
+            const auto& node = entities[index];
+            if (node.hasCanvas) {
+                canvasRootIndices.push_back(index);
+            } else if ((node.hasSprite && !node.sprite.isUI) ||
+                       (node.hasText && !node.text.isUI) ||
+                       (node.hasButton && !node.button.isUI) ||
+                       (node.hasSlice9 && !node.slice9.isUI) || node.hasTilemap) {
+                world2DRootIndices.push_back(index);
+            }
         }
     }
 

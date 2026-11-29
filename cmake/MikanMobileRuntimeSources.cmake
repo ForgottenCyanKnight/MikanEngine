@@ -18,7 +18,8 @@ file(GLOB_RECURSE JOLT_SOURCES ${PROJECT_ROOT}/dependencies/JoltPhysics/Jolt/*.c
 file(GLOB MSDFGEN_SOURCES ${PROJECT_ROOT}/dependencies/msdfgen/core/*.cpp)
 
 # ======================= Box2D 3.0.0 (2D 物理; C 源码, 句柄式 API, Android 可编) =======================
-file(GLOB_RECURSE BOX2D_SOURCES ${PROJECT_ROOT}/dependencies/box2d/src/*.c)
+include("${PROJECT_ROOT}/cmake/Box2DFrictionCompat.cmake")
+mikan_box2d_friction_sources("${PROJECT_ROOT}" BOX2D_SOURCES BOX2D_PRIVATE_SOURCE_DIR)
 
 set(MIKAN_MOBILE_RUNTIME_SOURCES
     # Core
@@ -232,6 +233,8 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/World/WorldRenderer.cpp
     # 2D 渲染核心与场景图（UI 与 2D 玩法共用）
     ${PROJECT_ROOT}/src/Rendering/Renderer2D.cpp
+    ${PROJECT_ROOT}/src/Rendering/SpriteBloom2D.cpp
+    ${PROJECT_ROOT}/src/Rendering/WorldSpriteRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/FontAtlas.cpp
     ${PROJECT_ROOT}/src/Rendering/TextRenderer.cpp
     ${PROJECT_ROOT}/src/UI/Canvas2D.cpp

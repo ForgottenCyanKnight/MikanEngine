@@ -1034,6 +1034,12 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
     
     // 创建窗口
     SDL_WindowFlags window_flags = SDL_WINDOW_VULKAN;
+#ifdef __ANDROID__
+    // SDLActivity initially queues setWindowStyle(false). Request fullscreen
+    // through SDL too, so its native window-style update agrees with the
+    // Activity's immersive mode instead of leaving bars over the game HUD.
+    window_flags |= SDL_WINDOW_FULLSCREEN;
+#endif
     // Video capture requests a pixel resolution directly; avoid SDL's high-DPI
     // drawable scaling so the Swapchain extent matches --video-size.
     if (!Core::ScreenshotCapture::GetInstance().IsVideo())
@@ -1256,13 +1262,9 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
     
     // 初始化文本渲染器（依赖 Renderer2D 的 descriptor layout）
     {
-#ifdef _WIN32
-        const std::string fontPath; // Empty selects the installed Chinese font via DirectWrite.
-#else
-        std::string fontPath = EngineConfig::GetFontPath("simhei.ttf");
-#endif
+        const auto fontPath = EngineConfig::GetDefaultFontPath();
         if (TextRenderer::GetInstance().Init(fontPath, 24.0f)) {
-            LOGI("TextRenderer initialized with %s", fontPath.empty()?"Windows system font":fontPath.c_str());
+            LOGI("TextRenderer initialized with %s", fontPath.empty()?"system font":fontPath.c_str());
         } else {
             LOGE("WARNING: TextRenderer init failed (no font file?)");
         }
@@ -1320,6 +1322,11 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
             SDL_Delay(16);
         }
 
+#ifdef __ANDROID__
+        // Android keeps the logo as the lightweight startup surface until the
+        // project is ready. Do not insert a second generic progress-bar page.
+        return;
+#endif
         // 渐隐到黑色后再切换到进度加载页。
         constexpr int kFadeFrames = 45;
         for (int i = 0; i < kFadeFrames; ++i) {
@@ -1351,6 +1358,7 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
                            g_Standalone2DRuntime ? wd->Height : h);
     }
     if (showStartupLoading) {
+        SetStartupSplashState(false, 0.0f);
         SetLoadingScreenState(false, 1.0f, "Ready");
     }
 

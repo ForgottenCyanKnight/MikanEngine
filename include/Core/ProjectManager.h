@@ -21,6 +21,7 @@ struct ProjectManifest {
     bool runtimeSettingsOverlay = false; // 是否启用项目专属的运行时图形设置面板
     bool standalone2D = false;
     bool runtimePhysics2D = false;
+    bool runtimeWorldSprites = false;
     bool runtimeAudio = false;
     std::vector<std::string> assets; // 资源清单：内部资源相对项目目录，外部链接为绝对路径
     // 编辑器 SceneView 自由相机使用的后处理链；为空时使用引擎默认链。

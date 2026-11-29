@@ -4,6 +4,7 @@
 //   - 解析 followTargetName → followTarget(实体名懒解析, 支持运行中改目标)
 //   - 目标位置 = 目标 Transform.position + followOffset + lookahead × 目标速度(速度前视)
 //   - 帧率无关指数阻尼(dampX/dampY)平滑到目标 → 写回 component.center
+//   - 无有效跟随目标时以调用者设置的 component.center 为输入，保留固定步之间的相机位置
 //   - confiner 边界限制(useBounds + boundMin/boundMax, 视野边缘按视口/zoom 收窄)
 //   - 屏幕震动(ShakeCamera 触发, 伪噪声 × 时长比例衰减, 叠加在 center 之上)
 // Canvas2D::SyncCameraFromScene 随后读取最终 center/zoom 应用(本系统不渲染)。
@@ -53,7 +54,13 @@ private:
 
     uint32_t m_ViewportWidth = 1920;
     uint32_t m_ViewportHeight = 1080;
-    ECS::Entity m_ActiveCamera = ECS::INVALID_ENTITY;
+    // A recycled raw ID is a different camera lifetime. Its component cache
+    // must be initialized even if its public center equals our old output.
+    ECS::EntityHandle m_ActiveCamera{};
+    // Distinguish caller edits from our last output so a manual camera's
+    // temporary shake offset is never fed back into its persistent base pose.
+    glm::vec2 m_LastCameraCenter{0.0f};
+    bool m_HasLastCameraCenter = false;
     std::string m_SceneContext = "<unknown>";
     std::unordered_set<std::string> m_MissingTargetDiagnostics;
 };

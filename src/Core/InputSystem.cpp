@@ -1,9 +1,10 @@
 // InputSystem.cpp - 引擎标准输入接口(动作映射)
 #include "Core/InputSystem.h"
 #include "Core/GamePointer.h"
-#include "Core/InputGlobals.h"
+#include "Core/RunMode.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iostream>
 
@@ -97,7 +98,59 @@ void InputSystem::HandleKeyboardEvent(const SDL_KeyboardEvent& event) {
     }
 }
 
+void InputSystem::HandlePointerEvent(PointerId id, glm::vec2 uv, PointerPhase phase) {
+    auto pointer = std::find_if(m_activePointers.begin(), m_activePointers.end(),
+        [&](const PointerState& state) { return state.id == id; });
+    if (phase == PointerPhase::Cancel) {
+        if (pointer == m_activePointers.end()) {
+            if(!id.touch) m_pendingPointerEvents.push_back({id,{-1,-1},phase});
+            return;
+        }
+        uv = pointer->uv; // Window/focus cancellation has no new position.
+    } else if (!std::isfinite(uv.x) || !std::isfinite(uv.y)) {
+        return;
+    }
+    if (phase == PointerPhase::Down) {
+        if (pointer == m_activePointers.end()) {
+            if (uv.x < 0.0f || uv.y < 0.0f || uv.x > 1.0f || uv.y > 1.0f) return;
+            m_activePointers.push_back({id, uv});
+        } else {
+            pointer->uv = uv;
+            phase = PointerPhase::Move;
+        }
+    } else {
+        if (pointer == m_activePointers.end()) {
+            // Mouse hover is observable without manufacturing a held contact.
+            // Unknown touch moves/up edges still cannot start a gesture.
+            if(!id.touch && phase==PointerPhase::Move) m_pendingPointerEvents.push_back({id,uv,phase});
+            return;
+        }
+        if (phase == PointerPhase::Up || phase == PointerPhase::Cancel) {
+            m_activePointers.erase(pointer);
+        } else {
+            pointer->uv = uv;
+        }
+    }
+    m_pendingPointerEvents.push_back({id, uv, phase});
+}
+
+void InputSystem::CancelPointers() {
+    for (const auto& pointer : m_activePointers) {
+        m_pendingPointerEvents.push_back({pointer.id, pointer.uv, PointerPhase::Cancel});
+    }
+    m_activePointers.clear();
+    m_pendingScrollDelta = glm::vec2(0.0f);
+}
+
+void InputSystem::HandleScrollEvent(glm::vec2 steps) {
+    if (std::isfinite(steps.x) && std::isfinite(steps.y)) m_pendingScrollDelta += steps;
+}
+
 void InputSystem::Update() {
+    m_pointerEvents.swap(m_pendingPointerEvents);
+    m_pendingPointerEvents.clear();
+    m_scrollDelta = m_pendingScrollDelta;
+    m_pendingScrollDelta = glm::vec2(0.0f);
     // 键盘: 快照 scancode 状态
     std::memcpy(m_keyPrev, m_keyDown, sizeof(m_keyDown));
     int keyCount = 0;

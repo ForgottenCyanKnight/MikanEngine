@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -30,6 +31,8 @@ public:
     void Initialize();    void Shutdown();
     
     void Update(float deltaTime);
+    bool SetFixedTimeStep(float seconds);
+    float GetFixedTimeStep() const { return m_fixedTimeStep; }
     
     // 带相机位置的更新方法，用于清理远距离刚体
     void Update(float deltaTime, const glm::vec3& cameraPos);
@@ -51,6 +54,7 @@ public:
         bool isTrigger = false;
         float restitution = 0.5f; // 弹性系数
         bool useGravity = true;   // 是否受重力影响
+        std::optional<JPH::EAllowedDOFs> allowedDOFs;
         glm::vec3 angularVelocity = glm::vec3(0.0f); // 创建刚体时的初始角速度(rad/s)
         
         // 碰撞体类型
@@ -228,6 +232,8 @@ private:
     // 固定步进时钟必须属于 PhysicsManager 实例；static 局部变量会跨
     // 场景/测试生命周期残留时间，停止后再次播放可能突然补跑旧步数。
     float m_timeAccumulator = 0.0f;
+    float m_fixedTimeStep = 1.0f/60.0f;
+    bool m_runtimeAcquired = false;
 };
 
 } // namespace Physics

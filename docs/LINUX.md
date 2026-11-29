@@ -107,7 +107,7 @@ tar -C out/publish -czf out/pixel-hop-twins-linux-x86_64.tar.gz pixel-hop-twins-
 
 2D 项目设置 `"runtimeProfile": "2d"` 时，引擎资源使用 `engine/runtime_2d_assets.list`；额外引擎素材通过 `assets[]` 中的 `engine/` 路径声明。`full` 项目安装完整 `engine/` 资源树。外链资源应先复制到项目内并修改引用，再进行打包。
 
-目录可搬移，但不是静态链接的单文件应用。目标系统仍需兼容的 glibc/C++ 运行库、Assimp、Vulkan loader 和驱动。可用 `ldd out/publish/pixel-hop-twins-linux/libGame.so` 检查依赖；面向较旧发行版时，在兼容的系统镜像中构建。
+目录可搬移，但不是静态链接的单文件应用。目标系统仍需兼容的 glibc/C++ 运行库、Vulkan loader 和驱动；仅启用模型导入时需要 Assimp。可用 `ldd out/publish/pixel-hop-twins-linux/libGame.so` 检查依赖；面向较旧发行版时，在兼容的系统镜像中构建。
 
 ## 5. 验证运行与资源完整性
 
@@ -195,3 +195,5 @@ out/publish/pixel-hop-twins-linux/run.sh --headless --frames 130 \
 上例包含 10 帧预热和 120 帧视频，输出 30 FPS 的 4 秒片段。视频捕获需要 Vulkan 表面，不能使用纯 CPU 验证构建替代。
 
 当前云端会话另有 `/workspace/.mikan-deps/env.sh` 用于设置本机依赖前缀和 Lavapipe 路径；仅在该文件存在的环境中按需加载。它不是仓库通用构建前提。
+
+独立 2D 项目默认不链接 Assimp，也不打包引擎 TTF/编辑器 i18n。项目可用 `nativeDependencies.assimp` 布尔值覆盖默认，或通过 `-DMIKAN_ENABLE_ASSIMP=AUTO|ON|OFF` 控制。模型导入关闭后相关 ModelLoader API 返回失败，不能用于依赖该 API 的模型/动画项目。默认字体优先使用已安装的系统字体，游戏位图字体独立运行。

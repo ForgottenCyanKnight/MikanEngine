@@ -7,9 +7,23 @@ apply from: rootProject.file('mikan_project_assets.gradle')
 def voxelPrototype = providers.gradleProperty('mikanVoxelPrototype').orNull == 'true'
 def selectedProject = providers.gradleProperty('mikanProjectPath').orNull
 def projectDirForApk = selectedProject ? rootProject.file(selectedProject).canonicalFile : null
+def useAssimp = true
+if (projectDirForApk != null) {
+    def dependencyManifest = new groovy.json.JsonSlurper().parse(new File(projectDirForApk, 'project.json'))
+    useAssimp = dependencyManifest.runtimeProfile != '2d'
+    if (dependencyManifest.nativeDependencies?.containsKey('assimp')) {
+        if (!(dependencyManifest.nativeDependencies.assimp instanceof Boolean)) throw new GradleException('nativeDependencies.assimp must be boolean')
+        useAssimp = dependencyManifest.nativeDependencies.assimp
+    }
+}
+def assimpOption = providers.gradleProperty('mikanAssimp').orNull
+if (assimpOption != null) {
+    if (!(assimpOption in ['true', 'false'])) throw new GradleException('mikanAssimp must be true or false')
+    useAssimp = assimpOption == 'true'
+}
 def assimpPath = providers.gradleProperty('mikanAssimpLibrary').orNull
 def assimpOverride = assimpPath ? rootProject.file(assimpPath).canonicalFile : null
-if (assimpOverride != null && (!assimpOverride.isFile() || assimpOverride.name != 'libassimp.so')) {
+if (useAssimp && assimpOverride != null && (!assimpOverride.isFile() || assimpOverride.name != 'libassimp.so')) {
     throw new GradleException("mikanAssimpLibrary must point to a libassimp.so file: ${assimpPath}")
 }
 def projectAppLabel = null
@@ -56,8 +70,8 @@ if (projectDirForApk != null) {
             throw new GradleException('runtimeFeatures requires runtimeProfile "2d"')
         }
         runtimeFeatures = projectManifest.runtimeFeatures
-        if (!(runtimeFeatures instanceof List) || !runtimeFeatures.every { it in ['physics2d', 'audio'] }) {
-            throw new GradleException('runtimeFeatures must be an array containing only "physics2d" and "audio"')
+        if (!(runtimeFeatures instanceof List) || !runtimeFeatures.every { it in ['physics2d', 'audio', 'world2d'] }) {
+            throw new GradleException('runtimeFeatures must be an array containing only "physics2d", "audio" and "world2d"')
         }
     }
     projectAppLabel = (projectManifest.name ?: projectDirForApk.name).toString()
@@ -134,6 +148,9 @@ android {
                 arguments "-DANDROID_STL=c++_shared",
                           "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
                           "-DCMAKE_BUILD_TYPE=Release"
+                if (assimpOption != null) {
+                    arguments "-DMIKAN_ENABLE_ASSIMP=${useAssimp ? 'ON' : 'OFF'}"
+                }
                 if (projectDirForApk != null) {
                     arguments "-DMIKAN_ANDROID_PROJECT_PATH=${projectDirForApk.absolutePath}"
                 }
@@ -193,14 +210,15 @@ android {
 
     packagingOptions {
         pickFirst '**/libSDL3_image.so'
-        pickFirst '**/libassimp.so'
+        if (useAssimp) pickFirst '**/libassimp.so'
+        else exclude '**/libassimp.so'
     }
 
     sourceSets {
         main {
             // Java glue and the native SDL library come from the same submodule commit.
             java.srcDir rootProject.file('../dependencies/SDL3/android-project/app/src/main/java')
-            jniLibs.srcDirs = assimpOverride == null ? ['libs'] : []
+            jniLibs.srcDirs = useAssimp && assimpOverride == null ? ['libs'] : []
             if (voxelPrototype) {
                 assets.srcDirs = [rootProject.file('../out/android-voxel-sandbox/assets')]
             } else if (projectDirForApk != null) {

@@ -3,6 +3,7 @@
 #include "Core/Utf8Path.h"
 #include "Core/PhysicsGlobals.h"
 #include "Core/Physics2DManager.h"
+#include "Core/Physics2DSystem.h"
 #include "Core/ProjectManager.h"
 #include "ECS/Components.h"
 #include "ECS/Coordinator.h"
@@ -1237,7 +1238,8 @@ int RunPhysics2DSelftest(const std::string& dumpPath) {
     };
 
     auto& r2d = Renderer2D::GetInstance();
-    const glm::mat4 identity(1.0f);
+    // Cover the pixel-space fixtures while keeping production frustum culling enabled.
+    const glm::mat4 primitiveView=glm::ortho(-16.0f,640.0f,480.0f,-16.0f,-1.0f,1.0f);
 
     // ===== Sprite 轮廓网格(tight mesh, overdraw 优化) =====
     // 合成圆盘精灵: 64x64, 圆心 (32,32) 半径 24, 圆内 alpha=255。
@@ -1296,7 +1298,7 @@ int RunPhysics2DSelftest(const std::string& dumpPath) {
         check(r2d.GetSpriteMesh("selftest_blank") == nullptr, "rejected sprite not cached");
 
         // DrawTriangle / DrawSpriteMesh 顶点收集
-        r2d.BeginFrame(VK_NULL_HANDLE, identity, 0, 0, false);
+        r2d.BeginFrame(VK_NULL_HANDLE, primitiveView, 640, 480, false);
         Tri2D tri{};
         tri.p0 = {0.0f, 0.0f}; tri.p1 = {1.0f, 0.0f}; tri.p2 = {0.0f, 1.0f};
         tri.uv0 = {0.0f, 0.0f}; tri.uv1 = {1.0f, 0.0f}; tri.uv2 = {0.0f, 1.0f};
@@ -1310,21 +1312,23 @@ int RunPhysics2DSelftest(const std::string& dumpPath) {
         r2d.DrawSpriteMesh(glm::vec2(0.0f), glm::vec2(64.0f, 64.0f), "selftest_missing");
         check(r2d.GetPendingQuadCount() == 1,
               "DrawSpriteMesh falls back to full quad for missing mesh");
-        r2d.BeginFrame(VK_NULL_HANDLE, identity, 0, 0, false);
+        r2d.BeginFrame(VK_NULL_HANDLE, primitiveView, 640, 480, false);
         check(r2d.GetPendingTriangleCount() == 0, "BeginFrame clears pending triangles");
     }
 
-    // ===== Renderer2D 图元(纯 CPU 顶点收集, BeginFrame 只清空队列) =====
-    r2d.BeginFrame(VK_NULL_HANDLE, identity, 0, 0, false);
+    // ===== Renderer2D 图元(纯 CPU 顶点收集，投影覆盖测试图元) =====
+    r2d.BeginFrame(VK_NULL_HANDLE, primitiveView, 640, 480, false);
     r2d.DrawCircle(glm::vec2(100.0f, 100.0f), 32.0f, glm::vec4(1.0f), 0, 40);
     check(r2d.GetPendingQuadCount() == 40, "DrawCircle emits 1 quad per segment");
-    r2d.BeginFrame(VK_NULL_HANDLE, identity, 0, 0, false);
+    r2d.BeginFrame(VK_NULL_HANDLE, primitiveView, 640, 480, false);
     r2d.DrawLine(glm::vec2(0.0f, 0.0f), glm::vec2(100.0f, 50.0f), 3.0f, glm::vec4(1.0f));
     check(r2d.GetPendingQuadCount() == 1, "DrawLine emits 1 quad");
     r2d.DrawRing(glm::vec2(100.0f, 100.0f), 32.0f, 4.0f, glm::vec4(1.0f), 0, 24);
     check(r2d.GetPendingQuadCount() == 25, "DrawRing emits 1 quad per segment");
-    r2d.BeginFrame(VK_NULL_HANDLE, identity, 0, 0, false);
+    r2d.BeginFrame(VK_NULL_HANDLE, primitiveView, 640, 480, false);
     check(r2d.GetPendingQuadCount() == 0, "BeginFrame clears pending quads");
+    r2d.DrawCircle(glm::vec2(5000.0f),32.0f,glm::vec4(1.0f),0,40);
+    check(r2d.GetPendingQuadCount() == 0,"offscreen primitives remain culled");
 
     // ===== Physics2D 关节 =====
     auto& pm = Physics2DManager::GetInstance();
@@ -1408,6 +1412,110 @@ int RunPhysics2DSelftest(const std::string& dumpPath) {
               "mouse joint drag follows target");
     }
     pm.Shutdown();
+
+    pm.Initialize();
+    pm.SetGravity({0.0f, 0.0f});
+    Physics2DManager::BodyConfig clockBody;
+    clockBody.linearVelocity = {4.0f, 0.0f};
+    const auto timedBody = pm.CreateBody(clockBody, Physics2DManager::ShapeConfig{});
+    auto resistantBody = clockBody;
+    resistantBody.positionMeters = {10.0f, 0.0f};
+    resistantBody.rotationalInertiaScale = 4.0f;
+    const auto scaledBody = pm.CreateBody(resistantBody, Physics2DManager::ShapeConfig{});
+    const float expectedInertia = 4.0f * pm.GetBodyRotationalInertia(timedBody);
+    check(std::abs(pm.GetBodyRotationalInertia(scaledBody) - expectedInertia) < 1e-5f &&
+          pm.GetBodyMass(scaledBody) == pm.GetBodyMass(timedBody),
+          "inertia scale changes angular resistance while preserving mass");
+    pm.SetBodyType(scaledBody, Physics2DManager::BodyType::Kinematic);
+    pm.SetBodyType(scaledBody, Physics2DManager::BodyType::Dynamic);
+    pm.SetBodyType(scaledBody, Physics2DManager::BodyType::Dynamic);
+    check(std::abs(pm.GetBodyRotationalInertia(scaledBody) - expectedInertia) < 1e-5f,
+          "inertia scale survives type changes without compounding");
+    pm.SetTimeScale(0.0f);
+    pm.Update(1.0f / 60.0f);
+    check(glm::length(pm.GetBodyPosition(timedBody)) < 1e-6f, "zero time scale freezes motion");
+    pm.SetTimeScale(0.5f);
+    pm.Update(1.0f / 60.0f);
+    check(std::abs(pm.GetBodyPosition(timedBody).x - 1.0f / 30.0f) < 1e-5f,
+          "half time scale advances half the simulation time");
+    pm.SetTimeScale(1.0f);
+    pm.Update(1.0f / 60.0f);
+    check(std::abs(pm.GetBodyPosition(timedBody).x - 0.1f) < 1e-5f,
+          "restoring time scale resumes normal motion");
+    pm.DestroyBody(timedBody);
+    pm.DestroyBody(scaledBody);
+    check(pm.GetSubstepCount() == 4, "legacy solver subdivision default is preserved");
+    pm.SetSubstepCount(1);
+    pm.SetSubstepCount(0);
+    check(pm.GetSubstepCount() == 1, "invalid subdivision count leaves the current profile intact");
+    clockBody.linearVelocity = {};
+    const auto eulerBody = pm.CreateBody(clockBody, Physics2DManager::ShapeConfig{});
+    pm.SetGravity({0.0f, 9.0f});
+    pm.Update(1.0f / 60.0f);
+    check(std::abs(pm.GetBodyPosition(eulerBody).y - 0.0025f) < 1e-6f,
+          "single subdivision uses a full-tick semi-implicit Euler gravity step");
+    pm.DestroyBody(eulerBody);
+    pm.Shutdown();
+
+    // A projectile hitting a convex obstacle should yield the same impacts at
+    // different render rates, including when a frame contains several steps.
+    auto& scene = ECS::SceneECS::GetInstance();
+    scene.Init();
+    auto& physics2D = Physics2DSystem::GetInstance();
+    struct ImpactResult {
+        glm::vec2 position{0.0f};
+        int hits = 0;
+    };
+    const auto runImpact = [&](int renderHz) {
+        physics2D.Initialize();
+        pm.SetGravity({0.0f, 0.0f});
+
+        Physics2DManager::BodyConfig obstacle;
+        obstacle.type = Physics2DManager::BodyType::Static;
+        obstacle.userData = 1;
+        Physics2DManager::ShapeConfig polygon;
+        polygon.type = Physics2DManager::ShapeType::Polygon;
+        polygon.verticesMeters = {{0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}};
+        const auto target = pm.CreateBody(obstacle, polygon);
+
+        Physics2DManager::BodyConfig moving;
+        moving.positionMeters = {-1.0f, 0.0f};
+        moving.linearVelocity = {4.0f, 0.0f};
+        moving.userData = 2;
+        moving.bullet = true;
+        Physics2DManager::ShapeConfig circle;
+        circle.type = Physics2DManager::ShapeType::Circle;
+        circle.radiusMeters = 0.25f;
+        circle.hitEvents = true;
+        const auto projectile = pm.CreateBody(moving, circle);
+        check(pm.IsBodyValid(target) && pm.IsBodyValid(projectile), "convex obstacle and projectile created");
+
+        ImpactResult result;
+        for (int frame = 0; frame < renderHz; ++frame) {
+            physics2D.UpdateFixed(1.0f / static_cast<float>(renderHz));
+            for (const auto& hit : pm.GetContactHits()) {
+                if ((hit.bodyA == target && hit.bodyB == projectile) ||
+                    (hit.bodyA == projectile && hit.bodyB == target)) {
+                    check(hit.approachSpeed > 0.0f && hit.normal.x != 0.0f &&
+                          hit.userDataA + hit.userDataB == 3, "impact reports relative speed, normal and IDs");
+                    ++result.hits;
+                }
+            }
+        }
+        result.position = pm.GetBodyPosition(projectile);
+        pm.DestroyBody(projectile);
+        pm.DestroyBody(projectile);
+        check(!pm.IsBodyValid(projectile), "destroyed projectile handle invalidated");
+        physics2D.ClearBodies();
+        pm.Shutdown();
+        return result;
+    };
+    const auto at30Hz = runImpact(30);
+    const auto at120Hz = runImpact(120);
+    check(at30Hz.hits > 0 && at30Hz.hits == at120Hz.hits &&
+          glm::length(at30Hz.position - at120Hz.position) < 1e-5f,
+          "fixed-step projectile result is independent of render rate");
+    scene.Shutdown();
 
     printf("[Physics2D][TEST] SUMMARY failures=%d\n", failures);
     if (!dumpPath.empty()) {

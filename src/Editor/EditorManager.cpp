@@ -200,9 +200,9 @@ void EditorManager::InitImGui(SDL_Window* window, int width, int height, float m
 #ifndef _WIN32
     std::string fontPath;
 #ifdef __ANDROID__
-    fontPath = EngineConfig::DEFAULT_FONT;
+    fontPath = EngineConfig::GetDefaultFontPath();
 #else
-    fontPath = EngineConfig::GetFontPath("simhei.ttf");
+    fontPath = EngineConfig::GetDefaultFontPath();
 #endif
 #endif
 
