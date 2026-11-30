@@ -54,6 +54,12 @@ function(mikan_box2d_friction_sources project_root out_sources out_include)
             string(REPLACE "\r\n" "\n" normalized "${original}")
             file(WRITE "${stage}/src/${name}" "${normalized}")
         endforeach()
+        # Existing Windows clones may also have a CRLF patch from an earlier
+        # checkout. Its context must use the same line endings as staged sources.
+        file(READ "${patch}" original_patch)
+        string(REPLACE "\r\n" "\n" normalized_patch "${original_patch}")
+        set(staged_patch "${stage}/backport.patch")
+        file(WRITE "${staged_patch}" "${normalized_patch}")
         configure_file("${compat_header}" "${stage}/src/mikan_friction_compat.h" COPYONLY)
         # Apply as an ordinary directory, outside Git's repository discovery.
         # Otherwise `git apply` can silently skip ignored build-tree paths
@@ -63,13 +69,13 @@ function(mikan_box2d_friction_sources project_root out_sources out_include)
             --unset=GIT_DIR --unset=GIT_WORK_TREE --unset=GIT_INDEX_FILE
             --unset=GIT_COMMON_DIR "GIT_CEILING_DIRECTORIES=${git_ceiling}"
             "${GIT_EXECUTABLE}")
-        execute_process(COMMAND ${isolated_git} apply "${patch}"
+        execute_process(COMMAND ${isolated_git} apply "${staged_patch}"
             WORKING_DIRECTORY "${stage}"
             RESULT_VARIABLE result ERROR_VARIABLE error)
         if(NOT result EQUAL 0)
             message(FATAL_ERROR "Could not apply the Box2D friction backport: ${error}")
         endif()
-        execute_process(COMMAND ${isolated_git} apply --reverse --check "${patch}"
+        execute_process(COMMAND ${isolated_git} apply --reverse --check "${staged_patch}"
             WORKING_DIRECTORY "${stage}"
             RESULT_VARIABLE result ERROR_VARIABLE error)
         if(NOT result EQUAL 0)
