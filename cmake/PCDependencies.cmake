@@ -14,17 +14,10 @@ string(SUBSTRING "${fingerprint}" 0 12 key)
 set(MIKAN_PC_DEPENDENCY_DIR "${CMAKE_SOURCE_DIR}/out/pc-dependencies/${CMAKE_BUILD_TYPE}-${key}" CACHE PATH "Isolated prebuilt PC dependency directory" FORCE)
 set(package "${CMAKE_SOURCE_DIR}/cmake/pc-dependencies")
 message(STATUS "PC dependency package: ${MIKAN_PC_DEPENDENCY_DIR}")
-option(MIKAN_REBUILD_PC_DEPENDENCIES "Refresh the isolated dependency package" OFF)
-set(package_missing FALSE)
-foreach(name JoltPhysics Box2D msdfgen ImGui)
-    if(NOT EXISTS "${MIKAN_PC_DEPENDENCY_DIR}/lib/${name}.lib")
-        set(package_missing TRUE)
-    endif()
-endforeach()
-if(MIKAN_ENABLE_NRD AND (NOT EXISTS "${MIKAN_PC_DEPENDENCY_DIR}/lib/NRD.lib" OR NOT EXISTS "${MIKAN_PC_DEPENDENCY_DIR}/lib/ShaderMakeBlob.lib"))
-    set(package_missing TRUE)
-endif()
-if(package_missing OR MIKAN_REBUILD_PC_DEPENDENCIES)
+# Keep the command-line option accepted by build_pc_dependencies.ps1. Refresh
+# incrementally on every configure: existence of .lib files does not mean their
+# sources, patches or build recipes are current. Ninja retains unchanged objects.
+option(MIKAN_REBUILD_PC_DEPENDENCIES "Refresh the isolated dependency package (now automatic)" OFF)
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${package}" -B "${MIKAN_PC_DEPENDENCY_DIR}" -G Ninja
     "-DMIKAN_SOURCE_ROOT=${CMAKE_SOURCE_DIR}" "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}"
     "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}" "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
@@ -39,7 +32,6 @@ if(NOT built EQUAL 0)
     message(FATAL_ERROR "PC dependency build failed")
 endif()
 set(MIKAN_REBUILD_PC_DEPENDENCIES OFF CACHE BOOL "Refresh the isolated dependency package" FORCE)
-endif()
 foreach(name JoltPhysics Box2D msdfgen ImGui)
     add_library(${name} STATIC IMPORTED GLOBAL)
     set_target_properties(${name} PROPERTIES IMPORTED_LOCATION "${MIKAN_PC_DEPENDENCY_DIR}/lib/${name}.lib")

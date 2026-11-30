@@ -63,13 +63,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: out/build/x64-Release
-          key: build-x64-release-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'cmake/**', '.gitmodules', 'src/**', 'include/**', 'tests/**', 'engine/shaders/glsl/**', 'dependencies/**') }}
+          key: build-x64-release-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'cmake/**', 'patches/**', '.gitmodules', 'src/**', 'include/**', 'tests/**', 'engine/shaders/glsl/**', 'dependencies/**') }}
           restore-keys: |
             build-x64-release-
 
       - name: Configure
         shell: pwsh
         run: cmake --preset x64-release
+
+      - name: Verify Box2D dependency linkage and friction callbacks
+        shell: pwsh
+        run: |
+          cmake --build --preset x64-release --target MikanBox2DFrictionCompatTests --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir out/build/x64-release -R '^box2d_friction_compat$' --no-tests=error --output-on-failure
 
       - name: Build engine
         shell: pwsh

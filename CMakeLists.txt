@@ -169,6 +169,13 @@ target_include_directories(Box2D PRIVATE
 endif()
 
 # ======================= Game.dll - runtime (renderer, physics, ECS, scene) =======================
+# Exercise the exact desktop Box2D target, including the imported Windows
+# dependency package, before CI spends time compiling the renderer/editor.
+add_executable(MikanBox2DFrictionCompatTests tests/Box2DFrictionCompatTests.cpp)
+target_include_directories(MikanBox2DFrictionCompatTests PRIVATE include)
+target_link_libraries(MikanBox2DFrictionCompatTests PRIVATE Box2D)
+add_test(NAME box2d_friction_compat COMMAND MikanBox2DFrictionCompatTests)
+
 # .inl 是被 #include 进 .cpp 的实现分片。Ninja 只信 /showIncludes 依赖，而 MSVC 对
 # 这些 .inl 的依赖跟踪不可靠（2026-09-25 事故：改 EngineRuntimeLoop.inl 后
 # EngineMain.cpp.obj 不重编，主循环路由代码没进产物，"改了没生效"）。

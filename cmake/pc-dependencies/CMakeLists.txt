@@ -27,10 +27,11 @@ target_compile_definitions(JoltPhysics PRIVATE JPH_DEBUG_RENDERER=0 JPH_PROFILE_
 file(GLOB msdf CONFIGURE_DEPENDS "${dep}/msdfgen/core/*.cpp")
 add_library(msdfgen STATIC ${msdf})
 target_include_directories(msdfgen PUBLIC "${dep}")
-file(GLOB_RECURSE box CONFIGURE_DEPENDS "${dep}/box2d/src/*.c")
+include("${MIKAN_SOURCE_ROOT}/cmake/Box2DFrictionCompat.cmake")
+mikan_box2d_friction_sources("${MIKAN_SOURCE_ROOT}" box box_private_include)
 add_library(Box2D STATIC ${box})
 target_compile_options(Box2D PRIVATE /std:c11 $<$<C_COMPILER_ID:MSVC>:/experimental:c11atomics>)
-target_include_directories(Box2D PRIVATE "${dep}/box2d/include" "${dep}/box2d/src" "${dep}/box2d/msvc_compat" "${dep}/box2d/extern/simde")
+target_include_directories(Box2D PRIVATE "${dep}/box2d/include" "${box_private_include}" "${dep}/box2d/msvc_compat" "${dep}/box2d/extern/simde")
 add_library(ImGui STATIC
     "${dep}/imgui/imgui.cpp" "${dep}/imgui/imgui_demo.cpp"
     "${dep}/imgui/imgui_draw.cpp" "${dep}/imgui/imgui_tables.cpp"
