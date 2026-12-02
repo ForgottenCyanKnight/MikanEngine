@@ -110,6 +110,10 @@ public:
     using PassHookFn = std::function<void(VkCommandBuffer, VkImageView, VkImage)>;
     void SetPassHook(const std::string& afterPass, PassHookFn fn) { m_HookAfterPass = afterPass; m_PassHook = std::move(fn); }
 
+    // Updates animated effect parameters without rebuilding images or pipelines.
+    bool SetPassParameter(const std::string& name, size_t index, const glm::vec4& value);
+    using OverlayHookFn=std::function<void(VkCommandBuffer,VkImageView,VkImage,uint32_t,uint32_t,const ExternalInputs&)>;
+    void SetPassOverlayHook(const std::string& afterPass,OverlayHookFn hook){m_OverlayAfterPass=afterPass;m_OverlayHook=std::move(hook);}
     bool IsPassEnabled(const std::string& name) const;
 
     // ===== 模块组 / AA 槽位（2026-09-26）=====
@@ -168,4 +172,5 @@ private:
     bool m_Built = false;
     std::string m_HookAfterPass;
     PassHookFn m_PassHook;
+    std::string m_OverlayAfterPass;OverlayHookFn m_OverlayHook;
 };

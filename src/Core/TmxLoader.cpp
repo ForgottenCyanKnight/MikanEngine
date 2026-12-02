@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 // TmxLoader.cpp - Tiled TMX 地图解析(正交): CSV/base64(zlib) 图层 + 内嵌/外部 tileset + 碰撞属性
 #include "Core/TmxLoader.h"
 #include "Core/AtomicFile.h"
@@ -75,7 +76,7 @@ bool ReadXml(tinyxml2::XMLDocument& document, const std::string& path, std::stri
 #ifdef __ANDROID__
     // SDL resolves relative paths inside the APK before trying the filesystem.
     size_t size = 0;
-    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    void* bytes = Core::AssetIO::LoadFile(path.c_str(), &size);
     if (!bytes) {
         err = "cannot open " + path + ": " + SDL_GetError();
         return false;

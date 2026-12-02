@@ -24,6 +24,7 @@ std::string SceneSerializer::SerializeCanvas2DComponent(Entity entity) {
     json << "        \"stretchToViewport\": " << (component.stretchToViewport ? "true" : "false") << "," << std::endl;
     json << "        \"respectSafeArea\": " << (component.respectSafeArea ? "true" : "false") << "," << std::endl;
     json << "        \"scaleWithViewport\": " << (component.scaleWithViewport ? "true" : "false") << "," << std::endl;
+    json << "        \"moduleRendering\": " << (component.moduleRendering ? "true" : "false") << "," << std::endl;
     json << "        \"layer\": " << component.layer << std::endl;
     json << "      }";
     return json.str();
@@ -139,6 +140,7 @@ void SceneSerializer::DeserializeCanvas2DComponent(Entity entity, SceneJsonView 
     comp.stretchToViewport = canvasJson.Boolean("stretchToViewport");
     comp.respectSafeArea = canvasJson.Boolean("respectSafeArea");
     comp.scaleWithViewport = canvasJson.Boolean("scaleWithViewport");
+    comp.moduleRendering = canvasJson.Boolean("moduleRendering");
     comp.layer = canvasJson.Number("layer", comp.layer);
 
     auto& coordinator = Coordinator::GetInstance();

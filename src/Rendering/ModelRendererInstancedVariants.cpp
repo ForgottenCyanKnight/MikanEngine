@@ -101,7 +101,7 @@ void ModelRenderer::RenderInstancedBatches(VkCommandBuffer commandBuffer, int wi
     ubo.taaJitter = g_CurrentTAAJitter;
     ubo.prevProjView = prevProjView;
     ubo.cameraPosition = cameraPosition;
-    vkCmdPushConstants(commandBuffer, pipeline.GetLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ModelUniformData), &ubo);
+    if (!ModelRendererDetail::UploadModelFrame(ubo)) return;
 
     // 按描述符集(材质)分组批次，组间才切换描述符，组内连续绘制
     std::unordered_map<VkDescriptorSet, std::vector<size_t>> descriptorSetGroups;
@@ -127,9 +127,7 @@ void ModelRenderer::RenderInstancedBatches(VkCommandBuffer commandBuffer, int wi
         for (const auto& group : m_ModelData.batchGroups) {
             if (group.vertexBuffer == VK_NULL_HANDLE || group.indexBuffer == VK_NULL_HANDLE || group.items.empty()) continue;
             vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.GetPipeline());
-            vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                pipeline.GetLayout(), 0, 1,
-                &group.descriptorSet, 1, &g_BoneDynamicOffset);
+            ModelRendererDetail::BindModelDescriptorSets(commandBuffer, pipeline.GetLayout(), 1, &group.descriptorSet);
 
             std::vector<SegCmd> segs;
             uint32_t segFirst = 0, segCount = 0, segFirstInst = 0, segInstCount = 0;
@@ -184,6 +182,7 @@ void ModelRenderer::RenderInstancedBatches(VkCommandBuffer commandBuffer, int wi
             VkBuffer vertexBuffers[2] = {group.vertexBuffer, m_ModelData.instanceBuffer};
             VkDeviceSize offsets[] = {0, 0};
             vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, pipeline.GetLayout(), this);
             vkCmdBindIndexBuffer(commandBuffer, group.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
             for (const auto& s : segs) {
                 PushSubMeshMaterialParams(commandBuffer, pipeline.GetLayout(), *s.head, doubleSided);
@@ -194,8 +193,7 @@ void ModelRenderer::RenderInstancedBatches(VkCommandBuffer commandBuffer, int wi
 
     // 原路径：仅未合批的 subMesh（subMeshBatchGroup == -1；合批组内的跳过——已在上方绘制）
     for (const auto& [descriptorSet, drawIndices] : descriptorSetGroups) {
-        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            pipeline.GetLayout(), 0, 1, &descriptorSet, 1, &g_BoneDynamicOffset);
+        ModelRendererDetail::BindModelDescriptorSets(commandBuffer, pipeline.GetLayout(), 1, &descriptorSet);
 
         for (size_t i : drawIndices) {
             const auto& subMesh = m_ModelData.subMeshes[draws[i].subMeshIndex];
@@ -208,6 +206,7 @@ void ModelRenderer::RenderInstancedBatches(VkCommandBuffer commandBuffer, int wi
             VkDeviceSize offsets[] = {0, 0};
             VkBuffer vertexBuffers[2] = {VertexBufferForDraw(draws[i].subMeshIndex, offsets[0]), m_ModelData.instanceBuffer};
             vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, pipeline.GetLayout(), this);
 
             if (subMesh.indexBuffer == VK_NULL_HANDLE || subMesh.indexCount == 0 ||
                 subMesh.vertexBuffer == VK_NULL_HANDLE) {
@@ -260,7 +259,7 @@ void ModelRenderer::RenderInstancedDoubleSided(VkCommandBuffer commandBuffer, in
 
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_ModelData.doubleSidedPipeline.GetPipeline());
 
-    vkCmdPushConstants(commandBuffer, m_ModelData.doubleSidedPipeline.GetLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ModelUniformData), &ubo);
+    if (!ModelRendererDetail::UploadModelFrame(ubo)) return;
 
     // 如果 visibleSubMeshIndices 为空，渲染所有 submesh
     const std::vector<size_t>* indicesToRender = &visibleSubMeshIndices;
@@ -288,8 +287,7 @@ void ModelRenderer::RenderInstancedDoubleSided(VkCommandBuffer commandBuffer, in
     // 按描述符集分组渲染
     for (const auto& [descriptorSet, subMeshIndices] : descriptorSetGroups) {
         // 绑定描述符集（每个组只绑定一次；静态组用静态 layout）
-        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_ModelData.doubleSidedPipeline.GetLayout(), 0, 1, &descriptorSet, 1, &g_BoneDynamicOffset);
+        ModelRendererDetail::BindModelDescriptorSets(commandBuffer, m_ModelData.doubleSidedPipeline.GetLayout(), 1, &descriptorSet);
 
         // 渲染该描述符集下的所有子网格
         for (size_t subMeshIdx : subMeshIndices) {
@@ -308,6 +306,7 @@ void ModelRenderer::RenderInstancedDoubleSided(VkCommandBuffer commandBuffer, in
                 useSkinned ? m_ModelData.skinnedBufferOffsets[subMeshIdx] + m_ModelData.mmdFrameOffset : 0,
                 0 };
             vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, m_ModelData.doubleSidedPipeline.GetLayout(), this);
 
             vkCmdBindIndexBuffer(commandBuffer, subMesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
             PushSubMeshMaterialParams(commandBuffer, m_ModelData.doubleSidedPipeline.GetLayout(), subMesh, true);
@@ -356,7 +355,7 @@ void ModelRenderer::RenderInstancedWireframe(VkCommandBuffer commandBuffer, int 
 
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_ModelData.wireframePipeline.GetPipeline());
 
-    vkCmdPushConstants(commandBuffer, m_ModelData.wireframePipeline.GetLayout(), VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ModelUniformData), &ubo);
+    if (!ModelRendererDetail::UploadModelFrame(ubo)) return;
 
     // 如果 visibleSubMeshIndices 为空，渲染所有 submesh
     const std::vector<size_t>* indicesToRender = &visibleSubMeshIndices;
@@ -383,8 +382,7 @@ void ModelRenderer::RenderInstancedWireframe(VkCommandBuffer commandBuffer, int 
     // 按描述符集分组渲染
     for (const auto& [descriptorSet, subMeshIndices] : descriptorSetGroups) {
         // 绑定描述符集（每个组只绑定一次；静态组用静态 layout）
-        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_ModelData.wireframePipeline.GetLayout(), 0, 1, &descriptorSet, 1, &g_BoneDynamicOffset);
+        ModelRendererDetail::BindModelDescriptorSets(commandBuffer, m_ModelData.wireframePipeline.GetLayout(), 1, &descriptorSet);
 
         // 渲染该描述符集下的所有子网格
         for (size_t subMeshIdx : subMeshIndices) {
@@ -403,6 +401,7 @@ void ModelRenderer::RenderInstancedWireframe(VkCommandBuffer commandBuffer, int 
                 useSkinned ? m_ModelData.skinnedBufferOffsets[subMeshIdx] + m_ModelData.mmdFrameOffset : 0,
                 0 };
             vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, m_ModelData.wireframePipeline.GetLayout(), this);
 
             vkCmdBindIndexBuffer(commandBuffer, subMesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
     PushSubMeshMaterialParams(commandBuffer, m_ModelData.wireframePipeline.GetLayout(), subMesh);

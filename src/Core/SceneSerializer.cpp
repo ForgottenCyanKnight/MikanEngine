@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "SceneSerializer.h"
 #include "Core/AtomicFile.h"
 #include "Core/Utf8Path.h"
@@ -429,8 +430,7 @@ bool SceneSerializer::SaveScene(const std::string& filepath) {
 }
 
 bool SceneSerializer::LoadScene(const std::string& filepath) {
-#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
-    SDL_IOStream* io = SDL_IOFromFile(filepath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(filepath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("[SceneSerializer] Failed to open packaged scene: %s (SDL: %s)", filepath.c_str(), SDL_GetError());
         return false;
@@ -457,24 +457,6 @@ bool SceneSerializer::LoadScene(const std::string& filepath) {
     
     LOGI("[SceneSerializer] Loaded packaged scene: %s (%lld bytes)", filepath.c_str(), (long long)fileSize);
     return DeserializeScene(jsonContent);
-#else
-    //
-    std::ifstream file(Utf8Path(filepath));
-    if (!file.is_open()) {
-        LOGE("[SceneSerializer] Failed to open file: %s", filepath.c_str());
-        return false;
-    }
-    
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    if (file.bad() || buffer.bad()) {
-        LOGE("[SceneSerializer] Failed to read file: %s", filepath.c_str());
-        return false;
-    }
-    
-    LOGI("[SceneSerializer] Successfully loaded scene: %s", filepath.c_str());
-    return DeserializeScene(buffer.str());
-#endif
 }
 
 std::string SceneSerializer::OpenFileDialog() {
@@ -799,6 +781,7 @@ std::string SceneSerializer::SerializeEntity(Entity entity) {
         appendComponent(SerializeScriptComponent(entity));
     }
     
+    if(coordinator.HasComponent<ECS::UiWidgetComponent>(entity))appendComponent(serializeGeneric(typeid(ECS::UiWidgetComponent).name()));
     if (coordinator.HasComponent<ECS::Canvas2DComponent>(entity)) {
         std::string g = serializeGeneric(typeid(ECS::Canvas2DComponent).name());
         appendComponent(g.empty() ? SerializeCanvas2DComponent(entity) : g);
@@ -1346,16 +1329,14 @@ bool SceneSerializer::SavePrefab(Entity rootEntity, const std::string& filepath)
 }
 
 Entity SceneSerializer::InstantiatePrefab(const std::string& filepath, Entity parent) {
-    std::ifstream file(Utf8Path(filepath), std::ios::binary);
-    if (!file.is_open()) {
+    size_t bytes=0;
+    std::unique_ptr<void,decltype(&SDL_free)> data(Core::AssetIO::LoadFile(filepath.c_str(),&bytes),SDL_free);
+    if (!data) {
         LOGE("[Prefab] FAILED to open: %s", filepath.c_str());
         return INVALID_ENTITY;
     }
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    if (file.bad() || buffer.bad()) return INVALID_ENTITY;
     Json document;
-    if (!ParseSceneDocument(buffer.str(), "prefab", true, document)) return INVALID_ENTITY;
+    if (!ParseSceneDocument(std::string(static_cast<const char*>(data.get()),bytes), "prefab", true, document)) return INVALID_ENTITY;
 
     auto& scene = SceneECS::GetInstance();
     auto& coordinator = Coordinator::GetInstance();

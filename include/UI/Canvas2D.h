@@ -1,7 +1,7 @@
 #pragma once
 // Canvas2D.h - 2D 场景图（UI 与 2D 玩法深度结合的统一画布）
 // ===== 坐标系权威约定（所有 2D 代码必须遵守,防止歧义）=====
-// 1. 画布/屏幕坐标: 左下原点, y 向下(顶部=0)。即 y 值越大越靠屏幕下方。
+// 1. 画布/屏幕坐标: 左上原点, y 向下(顶部=0)。即 y 值越大越靠屏幕下方。
 //    这是 Sprite2D/Text/Button 等 ECS 实体的 position 语义,也是实际显示方向。
 // 2. 原因: Renderer2D 用 glm::ortho(GL 约定 y 向上),但 Vulkan NDC 的 y 与 GL 相反,
 //    且 2D 矩阵未像 3D 那样做 proj[1][1]*=-1 → 实际显示 y 向下,恰好符合画布约定。
@@ -13,6 +13,7 @@
 //   isUI=false → 世界坐标（玩法精灵，用世界正交相机）; isUI=true → 屏幕坐标（UI 控件）。
 //   渲染/交互均从 ECS 收集（RenderECSNodes/UpdateCanvasNodeRecursive），无独立子树。
 #include "Platform/Export.h"
+#include "UI/CustomWidget.h"
 #include "Rendering/Renderer2D.h"
 #include "Rendering/RenderWorld.h"
 #include "ECS/SceneECS.h"
@@ -26,14 +27,6 @@
 #include <functional>
 
 namespace UI {
-
-struct CanvasPointerId {
-    uint64_t device = 0;
-    uint64_t contact = 0;
-    bool operator==(const CanvasPointerId&) const = default;
-};
-
-enum class CanvasPointerPhase { Move, Down, Up, Cancel };
 
 struct Canvas2DRenderStats {
     uint64_t worldRootCandidates = 0;
@@ -65,9 +58,14 @@ public:
     // Submit ordered pointer changes as viewport UVs before gameplay.
     // The default pointer ID is the physical mouse.
     void BeginInputFrame();
-    void UpdatePointer(CanvasPointerId id, glm::vec2 viewportUv, CanvasPointerPhase phase);
+    bool UpdatePointer(CanvasPointerId id, glm::vec2 viewportUv, CanvasPointerPhase phase);
     void EndInputFrame();
     void CancelPointers();
+    void CancelWidgetCaptures(WidgetTypeToken token);
+    void CancelPointerCaptures(ECS::Entity entity);
+    bool IsPointerCaptured(CanvasPointerId id)const;
+    bool IsWidgetPressed(ECS::Entity entity)const;
+    bool WasPointerConsumed(CanvasPointerId id)const;
     bool IsActionHeld(std::string_view action) const;
     bool WasActionPressed(std::string_view action) const;
 
@@ -119,6 +117,8 @@ private:
         CanvasPointerId id;
         glm::vec2 uv;
         bool down = false;
+        ECS::EntityHandle captured;
+        WidgetTypeToken captureType=0;
     };
     void ClearHovered();
     void MarkHovered(ECS::Entity entity, bool sprite);
@@ -133,6 +133,8 @@ private:
     glm::vec2 m_SafeMinUv{0.0f};
     glm::vec2 m_SafeMaxUv{1.0f};
     std::vector<PointerState> m_Pointers;
+    std::vector<CanvasPointerId> m_ConsumedPointers;
+    void CancelCapture(CanvasPointerId id);
     std::vector<ECS::EntityHandle> m_HoveredButtons;
     std::vector<std::string> m_HeldActions;
     std::vector<std::string> m_PressedActions;

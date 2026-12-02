@@ -1,5 +1,6 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include "ECS/SceneECS.h"
+#include "UI/Canvas2D.h"
 #include "ECS/Systems/RenderSystem.h"
 #include "ECS/Components.h"
 #include "ECS/ComponentRegistry.h"
@@ -86,6 +87,7 @@ void SceneECS::Init() {
     coordinator.RegisterComponent<WorldComponent>();
     coordinator.RegisterComponent<Sprite2DComponent>();
     coordinator.RegisterComponent<Canvas2DComponent>();
+    coordinator.RegisterComponent<UiWidgetComponent>();
     coordinator.RegisterComponent<TextComponent>();
     coordinator.RegisterComponent<ButtonComponent>();
     coordinator.RegisterComponent<Slice9Component>();
@@ -283,6 +285,7 @@ void SceneECS::DestroyEntityHierarchy(Entity entity) {
 }
 
 void SceneECS::DestroyEntity(Entity entity) {
+    UI::Canvas2D::GetInstance().CancelPointerCaptures(entity);
     auto& coordinator = Coordinator::GetInstance();
     if (!coordinator.IsAlive(entity)) return;
 

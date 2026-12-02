@@ -1,0 +1,58 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x=8, local_size_y=8) in;
+layout(rgba8,set=0,binding=1) uniform writeonly image2D outputImage;
+layout(std430,set=0,binding=2) buffer Statistics { uint activeCount; };
+shared uint counts[64];
+vec3 baseColor(uint cell,ivec2 p) {
+    uint t=typeOf(cell);float noise=float((cell>>8)&255u)/255.;
+    vec3 color=vec3(.012,.016,.020);
+    if(t==1u)color=mix(vec3(.91,.66,.33),vec3(1.,.79,.46),noise);
+    else if(t==2u)color=vec3(.12,.49,.78)*(.98+.04*noise);
+    else if(t==3u)color=mix(vec3(.23,.29,.33),vec3(.36,.42,.46),noise*.6);
+    else if(t==4u)color=vec3(.53,.28,.57)*(.98+.04*noise);
+    else if(t==5u)color=mix(vec3(1.,.21,.035),vec3(1.,.93,.50),fract(noise+float(pc.tick%120u)/120.));
+    else if(t==6u)color=mix(vec3(.29,.16,.09),vec3(.57,.34,.16),noise);
+    else if(t==7u)color=mix(vec3(.36,.48,.53),vec3(.70,.79,.82),noise);
+    else if(t==8u)color=mix(vec3(.40,.78,.93),vec3(.78,.96,1.),noise);
+    else if(t==9u)color=mix(vec3(.85,.12,.015),vec3(1.,.65,.05),noise);
+    else if(t==10u)color=mix(vec3(.35,.52,.55),vec3(.52,.72,.73),noise*.5);
+    else if(t==11u)color=vec3(.59,.86,.15)*(.97+.06*noise);
+    else if(t==12u)color=mix(vec3(.46,.50,.58),vec3(.78,.82,.87),noise*.65);
+    else if(t==13u)color=mix(vec3(.30,.20,.07),vec3(.63,.47,.15),noise);
+    else if(t==14u)color=mix(vec3(.12,.38,.10),vec3(.33,.68,.16),noise);
+    else if(t==15u)color=mix(vec3(.25,.28,.32),vec3(.46,.49,.52),noise);
+    return color;
+}
+void main() {
+    uvec2 p=gl_GlobalInvocationID.xy;
+    uint lane=gl_LocalInvocationIndex;
+    bool valid=p.x<pc.width && p.y<pc.height;
+    uint cell=valid?cells[p.y*pc.width+p.x]:0u,t=typeOf(cell);
+    // A workgroup reduction costs one global atomic per 64 pixels, independent
+    // of the occupied particle count. No per-particle CPU readback.
+    counts[lane]=valid && t!=0u && t!=3u ? 1u : 0u;
+    barrier();
+    for(uint stride=32u;stride>0u;stride>>=1u) {
+        if(lane<stride) counts[lane]+=counts[lane+stride];
+        barrier();
+    }
+    if(lane==0u) atomicAdd(activeCount,counts[0]);
+    if(!valid) return;
+    vec3 color=baseColor(cell,ivec2(p));
+    // Interpolate liquid coverage between complete previous/current simulation states.
+    // Sand and solid particles remain crisp, without whole-screen ghosting.
+    if(pc.interpolation<.999) {
+        uint old=snapshot[pc.width*pc.height+p.y*pc.width+p.x];
+        if(liquidType(t)||liquidType(typeOf(old)))color=mix(baseColor(old,ivec2(p)),color,pc.interpolation);
+    }
+    if(pc.showFlow!=0u) {
+        ivec2 center=(ivec2(p)/16)*16+8;
+        vec2 v=windAt(center),a=vec2(center),b=a+clamp(v,vec2(-6),vec2(6));
+        vec2 q=vec2(p)+.5,ab=b-a;
+        float t=clamp(dot(q-a,ab)/max(dot(ab,ab),.001),0.,1.);
+        if(length(v)>.1 && distance(q,a+t*ab)<.7)color=vec3(.25,.95,.78);
+    }
+    imageStore(outputImage,ivec2(p),vec4(color,1.0));
+}

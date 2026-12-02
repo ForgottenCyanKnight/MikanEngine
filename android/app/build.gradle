@@ -28,9 +28,55 @@ if (useAssimp && assimpOverride != null && (!assimpOverride.isFile() || assimpOv
 }
 def projectAppLabel = null
 def projectApplicationSuffix = null
+def applicationSuffixOverride = providers.gradleProperty('mikanApplicationIdSuffix').orNull
+if (applicationSuffixOverride != null && !(applicationSuffixOverride ==~ /(?:\.[a-z][a-z0-9_]*)+/)) {
+    throw new GradleException('mikanApplicationIdSuffix must contain dot-separated lowercase application ID segments')
+}
+def appLabelOverride = providers.gradleProperty('mikanAppLabel').orNull
+def applicationIcon = providers.gradleProperty('mikanAppIcon').getOrElse('@drawable/mikan_engine_icon')
+if (!(applicationIcon ==~ /@(?:android:)?(?:drawable|mipmap)\/[a-zA-Z0-9_]+/)) {
+    throw new GradleException('mikanAppIcon must reference a drawable or mipmap resource')
+}
 def mikanVersionCode = providers.gradleProperty('mikanVersionCode').getOrElse('1').toInteger()
 def mikanVersionName = providers.gradleProperty('mikanVersionName').getOrElse('1.0')
 def projectApkAssets = layout.buildDirectory.dir('generated/mikan-project-assets')
+def cryptoNotices = layout.buildDirectory.dir('generated/mikan-crypto-notices')
+def syncCryptoNotices = tasks.register('syncMikanCryptoNotices', Sync) {
+    into(cryptoNotices)
+    from(rootProject.file('../dependencies/mbedtls/LICENSE')) { into('META-INF/mikan/mbedtls') }
+    from(rootProject.file('../dependencies/mbedtls/UPSTREAM.json')) { into('META-INF/mikan/mbedtls') }
+    from(rootProject.file('../dependencies/libwebp/COPYING')) { into('META-INF/mikan/libwebp') }
+    from(rootProject.file('../dependencies/libwebp/PATENTS')) { into('META-INF/mikan/libwebp') }
+    from(rootProject.file('../dependencies/libwebp/UPSTREAM.json')) { into('META-INF/mikan/libwebp') }
+}
+tasks.named('preBuild').configure { dependsOn(syncCryptoNotices) }
+
+// Use a generated resource tree so PNG authoring files stay untouched and the
+// old PNG and new WebP never become duplicate Android drawable resources.
+def startupCooker = rootProject.file('../tools/cook_startup_image.py')
+def nativeResources = layout.buildDirectory.dir('generated/mikan-native-res')
+def prepareNativeResources = tasks.register('prepareMikanNativeResources', Sync) {
+    into(nativeResources)
+    includeEmptyDirs = false
+    from('src/main/res') { exclude 'drawable-nodpi/mikan_engine_splash.png' }
+    inputs.file(startupCooker)
+    inputs.file('src/main/res/drawable-nodpi/mikan_engine_splash.png')
+    inputs.property('startupWebpQuality', 90)
+    def startupReport = layout.buildDirectory.file('reports/mikan-native-splash.json')
+    outputs.file(startupReport)
+    doLast {
+        def python = providers.gradleProperty('mikanPython').getOrElse(
+            System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
+        project.exec {
+            commandLine python, startupCooker.absolutePath,
+                '--source', file('src/main/res/drawable-nodpi/mikan_engine_splash.png').absolutePath,
+                '--output', nativeResources.get().file('drawable-nodpi/mikan_engine_splash.webp').asFile.absolutePath,
+                '--quality', '90', '--report', startupReport.get().asFile.absolutePath
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(prepareNativeResources) }
+
 if (projectDirForApk != null) {
     if (voxelPrototype) {
         throw new GradleException('Select either mikanProjectPath or mikanVoxelPrototype')
@@ -82,6 +128,28 @@ if (projectDirForApk != null) {
     def engineAssets = rootProject.file('../engine')
     def selectedAssets = collectMikanAndroidAssets(resources, engineAssets, code,
         projectManifest, sceneInApk, assetProfile, standalone2D)
+    def audioCompression = projectManifest.containsKey('audioCompression') ? projectManifest.audioCompression : [:]
+    if (!(audioCompression instanceof Map) ||
+            (audioCompression.containsKey('enabled') && !(audioCompression.enabled instanceof Boolean))) {
+        throw new GradleException('audioCompression.enabled must be boolean')
+    }
+    def audioCooker = rootProject.file('../tools/cook_audio.py')
+    def textureCompression = projectManifest.textureCompression ?: [:]
+    if (!(textureCompression instanceof Map) ||
+        (textureCompression.containsKey('enabled') && !(textureCompression.enabled instanceof Boolean))) {
+        throw new GradleException('textureCompression.enabled must be boolean')
+    }
+    def textureCooker = rootProject.file('../tools/cook_textures.py')
+    def packSettings = projectManifest.assetPack ?: [:]
+    if (!(packSettings instanceof Map) ||
+        (packSettings.containsKey('enabled') && !(packSettings.enabled instanceof Boolean)) ||
+        (packSettings.containsKey('encrypted') && !(packSettings.encrypted instanceof Boolean))) {
+        throw new GradleException('assetPack.enabled and assetPack.encrypted must be boolean')
+    }
+    def packEnabled = packSettings.enabled == true
+    def packEncrypted = !packSettings.containsKey('encrypted') || packSettings.encrypted == true
+    def packTool = rootProject.file('../tools/asset_pack.py')
+    def packKey = rootProject.file('../out/asset-pack.key')
     def startupFile = layout.buildDirectory.file('generated/mikan-project-config/mikan_android_scene.txt')
     def markerName = standalone2D ? 'mikan_runtime_2d.txt' : 'mikan_android_2d.txt'
     def profileFile = layout.buildDirectory.file("generated/mikan-project-config/${markerName}")
@@ -120,23 +188,115 @@ if (projectDirForApk != null) {
                 rename { path.substring(separator + 1) }
             }
         }
+        // Cooking runs after asset selection/copying; originals never enter the
+        // APK alongside cooked payloads, and authoring files stay untouched.
+        inputs.file(manifestFile)
+        if (audioCompression.enabled == true) {
+            inputs.file(audioCooker)
+            inputs.property('audioEncoder', System.getenv('MIKAN_FFMPEG') ?: 'ffmpeg')
+            def audioReport = layout.buildDirectory.file('reports/mikan-audio.json')
+            outputs.file(audioReport)
+            doLast {
+                def python = providers.gradleProperty('mikanPython').getOrElse(
+                    System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
+                project.exec {
+                    commandLine python, audioCooker.absolutePath,
+                        '--manifest', manifestFile.absolutePath,
+                        '--root', projectApkAssets.get().asFile.absolutePath,
+                        '--platform', 'android',
+                        '--cache-dir', layout.buildDirectory.dir('mikan-audio-cache').get().asFile.absolutePath,
+                        '--report', audioReport.get().asFile.absolutePath
+                }
+            }
+        }
+        // This approved branding image is the sole lossy exception. Use the
+        // selected original image, not a previously cooked lossless payload.
+        if (selectedAssets.containsKey('ui/mikan_engine_splash.png')) {
+            inputs.file(startupCooker)
+            def splashSource = selectedAssets['ui/mikan_engine_splash.png']
+            inputs.file(splashSource)
+            def splashReport = layout.buildDirectory.file('reports/mikan-engine-splash.json')
+            outputs.file(splashReport)
+            doLast {
+                def python = providers.gradleProperty('mikanPython').getOrElse(
+                    System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
+                project.exec {
+                    commandLine python, startupCooker.absolutePath,
+                        '--source', splashSource.absolutePath,
+                        '--output', new File(projectApkAssets.get().asFile, 'ui/mikan_engine_splash.png').absolutePath,
+                        '--quality', '90', '--report', splashReport.get().asFile.absolutePath
+                }
+            }
+        }
+        // Run before encryption. Content-sniffed payloads retain logical paths.
+        if (textureCompression.enabled == true || textureCompression.platforms?.android?.enabled == true) {
+            inputs.file(textureCooker)
+            def textureReport = layout.buildDirectory.file('reports/mikan-textures.json')
+            outputs.file(textureReport)
+            doLast {
+                def python = providers.gradleProperty('mikanPython').getOrElse(
+                    System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
+                project.exec {
+                    commandLine python, textureCooker.absolutePath,
+                        '--manifest', manifestFile.absolutePath,
+                        '--root', projectApkAssets.get().asFile.absolutePath,
+                        '--platform', 'android',
+                        '--cache-dir', layout.buildDirectory.dir('mikan-texture-cache').get().asFile.absolutePath,
+                        '--report', textureReport.get().asFile.absolutePath
+                }
+            }
+        }
+        if (packEnabled) {
+            inputs.file(packTool)
+            inputs.file(packKey)
+            def packReport = layout.buildDirectory.file('reports/mikan-asset-pack.json')
+            outputs.file(packReport)
+            doLast {
+                def python = providers.gradleProperty('mikanPython').getOrElse(
+                    System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
+                project.exec {
+                    commandLine python, packTool.absolutePath, 'build',
+                        '--root', projectApkAssets.get().asFile.absolutePath,
+                        '--key-file', packKey.absolutePath,
+                        '--mode', packEncrypted ? 'encrypted' : 'plain', '--remove-sources',
+                        '--report', packReport.get().asFile.absolutePath
+                }
+            }
+        }
     }
     tasks.named('preBuild').configure { dependsOn(syncAssets) }
+    if (packEnabled || audioCompression.enabled == true || textureCompression.enabled == true || textureCompression.platforms?.android?.enabled == true || selectedAssets.containsKey('ui/mikan_engine_splash.png')) {
+        // Incremental APK ZIP updates can retain deleted entry bytes in holes.
+        // Always create a new final ZIP before AGP applies its normal signing.
+        tasks.matching { it.name in ['packageRelease', 'packageDebug'] }.configureEach {
+            outputs.upToDateWhen { false }
+            doFirst {
+                def variant = name.substring('package'.length()).toLowerCase(Locale.ROOT)
+                fileTree(layout.buildDirectory.dir("outputs/apk/${variant}")) {
+                    include '*.apk'
+                }.files.each { file -> file.delete() }
+            }
+        }
+    }
 }
 
 android {
     namespace 'com.mikanengine'
     compileSdk 36
     ndkVersion '28.2.13676358'
+    // Already compressed audio needs cheap random seeks for streamed music.
+    androidResources { noCompress += ['mkaudio', 'pak'] }
 
     defaultConfig {
         applicationId "com.mikanengine"
-        minSdk 26
+        minSdk 24
         targetSdk 34
         versionCode mikanVersionCode
         versionName mikanVersionName
-        manifestPlaceholders = [mikanAppLabel: projectAppLabel ?: (voxelPrototype ? '体素沙盒' : '@string/app_name')]
-        if (voxelPrototype) {
+        manifestPlaceholders = [mikanAppLabel: appLabelOverride ?: projectAppLabel ?: (voxelPrototype ? '体素沙盒' : '@string/app_name'), mikanAppIcon: applicationIcon]
+        if (applicationSuffixOverride != null) {
+            applicationIdSuffix applicationSuffixOverride
+        } else if (voxelPrototype) {
             applicationIdSuffix '.voxelsandbox'
         } else if (projectApplicationSuffix != null) {
             applicationIdSuffix projectApplicationSuffix
@@ -171,12 +331,16 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
-            // 允许在 Release 模式下进行调试
-            debuggable true
+            debuggable false
 
             // 禁用代码优化以便调试（可选，根据需要启用）
             // minifyEnabled false
             // shrinkResources false
+
+            externalNativeBuild.cmake.arguments "-DMIKAN_ANDROID_INTEGRITY_HEADER=${layout.buildDirectory.get().asFile}/generated/mikan-integrity/release/native/MikanIntegrityPolicy.h"
+        }
+        debug {
+            externalNativeBuild.cmake.arguments "-DMIKAN_ANDROID_INTEGRITY_HEADER=${layout.buildDirectory.get().asFile}/generated/mikan-integrity/debug/native/MikanIntegrityPolicy.h"
         }
     }
 
@@ -216,6 +380,8 @@ android {
 
     sourceSets {
         main {
+            res.setSrcDirs([nativeResources])
+            resources.srcDir cryptoNotices
             // Java glue and the native SDL library come from the same submodule commit.
             java.srcDir rootProject.file('../dependencies/SDL3/android-project/app/src/main/java')
             jniLibs.srcDirs = useAssimp && assimpOverride == null ? ['libs'] : []
@@ -237,3 +403,35 @@ android {
 dependencies {
     implementation files('libs/SDL3_image-3.4.0.aar')
 }
+
+// Native GetMethodID lookups are invisible to R8. Fail Release assembly if a
+// shrinker-rule change removes or renames the Activity callback that uncovers
+// the rendered game. The mapping is produced by the actual minified build.
+def verifyReleaseJni = tasks.register('verifyMikanReleaseJni') {
+    dependsOn('minifyReleaseWithR8')
+    def mapping = layout.buildDirectory.file('outputs/mapping/release/mapping.txt')
+    inputs.file(mapping)
+    doLast {
+        boolean inActivity = false
+        boolean callbackKept = false
+        mapping.get().asFile.eachLine('UTF-8') { line ->
+            if (!line.startsWith(' ') && !line.startsWith('#') && line.contains(' -> ')) {
+                inActivity = line.startsWith('com.mikanengine.MikanEngineActivity -> ')
+            } else if (inActivity) {
+                def parts = line.trim().split(' -> ', 2)
+                if (parts.length == 2 && parts[0].contains('void hideNativeSplash()') && parts[1] == 'hideNativeSplash') {
+                    callbackKept = true
+                }
+            }
+        }
+        if (!callbackKept) {
+            throw new GradleException('Release removed or renamed hideNativeSplash() JNI callback; check app/proguard-rules.pro')
+        }
+    }
+}
+tasks.matching { it.name == 'assembleRelease' }.configureEach {
+    dependsOn(verifyReleaseJni)
+}
+
+// The final APK artifact is sealed, signed and audited in one transformation.
+apply from: rootProject.file('mikan_integrity.gradle')

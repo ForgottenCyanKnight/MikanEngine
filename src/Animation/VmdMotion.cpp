@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Animation/VmdMotion.h"
 #include "Core/Utf8Path.h"
 #include "Core/LegacyTextEncoding.h"
@@ -207,7 +208,7 @@ bool ReadCount(ByteReader& reader, std::uint32_t& count, std::size_t minimumByte
 bool VmdMotion::LoadFromFile(const std::string& path, VmdMotion& out, std::string& error) {
     error.clear();
 #ifdef __ANDROID__
-    SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(path.c_str(), "rb");
     if (io == nullptr) {
         error = "cannot open file: " + path;
         return false;

@@ -1,5 +1,6 @@
 // GameManager.cpp - 游戏模块管理器
 #include "Game/GameManager.h"
+#include "UI/CustomWidget.h"
 #include "Core/LogStream.h"
 
 #include <iostream>
@@ -183,6 +184,7 @@ void GameManager::Deactivate() {
 }
 
 void GameManager::UnloadPlugins() {
+    UI::ClearWidgetTypes();
     Deactivate();
 
 #ifdef _WIN32

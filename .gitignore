@@ -165,6 +165,8 @@ projects/engine-samples/test/log/
 !/docs/VOX_DAG_RT_PLAN.md
 !/docs/README.md
 !/docs/ANDROID.md
+!/docs/AUDIO_COMPRESSION.md
+!/docs/ASSET_PACKS.md
 !/docs/PORTING.md
 /licenses/
 
@@ -245,3 +247,31 @@ cache/
 !/engine/licenses/ACES-Academy.txt
 !/engine/licenses/BakingLab-MIT.txt
 !/engine/licenses/Unity-Builtin-Shaders-MIT.txt
+
+!docs/TEXTURE_COMPRESSION.md
+
+!docs/ANDROID_RUNTIME_SIZE.md
+
+# Release signing identities stay on the build host.
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.signing.json
+!docs/ANDROID_INTEGRITY.md
+!docs/GPU_POWDER.md
+!/engine/licenses/gpu_powder/
+!/engine/licenses/gpu_powder/**
+
+!docs/EDITOR_AUTHORING.md
+
+!docs/CUSTOM_UI.md
+
+!docs/DEPTH_COLOR_FOG.md
+
+!docs/MOBILE_3D_COMPATIBILITY.md
+
+!/docs/PROJECTED_WATER.md
+
+!/docs/AUTHORED_MATERIALS.md
+!/docs/2D_LIGHTING.md

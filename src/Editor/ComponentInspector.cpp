@@ -3,6 +3,7 @@
 #include "Editor/ComponentInspector.h"
 #include "Editor/AssetPathPicker.h"
 #include "ECS/Coordinator.h"
+#include "ECS/Components.h"
 #include "Core/I18n.h"
 #include "ECS/ScriptSystem.h"
 #include <glm/glm.hpp>
@@ -119,6 +120,27 @@ void RenderComponentFields(ECS::Entity entity, const ECS::ComponentMeta& meta) {
     auto& coordinator = ECS::Coordinator::GetInstance();
     void* comp = coordinator.GetComponentRaw(entity, meta.typeName);
     if (!comp) return;
+    // Sprite2D has a handwritten serializer (including byte-sized material
+    // enums), so expose authoring fields here without changing its file ABI.
+    if(meta.serializeKey && std::string_view(meta.serializeKey)=="sprite2d") {
+        auto& sprite=*static_cast<ECS::Sprite2DComponent*>(comp);
+        int type=int(sprite.type);const char* types[]={"Rect","Image","Button"};
+        if(ImGui::Combo(Tr("类型"),&type,types,3))sprite.type=ECS::Sprite2DComponent::Type(type);
+        ImGui::Checkbox(Tr("UI层"),&sprite.isUI);
+        ImGui::DragFloat(Tr("宽度"),&sprite.width,1);ImGui::DragFloat(Tr("高度"),&sprite.height,1);
+        ImGui::ColorEdit4(Tr("颜色"),&sprite.color.x);
+        RenderAssetPathInput(Tr("纹理"),sprite.texture,AssetPathKind::Texture);
+        ImGui::DragFloat2("UV min",&sprite.uv0.x,.005f);ImGui::DragFloat2("UV max",&sprite.uv1.x,.005f);
+        ImGui::DragInt(Tr("渲染层"),&sprite.layer);
+        ImGui::DragFloat2(Tr("锚点 Min"),&sprite.anchorMin.x,.01f);ImGui::DragFloat2(Tr("锚点 Max"),&sprite.anchorMax.x,.01f);
+        RenderStringField(Tr("按钮文字"),&sprite.label);ImGui::DragFloat(Tr("字号"),&sprite.labelFontSize,.5f);
+        ImGui::ColorEdit4(Tr("文字颜色"),&sprite.labelColor.x);
+        int colorMode=int(sprite.colorMode),blend=int(sprite.blendMode);
+        const char* colors[]={"Tint","Mask"};const char* blends[]={"Alpha","Additive","Premultiplied"};
+        if(ImGui::Combo("Color mode",&colorMode,colors,2))sprite.colorMode=SpriteColorMode2D(colorMode);
+        if(ImGui::Combo("Blend mode",&blend,blends,3))sprite.blendMode=SpriteBlendMode2D(blend);
+        return;
+    }
 
     for (size_t i = 0; i < meta.fieldCount; ++i) {
         const ECS::FieldMeta& f = meta.fields[i];

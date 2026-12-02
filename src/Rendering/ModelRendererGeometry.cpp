@@ -165,6 +165,7 @@ void ModelRenderer::CreateModelBuffers(const MeshData& meshData)
             const auto& material = *materialInfo;
             renderData.baseColorFactor = material.diffuse;
             renderData.emissiveFactor = glm::vec4(material.emissiveFactor, 0.0f);
+            renderData.authoredSurface = material.authoredSurface;
             renderData.diffuseTexturePath = material.diffuseTexturePath;
             renderData.normalTexturePath = material.normalTexturePath;
             renderData.roughnessTexturePath = material.roughnessTexturePath;

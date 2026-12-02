@@ -1,0 +1,65 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// Stable-fluid projection/advection structure referenced from MIT Sandspiel /
+// Pavel Dobryakov WebGL Fluid Simulation. Notices ship with the sample project.
+layout(local_size_x=8,local_size_y=8) in;
+vec2 velocityAt(ivec2 p) { return readField(p).flow.xy; }
+vec2 advectedVelocity(vec2 position) {
+    ivec2 p=ivec2(floor(position));vec2 t=fract(position);
+    return mix(mix(velocityAt(p),velocityAt(p+ivec2(1,0)),t.x),
+        mix(velocityAt(p+ivec2(0,1)),velocityAt(p+ivec2(1,1)),t.x),t.y);
+}
+float pressureAt(ivec2 p,float center) {
+    FieldCell n=readField(p);
+    return n.matter.y>.55 ? center : n.flow.z;
+}
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(p.x>=int(pc.fieldWidth)||p.y>=int(pc.fieldHeight)) return;
+    FieldCell c=readField(p);
+    if(pc.fieldStage==0u) {
+        float liquid=0,solid=0,heat=0,valid=0;
+        for(int y=0;y<8;++y)for(int x=0;x<8;++x) {
+            ivec2 q=p*8+ivec2(x,y);
+            if(q.x>=int(pc.width)||q.y>=int(pc.height)) continue;
+            uint t=typeOf(cells[uint(q.y)*pc.width+uint(q.x)]);
+            liquid+=liquidType(t)?1.:0.;solid+=fixedType(t)?1.:0.;
+            heat+=t==5u?1.:(t==9u?1.5:0.);valid+=1.;
+        }
+        c.matter=vec4(liquid,solid,heat,0)/max(valid,1.);
+        float ticks=clamp(pc.dt*60.,0.,2.);
+        vec2 v=advectedVelocity(vec2(p)-c.flow.xy*ticks/8.)*pow(.93,ticks);
+        v=mix(v,vec2(pc.windX,pc.windY),clamp(.12*ticks,0.,1.));
+        v.y-=c.matter.z*.8*ticks;
+        vec2 delta=vec2(p*8+4)-vec2(pc.forceX,pc.forceY);
+        float distanceFromForce=length(delta);
+        float weight=pow(max(0.,1.-distanceFromForce/max(pc.forceRadius,1.)),2.);
+        vec2 direction=delta/max(distanceFromForce,1.);
+        vec2 force=vec2(0);
+        if(pc.forceMode==1u) force=vec2(pc.forceDX,pc.forceDY);
+        else if(pc.forceMode==2u) force=vec2(-direction.y,direction.x);
+        else if(pc.forceMode==3u) force=-direction;
+        else if(pc.forceMode==4u) force=direction;
+        v+=force*pc.forceStrength*weight*ticks;
+        c.flow=vec4(clamp(v,vec2(-12),vec2(12)),0,0);
+        if(c.matter.y>.55) c.flow=vec4(0);
+    } else if(pc.fieldStage==1u) {
+        vec2 l=velocityAt(p+ivec2(-1,0)),r=velocityAt(p+ivec2(1,0));
+        vec2 u=velocityAt(p+ivec2(0,-1)),d=velocityAt(p+ivec2(0,1));
+        c.flow.z=0.;c.flow.w=.5*(r.x-l.x+d.y-u.y);
+        if(c.matter.y>.55)c.flow=vec4(0);
+    } else if(pc.fieldStage==2u) {
+        float l=pressureAt(p+ivec2(-1,0),c.flow.z),r=pressureAt(p+ivec2(1,0),c.flow.z);
+        float u=pressureAt(p+ivec2(0,-1),c.flow.z),d=pressureAt(p+ivec2(0,1),c.flow.z);
+        c.flow.z=(l+r+u+d-c.flow.w)*.25;
+        if(c.matter.y>.55)c.flow.z=0.;
+    } else {
+        float l=pressureAt(p+ivec2(-1,0),c.flow.z),r=pressureAt(p+ivec2(1,0),c.flow.z);
+        float u=pressureAt(p+ivec2(0,-1),c.flow.z),d=pressureAt(p+ivec2(0,1),c.flow.z);
+        c.flow.xy-=.5*vec2(r-l,d-u);
+        c.flow.xy=clamp(c.flow.xy,vec2(-12),vec2(12));
+        if(c.matter.y>.55)c.flow.xy=vec2(0);
+    }
+    writeField(p,c);
+}

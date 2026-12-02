@@ -1,3 +1,8 @@
+#include "Core/AssetIO.h"
+#ifdef __ANDROID__
+#include "Core/AndroidIntegrity.h"
+#endif
+#include "json.hpp"
 #include "Core/VulkanPresentation.h"
 #include "Core/CpuStageTrace.h"
 #include "Core/ProjectLoadProgress.h"
@@ -50,6 +55,7 @@
 #include "ECS/Systems/AudioSourceSystem.h"
 #include "ECS/Systems/VmdSystem.h"
 #include "Game/GameManager.h"
+#include "Game/IEditorGameModule.h"
 #include "Core/InputSystem.h"
 #include "Core/GamePointer.h"
 #include "Core/Physics2DManager.h"
@@ -480,7 +486,7 @@ using EngineCpuProfileClock = std::chrono::steady_clock;
 bool IsEngineCpuProfileEnabled() {
     static const bool enabled = [] {
         const char* value = std::getenv("MIKAN_CPU_PROFILE");
-        return value != nullptr && value[0] != '\0' && value[0] != '0';
+        return (value != nullptr && value[0] != '\0' && value[0] != '0') || std::getenv("MIKAN_RUNTIME_BENCHMARK");
     }();
     return enabled;
 }
@@ -491,6 +497,22 @@ double g_engineCpuProfileUpdateMs = 0.0;
 double g_engineCpuProfileRenderMs = 0.0;
 double g_engineCpuProfilePresentMs = 0.0;
 double g_engineCpuProfileEditorUiMs = 0.0;
+const auto g_benchmarkStart = EngineCpuProfileClock::now();
+uint64_t g_firstPresentNs = 0;
+std::vector<double> g_benchmarkFrames, g_benchmarkUpdates;
+
+void WriteRuntimeBenchmark() {
+    const char* output=std::getenv("MIKAN_RUNTIME_BENCHMARK");
+    if(!output || !*output)return;
+    const auto io=Core::AssetIO::GetStats();
+    nlohmann::json report{{"clock","steady_clock"},{"firstPresentMonotonicNs",g_firstPresentNs},
+        {"startupMs",g_firstPresentNs?double(g_firstPresentNs-uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(g_benchmarkStart.time_since_epoch()).count()))/1e6:0},
+        {"frameMs",g_benchmarkFrames},{"updateMs",g_benchmarkUpdates},
+        {"assetIO",{{"opens",io.opens},{"blocks",io.blocks},{"decryptedBytes",io.decryptedBytes},
+                    {"decryptMs",double(io.decryptNanoseconds)/1e6},{"indexMs",double(io.indexNanoseconds)/1e6},
+                    {"authenticationFailures",io.authenticationFailures}}}};
+    std::ofstream file(Utf8Path(output));file<<report.dump(2)<<'\n';
+}
 
 void RecordEngineCpuProfile(EngineCpuProfileClock::time_point frameStart,
                             EngineCpuProfileClock::time_point renderStart,
@@ -507,6 +529,11 @@ void RecordEngineCpuProfile(EngineCpuProfileClock::time_point frameStart,
     g_engineCpuProfileRenderMs += milliseconds(renderStart, afterRender);
     g_engineCpuProfilePresentMs += milliseconds(afterRender, afterPresent);
     g_engineCpuProfileEditorUiMs += editorUiMs;
+    if(std::getenv("MIKAN_RUNTIME_BENCHMARK")) {
+        if(!g_firstPresentNs)g_firstPresentNs=uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(afterPresent.time_since_epoch()).count());
+        g_benchmarkFrames.push_back(milliseconds(frameStart,afterPresent));
+        g_benchmarkUpdates.push_back(milliseconds(frameStart,renderStart));
+    }
 
     if ((g_engineCpuProfileFrames % 60u) == 0u) {
         const double invFrames = 1.0 / static_cast<double>(g_engineCpuProfileFrames);
@@ -556,15 +583,26 @@ static void HideAndroidNativeSplashOverlay()
     if (env == nullptr || activity == nullptr) return;
 
     jclass activityClass = env->GetObjectClass(activity);
-    if (activityClass == nullptr) return;
-    jmethodID hideMethod = env->GetMethodID(activityClass, "hideNativeSplash", "()V");
-    if (hideMethod != nullptr) {
-        env->CallVoidMethod(activity, hideMethod);
+    if (activityClass == nullptr) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        LOGE("[Android] Cannot access Activity to remove the native splash overlay");
+        return;
     }
-    if (env->ExceptionCheck()) {
-        env->ExceptionClear();
+    jmethodID hideMethod = env->GetMethodID(activityClass, "hideNativeSplash", "()V");
+    if (hideMethod == nullptr) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        LOGE("[Android] hideNativeSplash() JNI callback is missing; check Release shrinker rules");
+    } else {
+        env->CallVoidMethod(activity, hideMethod);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            LOGE("[Android] hideNativeSplash() JNI callback failed");
+        } else {
+            LOGI("[Android] Native splash removal requested");
+        }
     }
     env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
 }
 
 static bool CreateAndroidVulkanSurface(SDL_Window* windowHandle,
@@ -590,7 +628,7 @@ static std::string ReadPackagedStartupScenePath()
 #else
     constexpr const char* kSceneMarker = "mikan_android_scene.txt";
 #endif
-    SDL_IOStream* io = SDL_IOFromFile(kSceneMarker, "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(kSceneMarker, "rb");
     if (io == nullptr) {
         LOGW("[Startup] Packaged scene manifest unavailable, using %s", kFallbackScene);
         return kFallbackScene;
@@ -794,6 +832,9 @@ extern "C" __declspec(dllexport) int MikanEngineMain(int argc, char* argv[]) {
 #else
 extern "C" int MikanEngineMain(int argc, char* argv[]) {
 #endif
+#ifdef __ANDROID__
+    RequireAndroidIntegrity();
+#endif
     // Windows 下设置控制台 UTF-8 编码，支持中文输出
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
@@ -875,6 +916,7 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
     Core::RenderDocCapture::GetInstance().Configure(renderDocCaptureFrame, renderDocCapturePath);
     Core::RenderDocCapture::GetInstance().Initialize();
     Core::ScreenshotCapture::GetInstance().Configure(screenshotFrame, screenshotPath);
+    if (std::getenv("MIKAN_RUNTIME_BENCHMARK")) g_ShowFPS = false;
     if (!commandLine.videoOutput.empty()) {
         if (!headless || headlessNoRender || headlessEditor || headlessFrames <= commandLine.videoWarmup ||
             commandLine.videoEncoder.empty() ||
@@ -1389,6 +1431,7 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
     ShutdownEditorModule();
 #endif
 
+    WriteRuntimeBenchmark();
     return Core::ShutdownEngine(window, screenshotFrame, finalExitCode);
 }
 

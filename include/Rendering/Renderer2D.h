@@ -9,6 +9,7 @@
 #include "Platform/Export.h"
 #include "RendererBase.h"
 #include "DrawState2D.h"
+#include "ClipStack2D.h"
 #include "FrameVertexArena2D.h"
 #include "PrimitiveVisibility2D.h"
 #include <vulkan/vulkan.h>
@@ -38,6 +39,7 @@ struct MIKAN_API Quad2D {
     VkDescriptorSet texture = VK_NULL_HANDLE;  // 纹理描述符（Renderer2D 的布局）
     int layer = 0;              // 渲染层（整数；数字越大越在上层）
     int shaderMode = 0;         // 0=位图/默认, 1=SDF（距离场，用 ui2d_sdf.frag 管线）
+    uint32_t clipKey = 0; // Submission-time clip scope; assigned by Renderer2D.
     float screenPxRange = 0.0f; // 距离场过渡带屏幕像素（shaderMode=1；SDF≈2.67×缩放, MSDF=2×缩放）
 };
 
@@ -61,6 +63,7 @@ struct MIKAN_API Tri2D {
     VkDescriptorSet texture = VK_NULL_HANDLE;
     int layer = 0;
     int shaderMode = 0;
+    uint32_t clipKey = 0; // Submission-time clip scope; assigned by Renderer2D.
     float screenPxRange = 0.0f;
     // Optional gradient colors; multiplied by color (the common tint).
     glm::vec4 vertexColors[3] = {glm::vec4(1), glm::vec4(1), glm::vec4(1)};
@@ -129,6 +132,15 @@ public:
     void PushTransform(const glm::mat3& transform, float opacity = 1, BlendMode2D blend = BlendMode2D::Inherit) { m_DrawState.Push(transform, opacity, blend); }
     void PopTransform() { m_DrawState.Pop(); }
     const DrawState2D::State& GetDrawState() const { return m_DrawState.Current(); }
+    // Rectangles are in target pixels. Nested scopes intersect. Quads, glyphs,
+    // meshes and triangles retain the active scope through deferred batching.
+    void PushClipRect(glm::vec2 position,glm::vec2 size){m_Clips.Push(position,size);}
+    void PopClipRect(){m_Clips.Pop();}
+    const Rendering2D::ClipRect& GetClipRect()const{return m_Clips.Current();}
+    struct StateDepth{size_t transform,clip;};
+    StateDepth SaveStateDepth()const{return {m_DrawState.Depth(),m_Clips.Depth()};}
+    void RestoreStateDepth(StateDepth depth){m_DrawState.RestoreDepth(depth.transform);m_Clips.RestoreDepth(depth.clip);}
+
     // 便捷：纯色矩形 / 带纹理精灵（pos 为左下角, size 为宽高）
     void DrawRect(glm::vec2 pos, glm::vec2 size, const glm::vec4& color, int layer = 0);
     void DrawSprite(glm::vec2 pos, glm::vec2 size, VkDescriptorSet texture,
@@ -176,6 +188,10 @@ public:
     // Explicit color-only FP16 target. Linear shaders decode sprite RGB before
     // blending; ordinary/UI pipelines are unaffected. Call outside a render pass.
     bool PrepareLinearTarget(VkRenderPass pass,uint32_t shaderModes);
+    // Explicit offscreen color target. Gamma mode accepts only bitmap alpha
+    // (bit 0) and bitmap additive (bit 2); linear mode accepts all 8 modes.
+    bool PrepareColorTarget(VkRenderPass pass,uint32_t shaderModes,bool linear);
+    void SetColorTargetActive(bool active);
     void SetLinearTargetActive(bool active);
     void ReleaseLinearTarget();
     // 场景视图 pass 隔离：切换到第二顶点缓冲（与游戏视图共享缓冲会互相覆盖）
@@ -190,6 +206,7 @@ public:
     void SetRenderViewContext(const glm::mat4* view, const glm::mat4* projection,
                               bool isSceneView) {
         m_RenderViewContext = RenderViewContext{};
+        m_RenderViewContext.isSceneView = isSceneView;
         if (view != nullptr && projection != nullptr) {
             m_RenderViewContext.view = *view;
             m_RenderViewContext.projection = *projection;
@@ -218,6 +235,7 @@ private:
     void CleanupPipelines();
     bool CreateWhiteTexture();
     VulkanPipeline* GetMaterialPipeline(int pass, int shaderMode);
+    VulkanPipeline* GetColorTargetPipeline(int shaderMode);
     VulkanPipeline* GetLinearTargetPipeline(int shaderMode);
     VulkanPipeline m_MaterialPipelines[4][6]; // modes 2..7; lazily created when used
     PipelineConfig m_BitmapConfig, m_OffscreenBitmapConfig;
@@ -264,6 +282,8 @@ private:
     glm::mat4 m_ViewProj = glm::mat4(1.0f);
     RenderViewContext m_RenderViewContext;
     DrawState2D m_DrawState;
+    Rendering2D::ClipStack m_Clips;
+    uint32_t m_TargetWidth=0,m_TargetHeight=0;
     std::vector<Quad2D> m_Quads;   // 每帧收集
     std::vector<Tri2D> m_Tris;     // 每帧收集（Flush 与 m_Quads 合流排序，保持层序）
     Rendering2D::PrimitiveVisibility2D m_PrimitiveVisibility;

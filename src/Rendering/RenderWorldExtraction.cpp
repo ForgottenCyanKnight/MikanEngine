@@ -228,6 +228,11 @@ uint64_t HashLight(const ECS::LightComponent& value,
     return hash.Finish();
 }
 
+uint64_t HashUiWidget(const ECS::UiWidgetComponent& value){
+    CaptureRevisionBuilder hash;hash.AddString(value.painter);
+    hash.AddScalar(value.clipSelf);hash.AddScalar(value.clipChildren);hash.AddScalar(value.raycastTarget);return hash.Finish();
+}
+
 uint64_t HashCanvas(const ECS::Canvas2DComponent& value)
 {
     CaptureRevisionBuilder hash;
@@ -237,6 +242,7 @@ uint64_t HashCanvas(const ECS::Canvas2DComponent& value)
     hash.AddScalar(value.layer);
     hash.AddScalar(value.respectSafeArea);
     hash.AddScalar(value.scaleWithViewport);
+    hash.AddScalar(value.moduleRendering);
     return hash.Finish();
 }
 
@@ -657,7 +663,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
     // game modules can unregister/reuse slots or recreate the coordinator.
     struct ComponentSlots {
         ECS::ComponentType transform,mesh,material,render,voxel,animator,vmd,
-            camera,camera2D,light,canvas,sprite,button,text,slice9,tilemap,
+            camera,camera2D,light,canvas,widget,sprite,button,text,slice9,tilemap,
             terrain,water,skybox,cloud,collider,rigidBody;
     };
     const ComponentSlots slots{
@@ -672,6 +678,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
         CaptureSlot<ECS::Camera2DComponent>(coordinator),
         CaptureSlot<ECS::LightComponent>(coordinator),
         CaptureSlot<ECS::Canvas2DComponent>(coordinator),
+        CaptureSlot<ECS::UiWidgetComponent>(coordinator),
         CaptureSlot<ECS::Sprite2DComponent>(coordinator),
         CaptureSlot<ECS::ButtonComponent>(coordinator),
         CaptureSlot<ECS::TextComponent>(coordinator),
@@ -953,6 +960,14 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             out.lights.push_back(snapshot.light);
         }
 
+        const bool hasWidget=HasCaptureComponent(signature,slots.widget);
+        const uint64_t widgetRevision=hasWidget?HashUiWidget(coordinator.GetComponent<ECS::UiWidgetComponent>(entity)):0;
+        const bool reuseWidget=PrepareComponentCapture(out,snapshot,RenderWorldCaptureComponent::UiWidget,hasWidget,widgetRevision);
+        snapshot.hasUiWidget=hasWidget;
+        if(hasWidget&&!reuseWidget){const auto& widget=coordinator.GetComponent<ECS::UiWidgetComponent>(entity);
+            snapshot.uiWidget.painter=widget.painter;snapshot.uiWidget.clipSelf=widget.clipSelf;
+            snapshot.uiWidget.clipChildren=widget.clipChildren;snapshot.uiWidget.raycastTarget=widget.raycastTarget;
+        }
         const bool hasCanvas = HasCaptureComponent(signature, slots.canvas);
         const uint64_t canvasRevision = hasCanvas
             ? HashCanvas(coordinator.GetComponent<ECS::Canvas2DComponent>(entity)) : 0;
@@ -967,6 +982,7 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.canvas.layer = canvas.layer;
             snapshot.canvas.respectSafeArea = canvas.respectSafeArea;
             snapshot.canvas.scaleWithViewport = canvas.scaleWithViewport;
+            snapshot.canvas.moduleRendering = canvas.moduleRendering;
         }
 
         const bool hasSprite = HasCaptureComponent(signature, slots.sprite);

@@ -1,0 +1,107 @@
+import groovy.json.JsonSlurper
+import org.gradle.api.tasks.*
+
+abstract class MikanIntegrityIdentity extends DefaultTask {
+    @Input abstract Property<String> getPackageName()
+    @Input abstract Property<String> getVersionCode()
+    @Input abstract Property<String> getSigningConfigPath()
+    @Input abstract Property<String> getJavaExecutable()
+    @Input abstract Property<String> getPythonExecutable()
+    @InputFile abstract RegularFileProperty getBuilder()
+    @InputFile abstract RegularFileProperty getSigningTool()
+    @OutputDirectory abstract DirectoryProperty getIdentityDirectory()
+    @OutputDirectory abstract DirectoryProperty getJavaDirectory()
+    @OutputDirectory abstract DirectoryProperty getNativeDirectory()
+
+    @TaskAction void generate() {
+        if (!signingConfigPath.get()) throw new GradleException('Set -PmikanSigningConfig=/private/signing.json before building; signing identity cannot be configured at runtime')
+        project.exec {
+            commandLine pythonExecutable.get(), builder.get().asFile.absolutePath, 'identity',
+                '--config', signingConfigPath.get(), '--java', javaExecutable.get(),
+                '--package', packageName.get(), '--version', versionCode.get(),
+                '--output', identityDirectory.get().asFile.absolutePath,
+                '--java-output', javaDirectory.get().asFile.absolutePath,
+                '--native-output', nativeDirectory.get().asFile.absolutePath
+        }
+    }
+}
+
+abstract class MikanSealApk extends DefaultTask {
+    @Internal abstract Property<Object> getTransformation()
+    @InputDirectory abstract DirectoryProperty getInputDirectory()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+    @InputFile abstract RegularFileProperty getIdentityFile()
+    @Input abstract Property<String> getSigningConfigPath()
+    @Input abstract Property<String> getJavaExecutable()
+    @Input abstract Property<String> getPythonExecutable()
+    @Internal abstract DirectoryProperty getBuildToolsDirectory()
+    @Internal abstract DirectoryProperty getNdkDirectory()
+    @InputFile abstract RegularFileProperty getBuilder()
+    @InputFile abstract RegularFileProperty getSigningTool()
+    @InputFile abstract RegularFileProperty getNativeChecker()
+
+    @TaskAction void seal() {
+        project.exec {
+            commandLine pythonExecutable.get(), builder.get().asFile.absolutePath, 'seal',
+                '--config', signingConfigPath.get(), '--java', javaExecutable.get(),
+                '--identity', identityFile.get().asFile.absolutePath,
+                '--input', inputDirectory.get().asFile.absolutePath,
+                '--output', outputDirectory.get().asFile.absolutePath,
+                '--build-tools', buildToolsDirectory.get().asFile.absolutePath
+        }
+        transformation.get().submit(this, { artifact ->
+            new File(outputDirectory.get().asFile, new File(artifact.outputFile).name.replace('-unsigned.apk', '.apk'))
+        })
+        outputDirectory.get().asFile.listFiles().findAll { it.name.endsWith('.apk') }.each { apk ->
+            project.exec {
+                commandLine pythonExecutable.get(), nativeChecker.get().asFile.absolutePath,
+                    '--apk', apk.absolutePath, '--ndk', ndkDirectory.get().asFile.absolutePath,
+                    '--api', '24', '--report', new File(outputDirectory.get().asFile, apk.name + '.native-api.json').absolutePath
+            }
+        }
+    }
+}
+
+def signingPath = providers.gradleProperty('mikanSigningConfig').map { file(it).canonicalPath }.getOrElse('')
+def python = providers.gradleProperty('mikanPython').getOrElse(System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase().contains('windows') ? 'python' : 'python3'))
+def java = new File(System.getProperty('java.home'), 'bin/java' + (System.getProperty('os.name').toLowerCase().contains('windows') ? '.exe' : '')).absolutePath
+def apkArtifact = android.class.classLoader.loadClass('com.android.build.api.artifact.SingleArtifact$APK').getField('INSTANCE').get(null)
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def capital = variant.name.capitalize()
+    def identityTask = tasks.register("generate${capital}MikanIntegrity", MikanIntegrityIdentity) {
+        packageName.set(variant.applicationId)
+        versionCode.set(variant.outputs.first().versionCode.map { it.toString() })
+        signingConfigPath.set(signingPath)
+        javaExecutable.set(java); pythonExecutable.set(python)
+        builder.set(rootProject.file('../tools/android_integrity.py'))
+        signingTool.set(rootProject.file('../tools/android_integrity/MikanSigningTool.java'))
+        identityDirectory.set(layout.buildDirectory.dir("generated/mikan-integrity/${variant.name}/identity"))
+        javaDirectory.set(layout.buildDirectory.dir("generated/mikan-integrity/${variant.name}/java"))
+        nativeDirectory.set(layout.buildDirectory.dir("generated/mikan-integrity/${variant.name}/native"))
+        if (signingPath) inputs.file(signingPath)
+        if (signingPath && file(signingPath).isFile()) {
+            def signing = new JsonSlurper().parse(file(signingPath))
+            def key = new File(signing.storeFile.toString())
+            if (!key.isAbsolute()) key = new File(file(signingPath).parentFile, signing.storeFile.toString())
+            inputs.file(key)
+        }
+    }
+    variant.sources.java.addGeneratedSourceDirectory(identityTask, { it.javaDirectory })
+    tasks.matching { it.name == "pre${capital}Build" || it.name.startsWith("configureCMake${capital}") }.configureEach {
+        dependsOn(identityTask)
+    }
+    def sealingTask = tasks.register("seal${capital}MikanApk", MikanSealApk) {
+        identityFile.set(identityTask.flatMap { it.identityDirectory.file('identity.json') })
+        signingConfigPath.set(signingPath); javaExecutable.set(java); pythonExecutable.set(python)
+        builder.set(rootProject.file('../tools/android_integrity.py'))
+        signingTool.set(rootProject.file('../tools/android_integrity/MikanSigningTool.java'))
+        nativeChecker.set(rootProject.file('../tools/check_android_native_api.py'))
+        buildToolsDirectory.set(new File(android.sdkDirectory, "build-tools/${android.buildToolsVersion}"))
+        ndkDirectory.set(android.ndkDirectory)
+        // AGP assigns the final APK artifact's standard outputs/apk directory.
+    }
+    def request = variant.artifacts.use(sealingTask).wiredWithDirectories(
+        { it.inputDirectory }, { it.outputDirectory }).toTransformMany(apkArtifact)
+    sealingTask.configure { transformation.set(request) }
+}

@@ -22,10 +22,11 @@ static SamplerType ModelTextureSampler(int wrapMode = 10497) {
 void ModelRenderer::WriteSubMeshMaterialDescriptors(SubMeshRenderData& subMesh, VkDescriptorSet descriptorSet)
 {
     ModelRendererDetail::InvalidateSamplerBindings(descriptorSet);
-    std::array<VkWriteDescriptorSet, 7> writes = {};
+    std::array<VkWriteDescriptorSet, 8> writes = {};
     std::array<VkDescriptorImageInfo, 5> imageInfos = {};
     VkDescriptorBufferInfo boneBufInfo = {};   // binding 4 骨骼矩阵 UBO（声明在函数体级：写入数组 pBufferInfo 指向它，必须在 vkUpdateDescriptorSets 前保持有效）
     VkDescriptorBufferInfo sharedBonePaletteInfo = {}; // binding 6 共享骨骼姿态 SSBO
+    VkDescriptorBufferInfo frameInfo{};
     uint32_t writeCount = 0;
 
     VkDescriptorImageInfo whiteInfo = {};
@@ -303,6 +304,14 @@ void ModelRenderer::WriteSubMeshMaterialDescriptors(SubMeshRenderData& subMesh, 
         writes[writeCount].pBufferInfo = &sharedBonePaletteInfo;
         writeCount++;
     }
+
+    frameInfo.buffer = ModelRendererDetail::GetModelFrameBuffer();
+    frameInfo.range = sizeof(ModelUniformData);
+    auto& frameWrite = writes[writeCount++];
+    frameWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    frameWrite.dstSet = descriptorSet; frameWrite.dstBinding = 7;
+    frameWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+    frameWrite.descriptorCount = 1; frameWrite.pBufferInfo = &frameInfo;
 
     // [diag-20260806] 确认材质回调执行 + binding 4 蒙皮 buffer 写入（编辑器日志可见；no resource 排查用）
     static bool s_dsDiag = true;

@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "VulkanShader.h"
 #include "EngineGlobal.h"
 #include "Core/EngineConfig.h"
@@ -49,7 +50,7 @@ std::vector<char> VulkanShader::ReadFile(const std::string& filename)
 {
     std::string fullPath = EngineConfig::ResolvePlatformPath(filename);
 
-    SDL_IOStream* io = SDL_IOFromFile(fullPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(fullPath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("Failed to open shader file: %s (SDL Error: %s)", fullPath.c_str(), SDL_GetError());
         return {};

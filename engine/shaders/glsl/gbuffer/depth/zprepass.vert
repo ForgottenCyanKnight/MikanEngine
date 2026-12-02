@@ -8,7 +8,7 @@
 precision highp float;
 precision highp int;
 
-layout(push_constant) uniform PushConstants {
+layout(std140, binding = 7) uniform ModelFrame {
     mat4 projView;
     mat4 prevProjView;
     vec3 cameraPosition;
@@ -18,15 +18,9 @@ layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec4 inNormal;      // 压缩：SNORM int8 → 驱动自动归一化 -1..1
 layout(location = 2) in vec2 inTexCoord;    // 压缩：HALF float
 layout(location = 3) in vec4 inTangent;     // 压缩：xyz=切线方向(SNORM) + w=±1 手性
-layout(location = 16) in uvec4 inBoneIDs;   // 压缩：UINT8 ×4
-layout(location = 17) in vec4 inBoneWeights;// 压缩：UNORM ×4 → 驱动自动归一化 0..1
+layout(location = 4) in uvec4 inBoneIDs;   // 压缩：UINT8 ×4
+layout(location = 5) in vec4 inBoneWeights;// 压缩：UNORM ×4 → 驱动自动归一化 0..1
 
-layout(location = 5) in mat4 inModel;
-layout(location = 9) in mat4 inPrevModel;
-layout(location = 13) in vec4 inAlbedoColor;
-layout(location = 14) in vec4 inMaterialData;
-layout(location = 15) in vec4 inTextureFlags;
-layout(location = 18) in uvec4 inSkinData;    // shared palette base + enable flag
 
 // alpha test 需要：UV + textureFlags（model_zprepass.frag 采样 albedo 做 discard）
 layout(location = 0) out vec2 fragTexCoord;
@@ -36,6 +30,18 @@ layout(location = 1) out vec4 fragTextureFlags;
 #define MAX_BONES 256
 layout(binding = 4) uniform BoneMatricesUBO { mat4 bones[MAX_BONES]; } boneData;
 layout(std430, binding = 6) readonly buffer SharedBonePaletteBuffer { mat4 bones[]; } sharedBoneData;
+
+
+struct ModelInstance {
+ mat4 model;mat4 prevModel;vec4 albedoColor;vec4 materialData;vec4 textureFlags;uvec4 skinData;
+};
+layout(std430, set = 1, binding = 0) readonly buffer ModelInstances {ModelInstance instances[];};
+#define inModel instances[gl_InstanceIndex].model
+#define inPrevModel instances[gl_InstanceIndex].prevModel
+#define inAlbedoColor instances[gl_InstanceIndex].albedoColor
+#define inMaterialData instances[gl_InstanceIndex].materialData
+#define inTextureFlags instances[gl_InstanceIndex].textureFlags
+#define inSkinData instances[gl_InstanceIndex].skinData
 
 void main() {
     vec3 skinPos = inPosition;

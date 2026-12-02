@@ -108,3 +108,7 @@ lib/x64/vulkan-1.lib filter=lfs diff=lfs merge=lfs -text
 /templates/pixel-hop-twins/licenses/UPSTREAM_README.md -text -whitespace
 # Preserve unified-diff context indentation in the Box2D source backport.
 /patches/box2d-friction-callback.patch text eol=lf -whitespace
+/dependencies/mbedtls/LICENSE -text -whitespace
+
+dependencies/libwebp/COPYING -text
+dependencies/libwebp/PATENTS -text

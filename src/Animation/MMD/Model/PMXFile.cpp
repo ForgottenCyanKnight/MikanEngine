@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Animation/MMD/Model/PMXFile.h"
 #include "Animation/MMD/Base/MMDTypes.h"
 #include <fstream>
@@ -15,7 +16,7 @@ namespace mmd
     bool PMXFile::Load(const std::string& filename)
     {
 #ifdef __ANDROID__
-        size_t size=0;void* data=SDL_LoadFile(filename.c_str(),&size);
+        size_t size=0;void* data=Core::AssetIO::LoadFile(filename.c_str(),&size);
         if(!data) return false;
         std::string bytes(static_cast<const char*>(data),size);SDL_free(data);
         std::istringstream file(bytes,std::ios::binary);

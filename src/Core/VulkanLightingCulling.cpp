@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #ifndef VK_ENABLE_BETA_EXTENSIONS
 #define VK_ENABLE_BETA_EXTENSIONS
 #endif
@@ -200,7 +201,7 @@ static bool EnsureClusterPipeline() {
     // 跨平台读取 SPIR-V：Android APK assets 需要通过 SDL IO 读取。
     const std::string spvPath = EngineConfig::GetShaderPath("cluster_cull.comp.spv");
     std::vector<char> code;
-    if (SDL_IOStream* io = SDL_IOFromFile(spvPath.c_str(), "rb")) {
+    if (SDL_IOStream* io = Core::AssetIO::OpenFile(spvPath.c_str(), "rb")) {
         Sint64 sz = SDL_GetIOSize(io);
         if (sz > 0) {
             code.resize((size_t)sz);

@@ -1,4 +1,5 @@
 #include "ModelRenderer.h"
+#include "ModelTlasValidation.h"
 #include "Core/Log.h"
 #include "Core/VulkanContext.h"
 #include "Core/LogStream.h"
@@ -175,7 +176,12 @@ void ModelRenderer::LoadModel(const std::string& path)
     // 构建或加载顶层BVH（仅对多submesh模型）
     if (m_BVHData.subMeshBVHs.size() > 1) {
         // 尝试从磁盘加载TLAS
-        if (!m_BVHData.loadTLASFromFile(path)) {
+        bool currentCache = m_BVHData.loadTLASFromFile(path);
+        if (currentCache && !ModelTlasMatchesGeometry(m_BVHData.topLevelNodes, m_BVHData.subMeshAABBs, m_BVHData.GetTLASRootIndex())) {
+            LOGI("[ModelRenderer] TLAS cache geometry changed; rebuilding: %s", path.c_str());
+            currentCache = false;
+        }
+        if (!currentCache) {
             // 其余成员 subMesh 从树中丢失 → BVH 视锥剔除漏剔（Bistro 1591→471 叶子，视锥内 46 个 subMesh 查不到）。
             // 全量叶子（1591）树深约 11 层，查询开销可接受；遮挡/射线若需简化 TLAS 应另存合并映射。
 

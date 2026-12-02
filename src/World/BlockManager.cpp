@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "World/BlockManager.h"
 #include "World/WorldTypes.h"
 #include "Core/ProjectManager.h"
@@ -41,7 +42,7 @@ void BlockManager::LoadFromCSV(const std::string& filePath) {
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     size_t byteCount = 0;
     const std::unique_ptr<char, decltype(&SDL_free)> bytes(
-        static_cast<char*>(SDL_LoadFile(filePath.c_str(), &byteCount)), SDL_free);
+        static_cast<char*>(Core::AssetIO::LoadFile(filePath.c_str(), &byteCount)), SDL_free);
     if (!bytes) {
         throw std::runtime_error("无法打开方块数据文件: " + filePath);
     }

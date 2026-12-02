@@ -377,8 +377,18 @@ static bool GenerateGrassSceneHiZ(VkCommandBuffer commandBuffer)
 // 重新对齐到两帧实际写入的屏幕位置。Android 游戏路径每帧只渲染一次，单独保存即可。
 // 上一帧的 view*proj（GTAO 相机重投影 UBO）
 
+// An explicitly 2D project uses the same Canvas/custom-module output in the
+// editor, without running unrelated 3D shadows, clouds or temporal effects.
+static void RenderProject2DView(RenderTarget& target,bool sceneView,const glm::mat4& view,const glm::mat4& proj){
+    auto cmd=g_MainWindowData.Frames[g_MainWindowData.FrameIndex].CommandBuffer;
+    target.BeginFinalRender(cmd);target.EndFinalRender(cmd);
+    RenderUIOverlay(cmd,target.GetWidth(),target.GetHeight(),target.GetDisplayUIRenderPass(),target.GetFinalFramebuffer(),false,
+        sceneView?&view:nullptr,sceneView?&proj:nullptr,&view,&proj);
+}
+
 void RenderSceneToTarget(const glm::mat4& view, const glm::mat4& proj, uint32_t frameIndex)
 {
+    if(ProjectManager::GetInstance().GetManifest().standalone2D){RenderProject2DView(g_SceneRenderTarget,true,view,proj);return;}
     if(RenderPureRayTracingView(g_MainWindowData.Frames[g_MainWindowData.FrameIndex].CommandBuffer,g_SceneChain,
         g_SceneRenderTarget.GetWidth(),g_SceneRenderTarget.GetHeight(),g_SceneRenderTarget.GetWidth(),g_SceneRenderTarget.GetHeight(),
         g_SceneRenderTarget.GetFinalRenderPass(),g_SceneRenderTarget.GetFinalFramebuffer(),g_SceneRenderTarget.GetDisplayUIRenderPass(),view,proj,0,false))return;
@@ -640,6 +650,7 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
                                const glm::vec3& cameraFront, const glm::vec3& cameraRight, const glm::vec3& cameraUp,
                                uint32_t frameIndex, bool occluderOnly)
 {
+    if(ProjectManager::GetInstance().GetManifest().standalone2D){if(!occluderOnly)RenderProject2DView(g_GameRenderTarget,false,view,proj);return;}
     if(g_GameChain.UsesHardwareRayTracing() && occluderOnly)return;
     if(RenderPureRayTracingView(g_MainWindowData.Frames[g_MainWindowData.FrameIndex].CommandBuffer,g_GameChain,
         g_GameRenderTarget.GetWidth(),g_GameRenderTarget.GetHeight(),g_GameRenderTarget.GetWidth(),g_GameRenderTarget.GetHeight(),

@@ -217,6 +217,9 @@ void RenderTarget::CreateColorResources()
 
 void RenderTarget::CreateHiZOccluderResources()
 {
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    return; // Mobile MRT retains four G-buffer colors and the real depth attachment.
+#endif
     if (!m_UseMRT || m_HiZOccluderFormat == VK_FORMAT_UNDEFINED) {
         return;
     }

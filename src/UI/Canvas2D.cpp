@@ -1,6 +1,7 @@
 // Canvas2D.cpp - 2D 场景图实现
 #include "UI/Canvas2D.h"
 #include "UI/UiDocument.h"
+#include "Core/Log.h"
 #include "Core/Camera2DSystem.h"
 #include "Rendering/TextRenderer.h"
 #include "Core/TilemapSystem.h"
@@ -109,56 +110,94 @@ bool Contains(const Bounds& bounds, glm::vec2 point)
 struct CanvasHit {
     ECS::Entity entity = ECS::INVALID_ENTITY;
     int layer = std::numeric_limits<int>::min();
-    bool sprite = false;
+    bool sprite=false,custom=false;
 };
 
-void FindCanvasHit(ECS::Entity entity, const Bounds& parent, glm::vec2 mouse,
-                   int depth, CanvasHit& hit)
-{
-    if (depth > 32) return;
-    auto& scene = ECS::SceneECS::GetInstance();
-    auto& coordinator = ECS::Coordinator::GetInstance();
-    if (!coordinator.IsAlive(entity) || !scene.IsVisible(entity)) return;
-    const Bounds bounds = LiveBounds(coordinator, entity, parent);
-    const auto* sprite = Component<ECS::Sprite2DComponent>(coordinator, entity);
-    const auto* text = Component<ECS::TextComponent>(coordinator, entity);
-    const auto* button = Component<ECS::ButtonComponent>(coordinator, entity);
-    if (sprite && sprite->isUI && sprite->type == ECS::Sprite2DComponent::Type::Button) {
-        glm::vec2 logicalMouse = mouse;
-        if (const auto* transform = Component<ECS::TransformComponent>(coordinator, entity)) {
-            const auto center = bounds.position + bounds.size * 0.5f;
-            const auto delta = mouse - center;
-            const float angle = glm::radians(-transform->GetEulerAngles().z);
-            const float cosine = std::cos(angle), sine = std::sin(angle);
-            logicalMouse = center + glm::vec2(delta.x * cosine - delta.y * sine,
-                                              delta.x * sine + delta.y * cosine);
-        }
-        if (sprite->layer >= hit.layer && Contains(bounds, logicalMouse))
-            hit = {entity, sprite->layer, true};
-    } else if ((!sprite || !sprite->isUI) && (!text || !text->isUI) && button && button->isUI) {
-        if (button->layer >= hit.layer && Contains(bounds, mouse))
-            hit = {entity, button->layer, false};
-    }
-    for (const auto child : scene.GetChildren(entity))
-        FindCanvasHit(child, bounds, mouse, depth + 1, hit);
+bool WidgetVisible(ECS::Entity entity){
+    auto& ecs=ECS::Coordinator::GetInstance();auto& scene=ECS::SceneECS::GetInstance();
+    if(!ecs.IsAlive(entity)||!scene.IsVisible(entity))return false;
+    if(auto* widget=Component<ECS::UiWidgetComponent>(ecs,entity)){
+        CustomWidgetType type;if(FindWidgetType(widget->painter,type)&&type.visible&&!type.visible(entity))return false;
+    }return true;
 }
 
-CanvasHit HitTest(glm::vec2 point, glm::vec2 viewport, glm::vec2 safeMinUv, glm::vec2 safeMaxUv)
-{
-    CanvasHit hit;
-    if (!Contains({glm::vec2(0.0f), viewport}, point)) return hit;
+glm::vec2 LocalPointer(ECS::Entity entity,const Bounds& bounds,glm::vec2 point){
+    auto& ecs=ECS::Coordinator::GetInstance();const auto center=bounds.position+bounds.size*.5f;
+    const auto delta=point-center;float angle=0;
+    if(auto* transform=Component<ECS::TransformComponent>(ecs,entity))angle=glm::radians(-transform->GetEulerAngles().z);
+    return bounds.size*.5f+glm::vec2(delta.x*std::cos(angle)-delta.y*std::sin(angle),delta.x*std::sin(angle)+delta.y*std::cos(angle));
+}
 
-    auto& scene = ECS::SceneECS::GetInstance();
-    auto& coordinator = ECS::Coordinator::GetInstance();
-    for (const auto entity : scene.GetRootEntities()) {
-        const auto* canvas = Component<ECS::Canvas2DComponent>(coordinator, entity);
-        if (!canvas || !scene.IsVisible(entity)) continue;
-        const auto parent = CanvasBounds(*canvas, viewport, safeMinUv, safeMaxUv);
-        for (const auto child : scene.GetChildren(entity)) {
-            FindCanvasHit(child, parent, point, 0, hit);
+struct WidgetInfo {
+    Bounds bounds;
+    Rendering2D::ClipRect clip;
+    CustomWidgetType type;
+    WidgetTypeToken token=0;
+    bool interactive=true,valid=false;
+};
+WidgetInfo PointerInfo(ECS::Entity entity,glm::vec2 viewport,glm::vec2 safeMin,glm::vec2 safeMax){
+    auto& ecs=ECS::Coordinator::GetInstance();auto& scene=ECS::SceneECS::GetInstance();
+    WidgetInfo out;std::vector<ECS::Entity> chain;auto root=entity;
+    while(ecs.IsAlive(root)&&chain.size()<=32&&!ecs.HasComponent<ECS::Canvas2DComponent>(root)){chain.push_back(root);root=scene.GetParent(root);}
+    if(!ecs.IsAlive(root)||!ecs.HasComponent<ECS::Canvas2DComponent>(root))return out;
+    const auto& canvas=ecs.GetComponent<ECS::Canvas2DComponent>(root);if(canvas.moduleRendering)return out;
+    out.bounds=CanvasBounds(canvas,viewport,safeMin,safeMax);out.clip=Rendering2D::ClipRect::FromRect({0,0},viewport);
+    out.interactive=WidgetVisible(root);
+    for(auto i=chain.rbegin();i!=chain.rend();++i){
+        auto e=*i;out.interactive=out.interactive&&WidgetVisible(e);out.bounds=LiveBounds(ecs,e,out.bounds);
+        if(auto* widget=Component<ECS::UiWidgetComponent>(ecs,e)){
+            CustomWidgetType type;WidgetTypeToken token=0;
+            const bool known=FindWidgetType(widget->painter,type,&token);
+            if(known&&type.inputEnabled&&!type.inputEnabled(e))out.interactive=false;
+            if(e==entity){out.type=std::move(type);out.token=token;out.valid=known;
+                out.interactive=out.interactive&&widget->raycastTarget;
+                if(widget->clipSelf)out.clip=out.clip.Intersect(Rendering2D::ClipRect::FromRect(out.bounds.position,out.bounds.size));
+            }else if(widget->clipChildren)out.clip=out.clip.Intersect(Rendering2D::ClipRect::FromRect(out.bounds.position,out.bounds.size));
         }
-    }
-    return hit;
+    }return out;
+}
+WidgetPointerEvent PointerEvent(ECS::Entity entity,CanvasPointerId id,CanvasPointerPhase phase,glm::vec2 point,const WidgetInfo& info,bool captured){
+    WidgetPointerEvent event;event.target=ECS::Coordinator::GetInstance().GetEntityHandle(entity);event.id=id;event.phase=phase;
+    event.position=point;event.localPosition=LocalPointer(entity,info.bounds,point);event.size=info.bounds.size;
+    event.referenceScale=info.bounds.referenceScale;event.clip=info.clip;event.captured=captured;
+    event.inside=info.interactive&&info.clip.Contains(point)&&Contains({{0,0},event.size},event.localPosition);return event;
+}
+WidgetEventResult Dispatch(const CustomWidgetType& type,const WidgetPointerEvent& event){
+    if(!type.pointer)return {true,false,false};
+    try{return type.pointer(event);}catch(const std::exception& e){LOGE("[CustomUI] Pointer callback failed: %s",e.what());return {true,false,false};}
+    catch(...){LOGE("[CustomUI] Pointer callback failed");return {true,false,false};}
+}
+
+void FindCanvasHit(ECS::Entity entity,const Bounds& parent,Rendering2D::ClipRect clip,glm::vec2 mouse,int depth,CanvasHit& hit){
+    if(depth>32||!WidgetVisible(entity))return;
+    auto& ecs=ECS::Coordinator::GetInstance();auto& scene=ECS::SceneECS::GetInstance();
+    const auto bounds=LiveBounds(ecs,entity,parent);const auto* widget=Component<ECS::UiWidgetComponent>(ecs,entity);
+    CustomWidgetType type;const bool known=widget&&FindWidgetType(widget->painter,type);
+    if(known&&type.inputEnabled&&!type.inputEnabled(entity))return;
+    auto ownClip=clip;
+    if(widget&&widget->clipSelf)ownClip=clip.Intersect(Rendering2D::ClipRect::FromRect(bounds.position,bounds.size));
+    const auto* sprite=Component<ECS::Sprite2DComponent>(ecs,entity);const auto* text=Component<ECS::TextComponent>(ecs,entity);
+    const auto* button=Component<ECS::ButtonComponent>(ecs,entity);
+    const bool spriteButton=sprite&&sprite->isUI&&sprite->type==ECS::Sprite2DComponent::Type::Button;
+    const bool buttonNode=(!sprite||!sprite->isUI)&&(!text||!text->isUI)&&button&&button->isUI;
+    const bool target=!widget||widget->raycastTarget;
+    int layer=sprite?sprite->layer:button?button->layer:text?text->layer:0;
+    if(target&&(known||spriteButton||buttonNode)&&layer>=hit.layer&&ownClip.Contains(mouse)&&Contains({{0,0},bounds.size},LocalPointer(entity,bounds,mouse)))
+        hit={entity,layer,bool(sprite),known&&(bool(type.pointer)||(!spriteButton&&!buttonNode))};
+    if(widget&&widget->clipChildren)clip=clip.Intersect(Rendering2D::ClipRect::FromRect(bounds.position,bounds.size));
+    if(clip.Empty()||!clip.Contains(mouse))return;
+    for(auto child:scene.GetChildren(entity))FindCanvasHit(child,bounds,clip,mouse,depth+1,hit);
+}
+
+CanvasHit HitTest(glm::vec2 point,glm::vec2 viewport,glm::vec2 safeMin,glm::vec2 safeMax){
+    CanvasHit hit;auto clip=Rendering2D::ClipRect::FromRect({0,0},viewport);if(!clip.Contains(point))return hit;
+    auto& scene=ECS::SceneECS::GetInstance();auto& ecs=ECS::Coordinator::GetInstance();
+    for(auto entity:scene.GetRootEntities()){
+        const auto* canvas=Component<ECS::Canvas2DComponent>(ecs,entity);
+        if(!canvas||canvas->moduleRendering||!WidgetVisible(entity))continue;
+        const auto parent=CanvasBounds(*canvas,viewport,safeMin,safeMax);
+        for(auto child:scene.GetChildren(entity))FindCanvasHit(child,parent,clip,point,0,hit);
+    }return hit;
 }
 
 void RememberAction(std::vector<std::string>& actions, ECS::Entity entity)
@@ -239,70 +278,120 @@ void Canvas2D::ClearHovered()
     m_HoveredButtons.clear();
 }
 
-void Canvas2D::MarkHovered(ECS::Entity entity, bool sprite)
-{
-    auto& coordinator = ECS::Coordinator::GetInstance();
-    const auto handle = coordinator.GetEntityHandle(entity);
-    if (std::find(m_HoveredButtons.begin(), m_HoveredButtons.end(), handle) != m_HoveredButtons.end()) return;
+void Canvas2D::MarkHovered(ECS::Entity entity,bool sprite){
+    auto& ecs=ECS::Coordinator::GetInstance();
+    if(!(sprite&&ecs.HasComponent<ECS::Sprite2DComponent>(entity))&&!ecs.HasComponent<ECS::ButtonComponent>(entity))return;
+    auto handle=ecs.GetEntityHandle(entity);if(std::find(m_HoveredButtons.begin(),m_HoveredButtons.end(),handle)!=m_HoveredButtons.end())return;
     m_HoveredButtons.push_back(handle);
-    if (sprite) coordinator.GetComponent<ECS::Sprite2DComponent>(entity).hovered = true;
-    else coordinator.GetComponent<ECS::ButtonComponent>(entity).hovered = true;
+    if(sprite&&ecs.HasComponent<ECS::Sprite2DComponent>(entity))ecs.GetComponent<ECS::Sprite2DComponent>(entity).hovered=true;
+    else ecs.GetComponent<ECS::ButtonComponent>(entity).hovered=true;
 }
 
-void Canvas2D::BeginInputFrame()
-{
-    m_PressedActions.clear();
-}
+void Canvas2D::BeginInputFrame(){m_PressedActions.clear();m_ConsumedPointers.clear();}
 
-void Canvas2D::UpdatePointer(CanvasPointerId id, glm::vec2 viewportUv, CanvasPointerPhase phase)
-{
-    const bool mouse = id == CanvasPointerId{};
-    auto pointer = std::find_if(m_Pointers.begin(), m_Pointers.end(),
-        [id](const auto& state) { return state.id == id; });
-    if (phase == CanvasPointerPhase::Cancel || (!mouse && phase == CanvasPointerPhase::Up)) {
-        if (pointer != m_Pointers.end()) m_Pointers.erase(pointer);
-        return;
+bool Canvas2D::UpdatePointer(CanvasPointerId id,glm::vec2 uv,CanvasPointerPhase phase){
+    auto find=[&](){return std::find_if(m_Pointers.begin(),m_Pointers.end(),[&](const auto& p){return p.id==id;});};
+    auto pointer=find();const bool mouse=id==CanvasPointerId{};
+    if(phase==CanvasPointerPhase::Cancel){bool consumed=pointer!=m_Pointers.end()&&pointer->captured.IsValid();CancelCapture(id);
+        std::erase_if(m_Pointers,[&](const auto& p){return p.id==id;});if(consumed)m_ConsumedPointers.push_back(id);return consumed;
     }
-    if (pointer == m_Pointers.end()) {
-        if (!mouse && phase != CanvasPointerPhase::Down) return;
-        pointer = m_Pointers.insert(m_Pointers.end(), {id, viewportUv});
+    if(pointer==m_Pointers.end()){
+        if(!mouse&&phase!=CanvasPointerPhase::Down)return false;
+        pointer=m_Pointers.insert(m_Pointers.end(),PointerState{id,uv});
     }
-    pointer->uv = viewportUv;
-    if (phase == CanvasPointerPhase::Up) pointer->down = false;
-    if (phase != CanvasPointerPhase::Down || pointer->down) return;
-    pointer->down = true;
-
-    const auto size = GetViewportSize();
-    const auto hit = HitTest(viewportUv * size, size, m_SafeMinUv, m_SafeMaxUv);
-    if (hit.entity == ECS::INVALID_ENTITY) return;
-    MarkHovered(hit.entity, hit.sprite);
-    RememberAction(m_PressedActions, hit.entity);
-    auto& coordinator = ECS::Coordinator::GetInstance();
-    const auto callback = hit.sprite
-        ? coordinator.GetComponent<ECS::Sprite2DComponent>(hit.entity).onClick
-        : coordinator.GetComponent<ECS::ButtonComponent>(hit.entity).onClick;
-    if (callback) callback();
+    pointer->uv=uv;
+    if(phase==CanvasPointerPhase::Down&&pointer->down)return false;
+    if(phase==CanvasPointerPhase::Down)pointer->down=true;
+    if(phase==CanvasPointerPhase::Up)pointer->down=false;
+    auto captured=pointer->captured;auto captureType=pointer->captureType;
+    if(captured.IsValid()){
+        auto info=PointerInfo(captured.entity,GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+        if(!ECS::Coordinator::GetInstance().IsAlive(captured)||!info.valid||!info.interactive||info.token!=captureType){CancelCapture(id);captured={};}
+    }
+    const auto hit=captured.IsValid()?CanvasHit{captured.entity,0,true,true}:HitTest(uv*GetViewportSize(),GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+    bool handled=captured.IsValid();
+    if(hit.entity!=ECS::INVALID_ENTITY){
+        if(hit.custom){
+            auto info=PointerInfo(hit.entity,GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+            auto event=PointerEvent(hit.entity,id,phase,uv*GetViewportSize(),info,captured.IsValid());
+            // Clear before an Up callback so a handler can remove itself safely.
+            if(phase==CanvasPointerPhase::Up){pointer=find();if(pointer!=m_Pointers.end()){pointer->captured={};pointer->captureType=0;}}
+            auto result=Dispatch(info.type,event);handled=handled||result.handled;
+            if(result.activate&&ECS::Coordinator::GetInstance().IsAlive(event.target)){
+                RememberAction(m_PressedActions,hit.entity);auto& ecs=ECS::Coordinator::GetInstance();std::function<void()> click;
+                if(ecs.HasComponent<ECS::Sprite2DComponent>(hit.entity))click=ecs.GetComponent<ECS::Sprite2DComponent>(hit.entity).onClick;
+                else if(ecs.HasComponent<ECS::ButtonComponent>(hit.entity))click=ecs.GetComponent<ECS::ButtonComponent>(hit.entity).onClick;
+                if(click)click();
+            }
+            if(result.capture&&phase==CanvasPointerPhase::Down){
+                auto next=PointerInfo(hit.entity,GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);pointer=find();
+                if(pointer!=m_Pointers.end()&&ECS::Coordinator::GetInstance().IsAlive(event.target)&&next.valid&&next.interactive&&next.token==info.token){pointer->captured=event.target;pointer->captureType=info.token;}
+                else {event.phase=CanvasPointerPhase::Cancel;event.inside=false;Dispatch(info.type,event);}
+            }
+        }else if(phase==CanvasPointerPhase::Down){
+            handled=true;MarkHovered(hit.entity,hit.sprite);RememberAction(m_PressedActions,hit.entity);
+            auto& ecs=ECS::Coordinator::GetInstance();auto callback=hit.sprite?ecs.GetComponent<ECS::Sprite2DComponent>(hit.entity).onClick:ecs.GetComponent<ECS::ButtonComponent>(hit.entity).onClick;if(callback)callback();
+        }
+    }
+    if(handled&&std::find(m_ConsumedPointers.begin(),m_ConsumedPointers.end(),id)==m_ConsumedPointers.end())m_ConsumedPointers.push_back(id);
+    if(!mouse&&phase==CanvasPointerPhase::Up)std::erase_if(m_Pointers,[&](const auto& p){return p.id==id;});
+    return handled;
 }
 
-void Canvas2D::EndInputFrame()
-{
-    ClearHovered();
-    m_HeldActions.clear();
-    const auto size = GetViewportSize();
-    for (const auto& pointer : m_Pointers) {
-        const auto hit = HitTest(pointer.uv * size, size, m_SafeMinUv, m_SafeMaxUv);
-        if (hit.entity == ECS::INVALID_ENTITY) continue;
-        MarkHovered(hit.entity, hit.sprite);
-        if (pointer.down) RememberAction(m_HeldActions, hit.entity);
+void Canvas2D::EndInputFrame(){
+    ClearHovered();m_HeldActions.clear();
+    const auto pointers=m_Pointers;
+    for(const auto& pointer:pointers){
+        if(pointer.captured.IsValid()){
+            auto info=PointerInfo(pointer.captured.entity,GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+            if(!ECS::Coordinator::GetInstance().IsAlive(pointer.captured)||!info.valid||!info.interactive||info.token!=pointer.captureType){CancelCapture(pointer.id);continue;}
+            auto event=PointerEvent(pointer.captured.entity,pointer.id,CanvasPointerPhase::Move,pointer.uv*GetViewportSize(),info,true);
+            // Capture is also a stationary hold. Refresh widget-local state
+            // after layout/safe-area changes even without an OS motion event.
+            Dispatch(info.type,event);
+            const auto current=std::find_if(m_Pointers.begin(),m_Pointers.end(),[&](const auto& p){return p.id==pointer.id;});
+            if(current==m_Pointers.end()||current->captured!=pointer.captured||
+               !ECS::Coordinator::GetInstance().IsAlive(pointer.captured))continue;
+            if(event.inside){auto& ecs=ECS::Coordinator::GetInstance();MarkHovered(pointer.captured.entity,ecs.HasComponent<ECS::Sprite2DComponent>(pointer.captured.entity));if(pointer.down)RememberAction(m_HeldActions,pointer.captured.entity);}
+        }else{
+            auto hit=HitTest(pointer.uv*GetViewportSize(),GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+            if(hit.entity==ECS::INVALID_ENTITY)continue;
+            auto& ecs=ECS::Coordinator::GetInstance();if(ecs.HasComponent<ECS::Sprite2DComponent>(hit.entity)||ecs.HasComponent<ECS::ButtonComponent>(hit.entity))MarkHovered(hit.entity,hit.sprite);
+            if(pointer.down&&!hit.custom)RememberAction(m_HeldActions,hit.entity);
+        }
     }
 }
-
-void Canvas2D::CancelPointers()
-{
-    ClearHovered();
-    m_Pointers.clear();
-    m_HeldActions.clear();
-    m_PressedActions.clear();
+void Canvas2D::CancelCapture(CanvasPointerId id){
+    auto p=std::find_if(m_Pointers.begin(),m_Pointers.end(),[&](const auto& p){return p.id==id;});if(p==m_Pointers.end()||!p->captured.IsValid())return;
+    auto target=p->captured;const auto token=p->captureType;const auto uv=p->uv;p->captured={};p->captureType=0;
+    if(!ECS::Coordinator::GetInstance().IsAlive(target))return;
+    auto info=PointerInfo(target.entity,GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+    if(info.valid&&info.token==token){auto event=PointerEvent(target.entity,id,CanvasPointerPhase::Cancel,uv*GetViewportSize(),info,true);event.inside=false;Dispatch(info.type,event);}
+}
+void Canvas2D::CancelPointerCaptures(ECS::Entity entity){
+    std::vector<CanvasPointerId> ids;for(const auto& p:m_Pointers)if(p.captured.entity==entity)ids.push_back(p.id);for(auto id:ids)CancelCapture(id);
+}
+void Canvas2D::CancelWidgetCaptures(WidgetTypeToken token){
+    std::vector<CanvasPointerId> ids;for(const auto& p:m_Pointers)if(p.captureType==token)ids.push_back(p.id);for(auto id:ids)CancelCapture(id);
+}
+void Canvas2D::CancelPointers(){
+    std::vector<CanvasPointerId> ids;for(const auto& p:m_Pointers)ids.push_back(p.id);for(auto id:ids)CancelCapture(id);
+    ClearHovered();m_Pointers.clear();m_HeldActions.clear();m_PressedActions.clear();m_ConsumedPointers.clear();
+}
+bool Canvas2D::IsPointerCaptured(CanvasPointerId id)const{
+    for(const auto& p:m_Pointers)if(p.id==id)return p.captured.IsValid();return false;
+}
+bool Canvas2D::WasPointerConsumed(CanvasPointerId id)const{return std::find(m_ConsumedPointers.begin(),m_ConsumedPointers.end(),id)!=m_ConsumedPointers.end();}
+bool Canvas2D::IsWidgetPressed(ECS::Entity entity)const{
+    for(const auto& p:m_Pointers){
+        if(!p.down)continue;
+        if(p.captured.IsValid()){
+            if(p.captured.entity!=entity)continue;
+            auto info=PointerInfo(entity,GetViewportSize(),m_SafeMinUv,m_SafeMaxUv);
+            if(info.valid&&PointerEvent(entity,p.id,CanvasPointerPhase::Move,p.uv*GetViewportSize(),info,true).inside)return true;
+        }else if(HitTest(p.uv*GetViewportSize(),GetViewportSize(),m_SafeMinUv,m_SafeMaxUv).entity==entity)return true;
+    }
+    return false;
 }
 
 bool Canvas2D::IsActionHeld(std::string_view action) const
@@ -430,7 +519,7 @@ void Canvas2D::RenderECSNodes(Renderer2D& r2d, const ::RenderWorld& world, bool 
 
 void Canvas2D::RenderCanvasChildren(Renderer2D& r2d, const ::RenderWorld& world, ECS::Entity canvas) {
     const RenderWorldEntity* canvasNode = world.Find(canvas);
-    if (!canvasNode || !canvasNode->visible) return;
+    if (!canvasNode || !canvasNode->visible || canvasNode->canvas.moduleRendering) return;
     const Bounds layout = CanvasBounds(canvasNode->canvas, GetViewportSize(), m_SafeMinUv, m_SafeMaxUv);
     for (const ECS::Entity child : canvasNode->children) {
         RenderCanvasNodeRecursive(r2d, world, child, layout.position, layout.size, layout.referenceScale, 0);
@@ -453,18 +542,33 @@ void Canvas2D::RenderCanvasNodeRecursive(Renderer2D& r2d, const ::RenderWorld& w
         node->hasText ? &node->text : nullptr,
         node->hasButton ? &node->button : nullptr,
         node->hasSlice9 ? &node->slice9 : nullptr);
-    if (node->hasSprite && node->sprite.isUI)
-        RenderSpriteEntityAt(r2d, *node, bounds.position, bounds.size, referenceScale);
-    else if (node->hasText && node->text.isUI)
-        RenderTextEntity(r2d, *node, bounds.position, referenceScale);
-    else {
-        if (node->hasButton && node->button.isUI)
-            RenderButtonEntity(r2d, *node, bounds.position, bounds.size, referenceScale);
-        if (node->hasSlice9 && node->slice9.isUI)
-            RenderSlice9Entity(r2d, *node, bounds.position, referenceScale);
+    CustomWidgetType custom;const bool registered=node->hasUiWidget&&FindWidgetType(node->uiWidget.painter,custom);
+    if(registered&&custom.visible&&!custom.visible(entity))return;
+    const auto state=r2d.SaveStateDepth();
+    if(node->hasUiWidget&&node->uiWidget.clipSelf)r2d.PushClipRect(bounds.position,bounds.size);
+    if(registered&&custom.draw){
+        auto local=glm::mat3(1);const float angle=node->hasTransform?glm::radians(node->transform.eulerAngles.z):0;
+        const glm::vec2 center=bounds.size*.5f;
+        local[0]={std::cos(angle),std::sin(angle),0};local[1]={-std::sin(angle),std::cos(angle),0};
+        local[2]=glm::vec3(bounds.position+center-glm::vec2(local*glm::vec3(center,0)),1);
+        const auto transformDepth=r2d.SaveStateDepth();r2d.PushTransform(local);
+        WidgetDrawContext context{r2d,*node,bounds.position,bounds.size,r2d.GetClipRect(),referenceScale,
+            node->hasSprite?node->sprite.hovered:node->hasButton?node->button.hovered:false,IsWidgetPressed(entity)};
+        try{custom.draw(context);}catch(const std::exception& error){LOGE("[CustomUI] Painter failed: %s",error.what());}
+        catch(...){LOGE("[CustomUI] Painter failed");}
+        r2d.RestoreStateDepth(transformDepth);
+    }else if(node->hasSprite&&node->sprite.isUI)RenderSpriteEntityAt(r2d,*node,bounds.position,bounds.size,referenceScale);
+    else if(node->hasText&&node->text.isUI)RenderTextEntity(r2d,*node,bounds.position,referenceScale);
+    else{
+        if(node->hasButton&&node->button.isUI)RenderButtonEntity(r2d,*node,bounds.position,bounds.size,referenceScale);
+        if(node->hasSlice9&&node->slice9.isUI)RenderSlice9Entity(r2d,*node,bounds.position,referenceScale);
     }
-    for (const ECS::Entity child : node->children)
-        RenderCanvasNodeRecursive(r2d, world, child, bounds.position, bounds.size, referenceScale, depth + 1);
+    r2d.RestoreStateDepth(state);
+    if(node->hasUiWidget&&node->uiWidget.clipChildren)r2d.PushClipRect(bounds.position,bounds.size);
+    if(!r2d.GetClipRect().Empty())for(auto child:node->children)
+        RenderCanvasNodeRecursive(r2d,world,child,bounds.position,bounds.size,referenceScale,depth+1);
+    r2d.RestoreStateDepth(state);
+
 }
 
 void Canvas2D::RenderSpriteEntity(Renderer2D& r2d, const RenderWorldEntity& entity, glm::vec2 absPos) {

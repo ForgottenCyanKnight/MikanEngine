@@ -1,0 +1,1 @@
+{"formatVersion":1,"name":"Custom UI contracts","game":"custom-ui-test","scene":"scene.json","resourceRoot":".","codeRoot":"games","runtimeProfile":"2d","runtimeFeatures":[],"nativeDependencies":{"assimp":false},"assets":["ui/test.ui.json"]}

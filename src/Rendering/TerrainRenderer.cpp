@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Core/VulkanPresentation.h"
 #include "TerrainRenderer.h"
 
@@ -2337,7 +2338,7 @@ bool TerrainRenderer::EnsureTerrainMdiCullPipeline() {
 
     const std::string spvPath = EngineConfig::GetShaderPath("terrain_cull.comp.spv");
     std::vector<char> code;
-    if (SDL_IOStream* io = SDL_IOFromFile(spvPath.c_str(), "rb")) {
+    if (SDL_IOStream* io = Core::AssetIO::OpenFile(spvPath.c_str(), "rb")) {
         const Sint64 size = SDL_GetIOSize(io);
         if (size > 0) {
             code.resize(static_cast<size_t>(size));

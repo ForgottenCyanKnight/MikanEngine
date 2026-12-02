@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 // AudioManager.cpp - 音频管理器(miniaudio 版)
 // 单头文件库集成: 本文件是唯一包含 miniaudio 实现(MINIAUDIO_IMPLEMENTATION)的编译单元。
 // 接口与 SDL3 版兼容; 能力升级: WAV/MP3/OGG/FLAC 解码、多实例、重播、音量、循环。
@@ -19,12 +20,15 @@
 
 #include "AudioManager.h"
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <cmath>
+#include "json.hpp"
 
 // SDL's Android IO layer opens packaged assets as well as normal files. A
 // relative APK asset path is not a stdio filesystem path; use this VFS for both
 // decoded effects and streamed music so FLAC seeks stay inside the APK asset.
 // The opt-in define also permits host tests with a virtual SDL asset stream.
-#if defined(__ANDROID__) || defined(MIKAN_AUDIO_SDL_VFS)
 #include <SDL3/SDL_iostream.h>
 #include <atomic>
 namespace {
@@ -37,7 +41,7 @@ struct AudioSdlVfs {
             if (!file || !path) return MA_INVALID_ARGS;
             *file = nullptr;
             if ((mode & MA_OPEN_MODE_WRITE) != 0 || (mode & MA_OPEN_MODE_READ) == 0) return MA_ACCESS_DENIED;
-            auto* stream = SDL_IOFromFile(path, "rb");
+            auto* stream = Core::AssetIO::OpenFile(path, "rb");
             if (!stream) return MA_DOES_NOT_EXIST;
             *file = stream;
             static_cast<AudioSdlVfs*>(vfs)->opens.fetch_add(1, std::memory_order_relaxed);
@@ -92,7 +96,27 @@ struct AudioSdlVfs {
     }
 };
 }
-#endif
+
+namespace {
+double CookedAudioDuration(const std::string& path) {
+    // stb_vorbis push decoding (used by miniaudio's VFS) cannot report length.
+    // Read tiny importer metadata instead of scanning/decoding an entire BGM.
+    std::string text;
+    if (auto* file = Core::AssetIO::OpenFile(path.c_str(), "rb")) {
+        const auto size = SDL_GetIOSize(file);
+        if (size > 0 && size <= 4096) {
+            text.resize(static_cast<size_t>(size));
+            if (SDL_ReadIO(file, text.data(), text.size()) != text.size()) text.clear();
+        }
+        SDL_CloseIO(file);
+    }
+    const auto metadata = nlohmann::json::parse(text, nullptr, false);
+    if (!metadata.is_object() || !metadata.contains("version") || metadata["version"] != 1 ||
+        !metadata.contains("durationSeconds") || !metadata["durationSeconds"].is_number()) return 0;
+    const double duration = metadata["durationSeconds"].get<double>();
+    return std::isfinite(duration) && duration > 0 ? duration : 0;
+}
+}
 
 AudioManager* AudioManager::instance = nullptr;
 
@@ -130,10 +154,8 @@ bool AudioManager::InitializeInternal(bool offline, uint32_t sampleRate, uint32_
     }
     m_engine = new ma_engine;
     ma_engine_config cfg = ma_engine_config_init();
-    #if defined(__ANDROID__) || defined(MIKAN_AUDIO_SDL_VFS)
     m_resourceVfs = new AudioSdlVfs;
     cfg.pResourceManagerVFS = static_cast<ma_vfs*>(m_resourceVfs);
-    #endif
     if (offline) {
         cfg.noDevice = MA_TRUE;
         cfg.sampleRate = sampleRate;
@@ -153,10 +175,8 @@ bool AudioManager::InitializeInternal(bool offline, uint32_t sampleRate, uint32_
             m_offlineResources = nullptr;
             delete m_engine;
             m_engine = nullptr;
-            #if defined(__ANDROID__) || defined(MIKAN_AUDIO_SDL_VFS)
             delete static_cast<AudioSdlVfs*>(m_resourceVfs);
             m_resourceVfs = nullptr;
-            #endif
             return false;
         }
         cfg.pResourceManager = m_offlineResources;
@@ -170,10 +190,8 @@ bool AudioManager::InitializeInternal(bool offline, uint32_t sampleRate, uint32_
         }
         delete m_engine;
         m_engine = nullptr;
-        #if defined(__ANDROID__) || defined(MIKAN_AUDIO_SDL_VFS)
         delete static_cast<AudioSdlVfs*>(m_resourceVfs);
         m_resourceVfs = nullptr;
-        #endif
         LOGSTREAM(Error) << "miniaudio engine init failed";
         return false;
     }
@@ -238,10 +256,8 @@ void AudioManager::Shutdown() {
     }
     delete m_engine;
     m_engine = nullptr;
-    #if defined(__ANDROID__) || defined(MIKAN_AUDIO_SDL_VFS)
     delete static_cast<AudioSdlVfs*>(m_resourceVfs);
     m_resourceVfs = nullptr;
-    #endif
     m_offline = false;
     m_suspended = false;
     LOGSTREAM(Info) << "Audio manager shutdown (miniaudio)";
@@ -277,17 +293,28 @@ bool AudioManager::LoadInternal(const std::string& name, const std::string& file
 
     UnloadAudio(name);
 
+    // Preserve scene/script logical paths while packages contain only the cooked
+    // payload. Header detection selects Vorbis/FLAC/ADPCM; no codec DLL is needed.
+    std::string playbackPath = filePath;
+    const std::string cookedPath = filePath + ".mkaudio";
+    if (auto* cooked = Core::AssetIO::OpenFile(cookedPath.c_str(), "rb")) {
+        SDL_CloseIO(cooked);
+        playbackPath = cookedPath;
+    }
+
     // 音效保留多个独立播放游标，底层可共享同路径解码缓存。
     // 音乐仅创建一个流式游标，不预解整段音轨到 PCM 内存。
     AudioEntry entry;
     entry.streaming = streaming;
+    if (playbackPath == cookedPath) entry.importedLengthSeconds = CookedAudioDuration(cookedPath + ".json");
     entry.slots.resize(voiceCount, nullptr);
+    entry.pausedSlots.resize(voiceCount, false);
     for (size_t i = 0; i < voiceCount; ++i) {
         ma_sound* s = new ma_sound;
         const ma_uint32 flags = streaming ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE;
-        ma_result res = ma_sound_init_from_file(m_engine, filePath.c_str(), flags, nullptr, nullptr, s);
+        ma_result res = ma_sound_init_from_file(m_engine, playbackPath.c_str(), flags, nullptr, nullptr, s);
         if (res != MA_SUCCESS) {
-            LOGSTREAM(Error) << "Failed to load audio: " << name << " (" << filePath
+            LOGSTREAM(Error) << "Failed to load audio: " << name << " (" << playbackPath
                       << ") err=" << ma_result_description(res);
             delete s;
             for (auto* loaded : entry.slots) {
@@ -300,7 +327,7 @@ bool AudioManager::LoadInternal(const std::string& name, const std::string& file
         entry.slots[i] = s;
     }
     m_audio[name] = std::move(entry);
-    LOGSTREAM(Info) << "Loaded audio: " << name << " (" << filePath << ", " << voiceCount
+    LOGSTREAM(Info) << "Loaded audio: " << name << " (" << playbackPath << ", " << voiceCount
                     << (streaming ? " streamed voice)" : " decoded instances)");
     return true;
 }
@@ -320,16 +347,19 @@ bool AudioManager::PlayAudio(const std::string& name, float volume, bool loop) {
 
     // 多实例: round-robin 找空闲槽(未在播放); 全忙则替换游标指向的下一个
     ma_sound* chosen = nullptr;
+    size_t chosenIndex = 0;
     for (size_t i = 0; i < entry.slots.size(); ++i) {
         size_t idx = (entry.nextSlot + i) % entry.slots.size();
         ma_sound* s = entry.slots[idx];
-        if (s && !ma_sound_is_playing(s)) {
+        if (s && !ma_sound_is_playing(s) && !entry.pausedSlots[idx]) {
             chosen = s;
+            chosenIndex = idx;
             entry.nextSlot = (idx + 1) % entry.slots.size();
             break;
         }
     }
     if (!chosen) {
+        chosenIndex = entry.nextSlot;
         chosen = entry.slots[entry.nextSlot];
         entry.nextSlot = (entry.nextSlot + 1) % entry.slots.size();
     }
@@ -338,6 +368,10 @@ bool AudioManager::PlayAudio(const std::string& name, float volume, bool loop) {
     ma_sound_seek_to_pcm_frame(chosen, 0); // 重播: 回到开头
     ma_sound_set_volume(chosen, gain);
     ma_sound_set_looping(chosen, loop);
+    if (entry.paused) {
+        entry.pausedSlots[chosenIndex] = true;
+        return true;
+    }
     return ma_sound_start(chosen) == MA_SUCCESS;
 }
 
@@ -347,6 +381,28 @@ void AudioManager::StopAudio(const std::string& name) {
     for (ma_sound* s : it->second.slots) {
         if (s) ma_sound_stop(s);
     }
+    std::fill(it->second.pausedSlots.begin(), it->second.pausedSlots.end(), false);
+}
+
+bool AudioManager::SetPaused(const std::string& name, bool paused) {
+    const auto found = m_audio.find(name);
+    if (found == m_audio.end()) return false;
+    auto& entry = found->second;
+    if (entry.paused == paused) return true;
+    bool success = true;
+    for (size_t i = 0; i < entry.slots.size(); ++i) {
+        auto* sound = entry.slots[i];
+        if (!sound) continue;
+        if (paused) {
+            entry.pausedSlots[i] = ma_sound_is_playing(sound) != 0;
+            if (entry.pausedSlots[i]) success = ma_sound_stop(sound) == MA_SUCCESS && success;
+        } else {
+            if (entry.pausedSlots[i]) success = ma_sound_start(sound) == MA_SUCCESS && success;
+            entry.pausedSlots[i] = false;
+        }
+    }
+    entry.paused = paused;
+    return success;
 }
 
 void AudioManager::StopAll() {
@@ -354,6 +410,7 @@ void AudioManager::StopAll() {
         for (ma_sound* s : pair.second.slots) {
             if (s) ma_sound_stop(s);
         }
+        std::fill(pair.second.pausedSlots.begin(), pair.second.pausedSlots.end(), false);
     }
 }
 
@@ -384,6 +441,7 @@ AudioManager::PlaybackState AudioManager::GetPlaybackState(const std::string& na
     const auto& entry = found->second;
     state.loaded = true;
     state.streaming = entry.streaming;
+    state.paused = entry.paused;
     state.voiceCount = entry.slots.size();
     const ma_sound* representative = nullptr;
     for (const auto* sound : entry.slots) {
@@ -403,13 +461,17 @@ AudioManager::PlaybackState AudioManager::GetPlaybackState(const std::string& na
             state.cursorSeconds = cursor;
         if (ma_sound_get_length_in_seconds(representative, &length) == MA_SUCCESS)
             state.lengthSeconds = length;
+        if (state.lengthSeconds <= 0) state.lengthSeconds = entry.importedLengthSeconds;
+        // With an unknown decoder length miniaudio's stream cursor accumulates
+        // across loops, although the decoder itself correctly restarts at EOF.
+        if (state.looping && state.lengthSeconds > 0 && state.cursorSeconds >= state.lengthSeconds)
+            state.cursorSeconds = std::fmod(state.cursorSeconds, state.lengthSeconds);
     }
     return state;
 }
 
 AudioManager::IoState AudioManager::GetIoState() const {
     IoState state;
-    #if defined(__ANDROID__) || defined(MIKAN_AUDIO_SDL_VFS)
     const auto* vfs = static_cast<const AudioSdlVfs*>(m_resourceVfs);
     if (vfs) {
         state.usesSdlVfs = true;
@@ -418,6 +480,5 @@ AudioManager::IoState AudioManager::GetIoState() const {
         state.seeks = vfs->seeks.load(std::memory_order_relaxed);
         state.bytesRead = vfs->bytesRead.load(std::memory_order_relaxed);
     }
-    #endif
     return state;
 }

@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "UI/UiDocument.h"
 
 #include "Core/AtomicFile.h"
@@ -29,6 +30,8 @@ using ECS::INVALID_ENTITY;
 constexpr int kFormatVersion = 1;
 constexpr int kMaxNodeDepth = 32; // Matches Canvas2D traversal.
 constexpr std::array<std::string_view, 3> kSpriteTypes{"rect", "image", "button"};
+constexpr std::array<std::string_view, 2> kColorModes{"tint","mask"};
+constexpr std::array<std::string_view, 3> kBlendModes{"alpha","additive","premultiplied"};
 constexpr std::array<std::string_view, 3> kTextModes{"bitmap", "sdf", "msdf"};
 
 struct NodeIdentity {
@@ -198,6 +201,7 @@ void CanvasFields(const Archive& field, Canvas& canvas) {
     field("layer", canvas.canvas.layer);
     field("respectSafeArea", canvas.canvas.respectSafeArea);
     field("scaleWithViewport", canvas.canvas.scaleWithViewport);
+    field("moduleRendering", canvas.canvas.moduleRendering);
 }
 
 template<class Archive, class Node>
@@ -224,6 +228,8 @@ void SpriteFields(const Archive& field, Sprite& sprite) {
     field("uv1", sprite.uv1);
     field("color", sprite.color);
     field("texture", sprite.texture);
+    field.Enum("colorMode",sprite.colorMode,kColorModes);
+    field.Enum("blendMode",sprite.blendMode,kBlendModes);
     field("layer", sprite.layer);
     field("anchorMin", sprite.anchorMin);
     field("anchorMax", sprite.anchorMax);
@@ -271,6 +277,12 @@ void SliceFields(const Archive& field, Slice& slice) {
     field("layer", slice.layer);
 }
 
+template<class Archive,class Widget>
+void WidgetFields(const Archive& field,Widget& widget){
+    field("painter",widget.painter);field("clipSelf",widget.clipSelf);
+    field("clipChildren",widget.clipChildren);field("raycastTarget",widget.raycastTarget);
+}
+
 UiDocumentNode ReadNode(const Json& data, int depth) {
     if (depth > kMaxNodeDepth)
         throw std::runtime_error("UI document exceeds the Canvas2D hierarchy depth limit");
@@ -280,6 +292,7 @@ UiDocumentNode ReadNode(const Json& data, int depth) {
     if (data.contains("sprite")) SpriteFields(Reader(data.at("sprite")), node.sprite.emplace());
     if (data.contains("text")) TextFields(Reader(data.at("text")), node.text.emplace());
     if (data.contains("button")) ButtonFields(Reader(data.at("button")), node.button.emplace());
+    if (data.contains("widget")) WidgetFields(Reader(data.at("widget")),node.widget.emplace());
     if (data.contains("slice9")) SliceFields(Reader(data.at("slice9")), node.slice9.emplace());
     if (const auto children = data.find("children"); children != data.end()) {
         if (!children->is_array()) throw std::runtime_error("children must be an array");
@@ -327,6 +340,7 @@ void AddNode(const UiDocumentNode& node, Entity parent, UiInstance& instance) {
     AddWidget(entity, node.text, node.visible);
     AddWidget(entity, node.button, node.visible);
     AddWidget(entity, node.slice9, node.visible);
+    if(node.widget)Ecs().AddComponent(entity,*node.widget);
     if (!node.visible && !node.sprite && !node.text && !node.button && !node.slice9) {
         ECS::RenderComponent group;
         group.visible = false;
@@ -340,7 +354,7 @@ template<class T>
 std::optional<T> Widget(Entity entity) {
     if (!Ecs().HasComponent<T>(entity)) return std::nullopt;
     const auto& widget = Ecs().GetComponent<T>(entity);
-    if (!widget.isUI) throw std::runtime_error("Canvas contains a world-space widget: " + Scene().GetName(entity));
+    if constexpr (!std::is_same_v<T,ECS::UiWidgetComponent>) if (!widget.isUI) throw std::runtime_error("Canvas contains a world-space widget: " + Scene().GetName(entity));
     return widget;
 }
 
@@ -356,6 +370,7 @@ ECS::Signature CapturableComponents(bool isCanvas) {
         allowed.set(Ecs().GetComponentType<ECS::TextComponent>());
         allowed.set(Ecs().GetComponentType<ECS::ButtonComponent>());
         allowed.set(Ecs().GetComponentType<ECS::Slice9Component>());
+        allowed.set(Ecs().GetComponentType<ECS::UiWidgetComponent>());
         allowed.set(Ecs().GetComponentType<ECS::RenderComponent>());
     }
     return allowed;
@@ -389,6 +404,7 @@ void CaptureNode(Entity entity, int depth, const UiInstance& previous, UiInstanc
     node.text = Widget<ECS::TextComponent>(entity);
     node.button = Widget<ECS::ButtonComponent>(entity);
     node.slice9 = Widget<ECS::Slice9Component>(entity);
+    node.widget = Widget<ECS::UiWidgetComponent>(entity);
     for (const Entity child : Scene().GetChildren(entity)) {
         auto& entry = node.children.emplace_back();
         CaptureNode(child, depth + 1, previous, next, ids, nextId, allowed, entry);
@@ -429,6 +445,7 @@ Json WriteNode(const UiDocumentNode& node) {
     if (node.sprite) SpriteFields(Writer(data["sprite"]), *node.sprite);
     if (node.text) TextFields(Writer(data["text"]), *node.text);
     if (node.button) ButtonFields(Writer(data["button"]), *node.button);
+    if (node.widget) WidgetFields(Writer(data["widget"]),*node.widget);
     if (node.slice9) SliceFields(Writer(data["slice9"]), *node.slice9);
     if (!node.children.empty()) {
         data["children"] = Json::array();
@@ -477,7 +494,7 @@ bool ParseUiDocument(std::string_view json, UiDocument& document, std::string* e
 bool LoadUiDocument(const std::string& resolvedPath, UiDocument& document, std::string* error) {
     size_t bytes = 0;
     const std::unique_ptr<void, decltype(&SDL_free)> data(
-        SDL_LoadFile(resolvedPath.c_str(), &bytes), &SDL_free);
+        Core::AssetIO::LoadFile(resolvedPath.c_str(), &bytes), &SDL_free);
     if (!data) {
         Report(error, "Could not open " + resolvedPath + ": " + SDL_GetError());
         return false;
@@ -577,6 +594,21 @@ std::string GetUiDocumentAction(Entity entity) {
             return found->second.action;
     }
     return {};
+}
+
+std::string GetUiDocumentNodeId(Entity entity){
+    const auto root=FindUiDocumentRoot(entity);
+    if(const auto* instance=Instance(root)){auto found=instance->nodes.find(entity);
+        if(found!=instance->nodes.end()&&Ecs().IsAlive(found->second.handle))return found->second.id;
+    }return {};
+}
+
+bool SetUiDocumentAction(Entity entity,std::string_view action) {
+    const auto root=FindUiDocumentRoot(entity);auto instance=g_instances.find(root);
+    if(instance==g_instances.end()||action.size()>256)return false;
+    auto node=instance->second.nodes.find(entity);
+    if(node==instance->second.nodes.end()||!Ecs().IsAlive(node->second.handle))return false;
+    node->second.action=std::string(action);return true;
 }
 
 bool SerializeUiDocument(Entity canvas, std::string& json, std::string* error) {

@@ -17,8 +17,16 @@ layout(location=1) out vec4 outNormal;
 layout(location=2) out vec4 outMaterial;
 layout(location=3) out vec2 outMotion;
 // Disabled on independentBlend devices; defined for the identical-state fallback.
+#ifdef MIKAN_MOBILE_MRT
+vec4 outHiZOccluder;
+#else
 layout(location=4) out vec4 outHiZOccluder;
+#endif
+#ifdef MIKAN_MOBILE_MRT
+vec4 outUnusedComposite;
+#else
 layout(location=5) out vec4 outUnusedComposite;
+#endif
 void main() {
     // Raw material data only: the common composite owns sun, shadows and IBL.
     vec4 color = pmx.diffuse;

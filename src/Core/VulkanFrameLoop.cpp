@@ -354,7 +354,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
     const auto usesSceneProbe = [](const PostProcessChain& chain) {
         return chain.IsBuilt() && !chain.UsesHardwareRayTracing() && chain.UsesInput("scene_probe");
     };
-    const bool sceneProbeNeeded = !g_ShowTriangleDebug && (g_RunMode == RunMode::Editor
+    const bool sceneProbeNeeded = !ProjectManager::GetInstance().GetManifest().standalone2D && !g_ShowTriangleDebug && (g_RunMode == RunMode::Editor
         ? ((g_ShowSceneView && usesSceneProbe(g_SceneChain)) || (g_ShowGameView && usesSceneProbe(g_GameChain)))
         : usesSceneProbe(g_SwapChain));
     // Prime a valid cubemap before the first consumer executes. Capture at frame end.
@@ -420,9 +420,9 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
     const auto pointShadowStart = cpuProfileEnabled
         ? std::chrono::high_resolution_clock::now()
         : std::chrono::high_resolution_clock::time_point{};
-    const bool rasterWorldNeeded=g_RunMode==RunMode::Editor
+    const bool rasterWorldNeeded=!ProjectManager::GetInstance().GetManifest().standalone2D && (g_RunMode==RunMode::Editor
         ? ((g_ShowSceneView && !g_SceneChain.UsesHardwareRayTracing()) || (g_ShowGameView && !g_GameChain.UsesHardwareRayTracing()))
-        : !g_SwapChain.UsesHardwareRayTracing();
+        : !g_SwapChain.UsesHardwareRayTracing());
     if(rasterWorldNeeded){UpdatePointLightBuffer();RenderPointShadowMaps(fd->CommandBuffer);}
     if (cpuProfileEnabled) {
         pointShadowMs = std::chrono::duration<double, std::milli>(
@@ -430,9 +430,9 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
     }
     Core::g_VulkanGpuProfiler.EndScope(fd->CommandBuffer, pointShadowScope);
 
-    const bool rtWorldNeeded=g_RunMode==RunMode::Editor
+    const bool rtWorldNeeded=!ProjectManager::GetInstance().GetManifest().standalone2D && (g_RunMode==RunMode::Editor
         ? ((g_ShowSceneView && g_SceneChain.UsesHardwareRayTracing()) || (g_ShowGameView && g_GameChain.UsesHardwareRayTracing()))
-        : g_SwapChain.UsesHardwareRayTracing();
+        : g_SwapChain.UsesHardwareRayTracing());
     if(rtWorldNeeded)PrepareHardwareRayTracingEnvironment(fd->CommandBuffer,glm::vec3(glm::inverse(view)[3]));
 
     // 根据模式选择渲染方式
@@ -500,7 +500,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
                 
                 // SceneView's main-camera culling needs a fresh main-camera
                 // depth source even while the GameView tab is hidden.
-                const bool sceneNeedsMainHiZ = g_ShowSceneView && !g_SceneChain.UsesHardwareRayTracing() && !g_GameChain.UsesHardwareRayTracing() &&
+                const bool sceneNeedsMainHiZ = !ProjectManager::GetInstance().GetManifest().standalone2D && g_ShowSceneView && !g_SceneChain.UsesHardwareRayTracing() && !g_GameChain.UsesHardwareRayTracing() &&
                     g_SceneRenderer.IsGameGrassHiZCullingEnabled();
                 if (g_ShowGameView || sceneNeedsMainHiZ) {
                     // SceneView 和 GameView 使用独立的聚簇网格。编辑器路径之前
@@ -508,7 +508,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
                     // 会保留上一帧/空数据，导致大量点光源在游戏视图中剔除错误。
                     const Core::VulkanGpuProfiler::ScopeId gameCullScope =
                         Core::g_VulkanGpuProfiler.BeginScope(fd->CommandBuffer, "game_light_cull");
-                    if(!g_GameChain.UsesHardwareRayTracing())DispatchGameClusterCull(fd->CommandBuffer, gameView, gameProj,
+                    if(!ProjectManager::GetInstance().GetManifest().standalone2D&&!g_GameChain.UsesHardwareRayTracing())DispatchGameClusterCull(fd->CommandBuffer, gameView, gameProj,
                                         (float)g_GameRenderTarget.GetWidth(),
                                         (float)g_GameRenderTarget.GetHeight());
                     Core::g_VulkanGpuProfiler.EndScope(fd->CommandBuffer, gameCullScope);

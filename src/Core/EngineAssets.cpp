@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 // EngineAssets.cpp - 引擎必需资源校验实现
 // 校验规则：
 //   1. 固定必需文件（字体/引擎纹理/后处理配置），按 EngineConfig 路径解析，逐个 exists
@@ -86,7 +87,7 @@ std::string ResolveFixed(const FixedEntry& e) {
 // 注意：APK assets 已拍平到根（无 engine/ 嵌套），GetEngineAssetPath 返回相对路径直接从根解析。
 static bool AndroidPathExists(const std::string& p, SDL_PathType requiredType) {
     SDL_PathInfo info{};
-    if (!SDL_GetPathInfo(p.c_str(), &info)) return false;
+    if (!Core::AssetIO::GetPathInfo(p.c_str(), &info)) return false;
     if (requiredType == SDL_PATHTYPE_OTHER) // 不区分类型，存在即可
         return info.type == SDL_PATHTYPE_FILE || info.type == SDL_PATHTYPE_DIRECTORY;
     return info.type == requiredType;
@@ -97,7 +98,7 @@ void CheckStandalone2DFiles(std::vector<std::string>& missing) {
     const auto& projects = ProjectManager::GetInstance();
     const std::string listPath = projects.GetEngineAssetPath("runtime_2d_assets.list");
     size_t size = 0;
-    std::unique_ptr<void, decltype(&SDL_free)> data(SDL_LoadFile(listPath.c_str(), &size), SDL_free);
+    std::unique_ptr<void, decltype(&SDL_free)> data(Core::AssetIO::LoadFile(listPath.c_str(), &size), SDL_free);
     if (!data) {
         missing.push_back("2d asset list: " + listPath);
         return;
@@ -112,7 +113,7 @@ void CheckStandalone2DFiles(std::vector<std::string>& missing) {
 #endif
         SDL_PathInfo info{};
         const std::string resolved = projects.GetEngineAssetPath(path);
-        if (!SDL_GetPathInfo(resolved.c_str(), &info) || info.type != SDL_PATHTYPE_FILE) {
+        if (!Core::AssetIO::GetPathInfo(resolved.c_str(), &info) || info.type != SDL_PATHTYPE_FILE) {
             missing.push_back("2d asset: " + path);
         }
     }

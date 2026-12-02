@@ -13,6 +13,8 @@
 namespace {
 std::vector<unsigned char> encoded;
 const char* virtualPath = "assets/audio/virtual-fixture.wav";
+std::string storedPath;
+std::string metadata;
 void U16(uint16_t value) { encoded.push_back(uint8_t(value)); encoded.push_back(uint8_t(value >> 8)); }
 void U32(uint32_t value) { U16(uint16_t(value)); U16(uint16_t(value >> 16)); }
 void Four(const char* value) { encoded.insert(encoded.end(), value, value + 4); }
@@ -29,7 +31,10 @@ void MakeWave() {
 // a real SDL_IOStream with seek/tell/size; there is no filesystem file at this
 // APK-style path, so the old stdio-only decoder would fail this integration test.
 extern "C" SDL_IOStream* SDLCALL __wrap_SDL_IOFromFile(const char* path, const char* mode) {
-    if (!path || std::strcmp(path, virtualPath) || !mode || std::strcmp(mode, "rb")) return nullptr;
+    if (!path || !mode || std::strcmp(mode, "rb")) return nullptr;
+    if (storedPath + ".json" == path && !metadata.empty())
+        return SDL_IOFromConstMem(metadata.data(), metadata.size());
+    if (storedPath != path) return nullptr;
     return SDL_IOFromConstMem(encoded.data(), encoded.size());
 }
 
@@ -41,6 +46,12 @@ int main(int argc, char** argv) {
         encoded.assign(std::istreambuf_iterator<char>(file), {});
         virtualPath = "assets/audio/bgm.flac";
     } else MakeWave();
+    storedPath = virtualPath;
+    if (argc > 1 && std::string(argv[1]).ends_with(".mkaudio")) {
+        storedPath += ".mkaudio";
+        std::ifstream info(std::string(argv[1]) + ".json");
+        metadata.assign(std::istreambuf_iterator<char>(info), {});
+    }
     assert(!encoded.empty());
     if (auto* file = std::fopen(virtualPath, "rb")) { std::fclose(file); assert(false && "Fixture path must be virtual"); }
 
@@ -48,6 +59,7 @@ int main(int argc, char** argv) {
     assert(audio.InitializeOffline(44100, 2));
     assert(audio.GetIoState().usesSdlVfs);
     assert(audio.LoadMusic("music", virtualPath));
+    if (!metadata.empty()) assert(audio.GetPlaybackState("music").lengthSeconds > 0);
     assert(audio.PlayAudio("music", .6f, true));
     std::vector<float> samples(882 * 2);
     double energy = 0;

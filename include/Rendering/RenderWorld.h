@@ -179,6 +179,12 @@ struct MIKAN_API RenderCanvasData {
     float layer = 0.0f;
     bool respectSafeArea = false;
     bool scaleWithViewport = false;
+    bool moduleRendering = false;
+};
+
+struct MIKAN_API RenderUiWidgetData {
+    std::string painter;
+    bool clipSelf=false,clipChildren=false,raycastTarget=true;
 };
 
 struct MIKAN_API RenderSpriteData {
@@ -360,6 +366,7 @@ enum class RenderWorldCaptureComponent : uint8_t {
     Camera2D,
     Light,
     Canvas,
+    UiWidget,
     Sprite,
     Button,
     Text,
@@ -416,6 +423,8 @@ struct MIKAN_API RenderWorldEntity {
     float camera2DRotationRadians = 0;
     bool hasLight = false;
     RenderLightData light;
+    bool hasUiWidget=false;
+    RenderUiWidgetData uiWidget;
     bool hasCanvas = false;
     RenderCanvasData canvas;
     bool hasSprite = false;
@@ -472,6 +481,7 @@ struct MIKAN_API RenderWorldEntity {
         hasCamera = false;
         hasCamera2D = false;
         hasLight = false;
+        hasUiWidget=false;
         hasCanvas = false;
         hasSprite = false;
         hasButton = false;
@@ -495,6 +505,7 @@ struct MIKAN_API RenderWorldEntity {
             camera = RenderCameraData{};
             light = RenderLightData{};
             canvas = RenderCanvasData{};
+            uiWidget=RenderUiWidgetData{};
             sprite = RenderSpriteData{};
             button = RenderButtonData{};
             text = RenderTextData{};

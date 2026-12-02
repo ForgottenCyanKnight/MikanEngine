@@ -1,0 +1,7 @@
+{
+  "url": "https://github.com/Mbed-TLS/mbedtls",
+  "tag": "v3.6.4",
+  "commit": "c765c831e5c2a0971410692f92f7a81d6ec65ec2",
+  "license": "Apache-2.0 (chosen from upstream dual license)",
+  "subset": "Unmodified public/internal headers and AES-GCM, HKDF/SHA256 implementation sources"
+}

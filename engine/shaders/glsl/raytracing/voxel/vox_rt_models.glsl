@@ -54,7 +54,7 @@ vec3 baseColorToLinear(vec3 color){
     return rtSrgbToLinear(color);
 }
 void modelVertex(ModelWords vertices,uint index,out vec3 position,out vec3 normal,out vec2 uv){
-    uint base=index*8u;
+    uint base=index*9u;
     position=uintBitsToFloat(uvec3(vertices.words[base],vertices.words[base+1],vertices.words[base+2]));
     normal=unpackSnorm4x8(vertices.words[base+3]).xyz;
     uv=unpackHalf2x16(vertices.words[base+4]);
@@ -169,7 +169,7 @@ vec3 modelMappedWorldNormal(uint geometryIndex,uint primitive,vec2 barycentric,m
     for(uint i=0u;i<3u;++i){
         uint vertex=indices.words[primitive*3u+i];vec3 p,n;vec2 tex;
         modelVertex(vertices,vertex,p,n,tex);
-        vec4 t=unpackSnorm4x8(vertices.words[vertex*8u+5u]);
+        vec4 t=unpackSnorm4x8(vertices.words[vertex*9u+5u]);
         if(dot(t.xyz,t.xyz)<1e-12||dot(n,n)<1e-12)return worldNormal;
         vec3 localT=normalize(t.xyz),localN=normalize(n);
         tangent+=normalize(normalMatrix*localT)*weights[i];

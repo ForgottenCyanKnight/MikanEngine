@@ -1,0 +1,60 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x=8, local_size_y=8) in;
+void main() {
+    uvec2 lane = gl_GlobalInvocationID.xy;
+    if (lane.x >= pc.extentX || lane.y >= pc.extentY) return;
+    ivec2 p = ivec2(lane + uvec2(pc.offsetX, pc.offsetY));
+    if (p.x >= int(pc.width) || p.y >= int(pc.height)) return;
+    uint index = uint(p.y) * pc.width + uint(p.x);
+    uint noise = hash32(index ^ pc.seed ^ (pc.tick * 747796405u));
+    if (border(p)) { cells[index] = makeCell(3u, noise, 0u); return; }
+    if (pc.mode != 0u) {
+        uint type = 0u;
+        vec2 uv = (vec2(p)+0.5) / vec2(pc.width,pc.height);
+        if (pc.mode == 2u) {
+            // Empty channels, a water basin, sand dunes and a wooden bridge.
+            if (uv.y > .87 + .025*sin(uv.x*22.0)) type = 1u;
+            if (uv.x > .64 && uv.x < .93 && uv.y > .68 && uv.y < .83) type = 2u;
+            if (uv.x > .63 && uv.x < .94 && uv.y > .83 && uv.y < .85) type = 3u;
+            if ((abs(uv.x-.63)<.006 || abs(uv.x-.94)<.006) && uv.y > .66 && uv.y < .85) type = 3u;
+            if (uv.x > .12 && uv.x < .42 && abs(uv.y-.57)<.008) type = 6u;
+            if (uv.x > .18 && uv.x < .30 && uv.y > .10 && uv.y < .35) type = 1u;
+            if (uv.x > .46 && uv.x < .58 && uv.y > .10 && uv.y < .32) type = 4u;
+            if (uv.x > .76 && uv.x < .88 && uv.y > .08 && uv.y < .26) type = 2u;
+        } else if (pc.mode == 3u) {
+            // ~72% occupied: workload measures simulated cells, not fake sprites.
+            if (uv.y > .16 && (noise & 15u) != 0u) type = 1u + ((noise >> 8) % 3u);
+            if (type == 3u) type = 4u;
+        } else if (pc.mode == 4u) {
+            if(uv.x>.08 && uv.x<.92 && uv.y>.87 && uv.y<.90)type=3u;
+            if((abs(uv.x-.08)<.012 || abs(uv.x-.92)<.012) && uv.y>.34 && uv.y<.90)type=3u;
+            if(uv.x>.10 && uv.x<.44 && uv.y>.42 && uv.y<.87)type=2u;
+        } else if (pc.mode == 5u) {
+            if(uv.y>.9)type=3u;
+            if(uv.x>.10 && uv.x<.24 && uv.y>.70 && uv.y<.9)type=8u;
+            if(uv.x>.10 && uv.x<.24 && uv.y>.48 && uv.y<.51)type=5u;
+            if(uv.x>.35 && uv.x<.49 && uv.y>.65 && uv.y<.9)type=2u;
+            if(uv.x>.35 && uv.x<.49 && uv.y>.4 && uv.y<.52)type=9u;
+            if(uv.x>.60 && uv.x<.68 && uv.y>.65 && uv.y<.9)type=12u;
+            if(uv.x>.60 && uv.x<.68 && uv.y>.40 && uv.y<.55)type=11u;
+            if(uv.x>.80 && uv.x<.89 && uv.y>.81 && uv.y<.84)type=13u;
+            if(uv.x>.80 && uv.x<.89 && uv.y>.65 && uv.y<.76)type=2u;
+        }
+        if(pc.mode==2u && type==1u && uv.y<.6 && (noise&1u)==0u) type=0u;
+        uint life=type==5u?250u:(type==7u||type==15u?700u:0u);
+        cells[index] = makeCell(type, noise, life); return;
+    }
+    vec2 a = vec2(pc.ax, pc.ay), b = vec2(pc.bx, pc.by), q = vec2(p)+.5;
+    vec2 ab = b-a;
+    float t = clamp(dot(q-a, ab) / max(dot(ab,ab),.001), 0.0, 1.0);
+    if (distance(q, a+t*ab) > pc.radius) return;
+    // Material brushes add to empty space. Eraser and wall explicitly overwrite.
+    if (pc.material != 0u && pc.material != 3u && typeOf(cells[index]) != 0u) return;
+    // Powder is a discrete spray rather than a solid stamp. Holding still
+    // keeps emitting grains with a new tick seed; wall/erase remain complete.
+    if (pc.material == 1u && (noise&1u)==0u) return;
+    uint life = pc.material == 5u ? 100u + (noise % 180u) : ((pc.material == 7u || pc.material==15u) ? 500u + noise % 500u : 0u);
+    cells[index] = makeCell(pc.material, noise, life);
+}

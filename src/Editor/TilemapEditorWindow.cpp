@@ -1,3 +1,4 @@
+#include "Core/ImageIO.h"
 #include "Editor/TilemapEditorWindow.h"
 #include "Editor/EditorUiScale.h"
 #include "Core/AtomicFile.h"
@@ -46,9 +47,9 @@ void TileUV(const Tmx::Tileset& ts, int local, float& u0, float& u1, float& vTop
     vBottom = vTop - ts.tileHeight / imgH;        // 瓦片底部
 }
 
-// 读图片尺寸(IMG_Load)
+// 读图片尺寸(ImageIO::Load)
 bool ReadImageSize(const std::string& path, int& w, int& h) {
-    SDL_Surface* s = IMG_Load(path.c_str());
+    SDL_Surface* s = Core::ImageIO::Load(path.c_str());
     if (!s) return false;
     w = s->w;
     h = s->h;

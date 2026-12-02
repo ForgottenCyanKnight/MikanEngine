@@ -188,7 +188,8 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
                 } else {
                     ved.instanceData.albedoColor = glm::vec4(1.0f);
                     ved.instanceData.materialData = glm::vec4(-1.0f, -1.0f, -1.0f, 0.0f);
-                    ved.instanceData.textureFlags = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f); // 没有MaterialComponent时不使用纹理
+                    // An absent ECS override inherits the imported model material.
+                    ved.instanceData.textureFlags = glm::vec4(modelHasNormalTexture?1.f:0.f,modelHasAlbedoTexture?1.f:0.f,modelHasEmissiveTexture?1.f:0.f,(modelHasRoughnessTexture||modelHasMetallicTexture)?1.f:0.f);
                 }
 
                 if (entityIdx < group.animationRenderers.size()) {
@@ -297,7 +298,8 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
                 } else {
                     data.albedoColor = glm::vec4(1.0f);
                     data.materialData = glm::vec4(-1.0f, -1.0f, -1.0f, 0.0f);
-                    data.textureFlags = glm::vec4(0.0f, 0.0f, 0.0f, 0.0f); // 没有MaterialComponent时不使用纹理
+                    // Match the visible-submesh path: no override means asset defaults.
+                    data.textureFlags = glm::vec4(modelHasNormalTexture?1.f:0.f,modelHasAlbedoTexture?1.f:0.f,modelHasEmissiveTexture?1.f:0.f,(modelHasRoughnessTexture||modelHasMetallicTexture)?1.f:0.f);
                 }
 
                 if (entityIdx < group.animationRenderers.size()) {

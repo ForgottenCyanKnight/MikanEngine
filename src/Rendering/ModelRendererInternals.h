@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform/Export.h"
 #include <cstdint>
 #include <array>
 #include <vulkan/vulkan.h>
@@ -7,6 +8,7 @@
 class ModelRenderer;
 struct SubMeshRenderData;
 struct ModelInstanceData;
+struct ModelUniformData;
 
 extern uint32_t g_BoneDynamicOffset;
 
@@ -14,6 +16,13 @@ void PushSubMeshMaterialParams(VkCommandBuffer cmd, VkPipelineLayout layout,
                                const SubMeshRenderData& sm, bool forceDoubleSided = false);
 
 namespace ModelRendererDetail {
+VkBuffer GetModelFrameBuffer();
+bool UploadModelFrame(const ModelUniformData& frame);
+void ReleaseModelFrameUniforms();
+void BindModelDescriptorSets(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t count, const VkDescriptorSet* sets);
+MIKAN_API VkDescriptorSetLayout GetModelInstanceLayout();
+void BindModelInstances(VkCommandBuffer cmd, VkPipelineLayout layout, const ModelRenderer* renderer);
+
 
 // Invalidate when another writer changes a shared material descriptor set.
 void InvalidateSamplerBindings(VkDescriptorSet descriptorSet);
@@ -30,7 +39,7 @@ void ReleaseInstanceUploads(const ModelRenderer* renderer);
 // an instance attribute. This keeps animation state independent while making
 // the draw path batchable.
 inline constexpr uint32_t kInvalidSharedBonePaletteBase = UINT32_MAX;
-void EnsureSharedBonePalette();
+MIKAN_API void EnsureSharedBonePalette();
 void BeginSharedBonePaletteFrame();
 void ReleaseSharedBonePalette();
 VkBuffer GetSharedBonePaletteBuffer();

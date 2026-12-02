@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Core/VulkanPresentation.h"
 #include "Rendering/VoxSurfaceAttributes.h"
 #include "Rendering/VoxelMeshMultiDrawIndirect.h"
@@ -222,7 +223,7 @@ bool VoxelMeshMultiDrawIndirect::CreateIndirectCullPipeline()
     if (m_IndirectCullPipeline) return true;
     if (!m_supportsComputeShader) return false;
     const std::string path = EngineConfig::GetShaderPath("voxel_indirect_cull.comp.spv");
-    SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(path.c_str(), "rb");
     if (!io) return false;
     const Sint64 length = SDL_GetIOSize(io);
     if (length <= 0 || length % 4 != 0) { SDL_CloseIO(io); return false; }

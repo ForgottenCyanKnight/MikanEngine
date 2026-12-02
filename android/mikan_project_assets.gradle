@@ -149,10 +149,18 @@ ext.collectMikanAndroidAssets = { File resources, File engineDirectory, Path cod
         addEngineManifest(rootProject.file('mikan_2d_engine_assets.list'))
     } else {
         addEngineManifest(rootProject.file('mikan_runtime_engine_assets.list'))
-        fileTree(engine) {
-            include 'textures/cloud_nubis/**', 'textures/skybox/**', 'textures/terrain/prototype/**',
-                    'textures/mmd/**', 'models/Base Model/**'
-        }.files.sort().each { file -> addEngineAsset(engine.toPath().relativize(file.toPath()).toString()) }
+        // Compatibility default includes optional 3D authoring/fallback groups.
+        // Projects with explicit assets can omit them without changing the runtime.
+        def optional3D = providers.gradleProperty('mikanIncludeOptional3DEngineAssets').orNull
+        if (optional3D != null && !(optional3D in ['true', 'false'])) {
+            throw new GradleException('mikanIncludeOptional3DEngineAssets must be true or false')
+        }
+        if (optional3D != 'false') {
+            fileTree(engine) {
+                include 'textures/cloud_nubis/**', 'textures/skybox/**', 'textures/terrain/prototype/**',
+                        'textures/mmd/**', 'models/Base Model/**'
+            }.files.sort().each { file -> addEngineAsset(engine.toPath().relativize(file.toPath()).toString()) }
+        }
     }
 
     def planPath = 'shaders/spv/shader-build-plan.txt'

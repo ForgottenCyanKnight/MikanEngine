@@ -4,7 +4,7 @@
 precision highp float;
 precision highp int;
 
-layout(push_constant) uniform PushConstants {
+layout(std140, binding = 7) uniform ModelFrame {
     mat4 projView;
     mat4 prevProjView;
     vec3 cameraPosition;
@@ -15,15 +15,9 @@ layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec4 inNormal;      // 压缩：SNORM int8 → 驱动自动归一化 -1..1
 layout(location = 2) in vec2 inTexCoord;    // 压缩：HALF float
 layout(location = 3) in vec4 inTangent;     // 压缩：xyz=切线方向(SNORM) + w=±1 手性（Bitangent 不再存储，推导）
-layout(location = 16) in uvec4 inBoneIDs;   // 压缩：UINT8 ×4
-layout(location = 17) in vec4 inBoneWeights;// 压缩：UNORM ×4 → 驱动自动归一化 0..1
+layout(location = 4) in uvec4 inBoneIDs;   // 压缩：UINT8 ×4
+layout(location = 5) in vec4 inBoneWeights;// 压缩：UNORM ×4 → 驱动自动归一化 0..1
 
-layout(location = 5) in mat4 inModel;
-layout(location = 9) in mat4 inPrevModel;
-layout(location = 13) in vec4 inAlbedoColor;
-layout(location = 14) in vec4 inMaterialData;
-layout(location = 15) in vec4 inTextureFlags;
-layout(location = 18) in uvec4 inSkinData;    // shared palette base + enable flag
 
 // 骨骼蒙皮矩阵（binding 4，UBO 固定 256；顶点着色器动态索引 UBO 数组在本机 NVIDIA 桌面/移动端均稳定；
 #define MAX_BONES 256
@@ -41,6 +35,23 @@ layout(location = 7) out vec4 fragTextureFlags;
 layout(location = 8) out vec2 fragMotionVector;
 layout(location = 9) out vec4 fragCurrentClip;
 layout(location = 10) out vec4 fragPreviousClip;
+layout(location=6) in vec2 inLightmapUV;
+layout(location=11) out vec4 authoredVertex;
+layout(location=12) out vec2 authoredUv;
+layout(push_constant) uniform AuthoredMaterial {vec4 effectConfig;vec4 effectLight;vec4 effectRim;vec4 effectTint;} surface;
+
+
+
+struct ModelInstance {
+ mat4 model;mat4 prevModel;vec4 albedoColor;vec4 materialData;vec4 textureFlags;uvec4 skinData;
+};
+layout(std430, set = 1, binding = 0) readonly buffer ModelInstances {ModelInstance instances[];};
+#define inModel instances[gl_InstanceIndex].model
+#define inPrevModel instances[gl_InstanceIndex].prevModel
+#define inAlbedoColor instances[gl_InstanceIndex].albedoColor
+#define inMaterialData instances[gl_InstanceIndex].materialData
+#define inTextureFlags instances[gl_InstanceIndex].textureFlags
+#define inSkinData instances[gl_InstanceIndex].skinData
 
 void main() {
     // ===== 骨骼蒙皮（GPU 主路径：顶点着色器读 UBO；CPU 蒙皮 fallback 时顶点已预变换，weight 全 0 直通）=====
@@ -96,4 +107,29 @@ void main() {
     fragAlbedoColor = inAlbedoColor;
     fragMaterialData = inMaterialData;
     fragTextureFlags = inTextureFlags;
+
+    authoredVertex=vec4(0);authoredUv=vec2(0);
+    if(surface.effectLight.w<-.5){
+        if(surface.effectLight.w< -2.5&&surface.effectLight.w> -4.5){
+            float direction=surface.effectLight.w< -3.5?-1:1;
+            vec3 up=-normalize(vec3(pc.projView[0][1],pc.projView[1][1],pc.projView[2][1]));
+            float depth=fragPosition.y<0?1-abs(fragPosition.y)/500:0;
+            float value=clamp(direction*dot(normalize(fragNormal),up),0,1)*depth;
+            float sparkle=clamp(sin(fragPosition.x+surface.effectConfig.w*5),0,1)*value*.3;
+            authoredVertex=vec4(vec3(sparkle),1);authoredUv=inLightmapUV;
+        }else{
+        vec3 V=normalize(pc.cameraPosition-fragPosition);
+        float rim=1-dot(normalize(fragNormal),V);
+        float edge=1-surface.effectRim.w;
+        float t=clamp((rim-edge)/max(1-edge,.000001),0,1);
+        float strength=t*t*(3-2*t)*surface.effectTint.w;
+        vec3 up=-normalize(vec3(pc.projView[0][1],pc.projView[1][1],pc.projView[2][1]));
+        float depth=fragPosition.y<0?1-abs(fragPosition.y)/256:0;
+        authoredVertex=vec4(vec3(strength),clamp((surface.effectLight.w< -4.5?-1:1)*dot(normalize(fragNormal),up),0,1)*depth);
+        // -1 faithfully reproduces the source clip projection; -2 anchors XZ
+        // in the world for games that explicitly require stable moving cameras.
+        vec2 projection=(abs(surface.effectLight.w+2)<.1||abs(surface.effectLight.w+6)<.1)?fragPosition.xz*2:vec2(fragCurrentClip.x,-fragCurrentClip.y);
+        authoredUv=projection*surface.effectConfig.xy+vec2(surface.effectConfig.w/20,surface.effectConfig.w)*surface.effectConfig.z;
+        }
+    }
 }

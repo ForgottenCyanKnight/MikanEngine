@@ -1,0 +1,9 @@
+execute_process(COMMAND [==[@Python3_EXECUTABLE@]==] [==[@CMAKE_SOURCE_DIR@/tools/asset_pack.py]==]
+    build --root "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}"
+    --key-file [==[@MIKAN_ASSET_KEY_FILE@]==] --mode @pack_mode@
+    --include engine --include projects/game --remove-sources
+    --report "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/resource-pack-report.json"
+    RESULT_VARIABLE pack_result)
+if(NOT pack_result EQUAL 0)
+    message(FATAL_ERROR "Resource pack creation failed")
+endif()

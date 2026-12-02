@@ -117,10 +117,14 @@ vec3 linear_to_srgb(vec3 color) {
 
 vec3 getbloom(vec2 uv) {
     vec3 comp = texture(bloomTex, uv).rgb;   // composite 原色（binding 1）
+#ifdef MIKAN_TONEMAP_NO_BLOOM
+    return comp;
+#else
     // 串行 up 链最终 0.5x 图：双线性放大到全屏（仅 2 倍放大，无需双三次——双三次是 HSPE 一步放大 27-81 倍的遗留）
     vec3 bloom = texture(inputTex, uv).rgb;
     // up 链已在 bloom_up2x 内 ×0.5 控制能量累积，不会溢出）
     return comp + bloom * BLOOM_STRENGTH;
+#endif
 }
 
 // ===== 线性 HDR → LDR（tonemap + gamma 编码；FXAA 复用——邻域像素现场计算，省独立 FXAA pass）=====

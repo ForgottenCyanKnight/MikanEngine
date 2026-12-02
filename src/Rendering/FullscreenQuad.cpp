@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Core/VulkanPresentation.h"
 #include "FullscreenQuad.h"
 #include "EngineGlobal.h"
@@ -29,7 +30,7 @@ constexpr VkImageLayout kGBufferImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_O
 static std::vector<char> readFile(const std::string& filename) {
     std::string fullPath = EngineConfig::ResolvePlatformPath(filename);
 
-    SDL_IOStream* io = SDL_IOFromFile(fullPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(fullPath.c_str(), "rb");
     if (io == nullptr) {
         return {};
     }

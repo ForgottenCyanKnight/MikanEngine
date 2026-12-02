@@ -3,6 +3,7 @@
 #include "VulkanManager.h"
 
 #include <cmath>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -32,6 +33,7 @@ std::string SubMeshMaterialKey(const SubMeshRenderData& sm) {
     k += keyf(sm.diffuseTransmissionFactor);
     for(int c=0;c<4;++c){k += '|';k += keyf(sm.baseColorFactor[c]);}
     for(int c=0;c<4;++c){k += '|';k += keyf(sm.emissiveFactor[c]);}
+    for(int r=0;r<4;++r)for(int c=0;c<4;++c){k += '|';k += std::to_string(std::bit_cast<uint32_t>(sm.authoredSurface[r][c]));}
     return k;
 }
 
@@ -117,7 +119,7 @@ void ModelRenderer::RebuildBatchGroups() {
         }
 
         // 创建组 vertex/index buffer（DEVICE_LOCAL + staging 上传）
-        auto createDev = [&](VkDeviceSize size, VkBuffer& buf, VkDeviceMemory& mem, const void* src) -> bool {
+        auto createDev = [&](VkDeviceSize size, VkBuffer& buf, VkDeviceMemory& mem, const void* src, VkBufferUsageFlags usage) -> bool {
             VkBuffer staging; VkDeviceMemory stagingMem;
             VkBufferCreateInfo bi{};
             bi.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -140,8 +142,7 @@ void ModelRenderer::RebuildBatchGroups() {
             memcpy(data, src, (size_t)size);
             vkUnmapMemory(g_Device, stagingMem);
 
-            bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-                     | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+            bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage;
             if (vkCreateBuffer(g_Device, &bi, g_Allocator, &buf) != VK_SUCCESS) {
                 vkFreeMemory(g_Device, stagingMem, g_Allocator); vkDestroyBuffer(g_Device, staging, g_Allocator); return false;
             }
@@ -157,8 +158,8 @@ void ModelRenderer::RebuildBatchGroups() {
             vkDestroyBuffer(g_Device, staging, g_Allocator);
             return true;
         };
-        if (!createDev(vertBytes, group.vertexBuffer, group.vertexBufferMemory, vertData.data())) continue;
-        if (!createDev(idxCount * sizeof(uint32_t), group.indexBuffer, group.indexBufferMemory, idxData.data())) continue;
+        if (!createDev(vertBytes, group.vertexBuffer, group.vertexBufferMemory, vertData.data(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)) continue;
+        if (!createDev(idxCount * sizeof(uint32_t), group.indexBuffer, group.indexBufferMemory, idxData.data(), VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) continue;
     }
 
     // 3) subMesh → 组映射（-1 = 未合批）

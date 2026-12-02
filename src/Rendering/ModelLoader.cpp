@@ -1,8 +1,10 @@
+#include "Core/AssetIO.h"
 #if defined(MIKAN_ENABLE_ASSIMP) && !MIKAN_ENABLE_ASSIMP
 #include "ModelLoaderNoAssimp.inl"
 #else
 #include "ModelLoader.h"
 #include "Core/AssetRegistry.h"
+#include "AssimpAssetIO.h"
 #include "Core/ProjectManager.h"
 #include "Core/Utf8Path.h"
 #include "Rendering/MmdAssetAdapter.h"
@@ -22,6 +24,7 @@
 #include <fstream>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <functional>
 #include <algorithm>
 #include <cstdint>
@@ -285,18 +288,13 @@ std::mutex ModelLoader::s_CacheMutex;
 
 #ifdef __ANDROID__
 AndroidIOStream::AndroidIOStream(const std::string& path) : m_IO(nullptr), m_Size(0) {
-    // Android 平台：移除 assets/ 前缀
+    // Preserve logical project folders, including an actual assets/ folder.
     std::string androidPath = path;
-    
-    // 移除 assets/ 前缀（SDL3 在 Android 上会自动从 assets 目录读取）
-    if (androidPath.find("assets/") == 0) {
-        androidPath = androidPath.substr(7); // 移除 "assets/" 前缀
-    }
-    
+
     // 统一使用正斜杠
     std::replace(androidPath.begin(), androidPath.end(), '\\', '/');
     
-    m_IO = SDL_IOFromFile(androidPath.c_str(), "rb");
+    m_IO = Core::AssetIO::OpenFile(androidPath.c_str(), "rb");
     if (m_IO) {
         m_Size = (size_t)SDL_GetIOSize(m_IO);
     }
@@ -345,7 +343,8 @@ void AndroidIOStream::Flush() {
 }
 
 bool AndroidIOSystem::Exists(const char* pFile) const {
-    SDL_IOStream* io = SDL_IOFromFile(pFile, "rb");
+    const auto normalized = AssimpAssetIO::Path(pFile);
+    SDL_IOStream* io = Core::AssetIO::OpenFile(normalized.c_str(), "rb");
     if (io) {
         SDL_CloseIO(io);
         return true;
@@ -620,10 +619,9 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
     }
     Assimp::Importer importer;
 
-#ifdef __ANDROID__
-    // Android: 使用自定义 IOSystem 从 assets 加载
-    importer.SetIOHandler(new AndroidIOSystem());
-#endif
+    // One VFS path on every platform: exercise the same importer IO on the
+    // diagnostic host and Android, including external glTF buffers.
+    importer.SetIOHandler(new AssimpAssetIO::System());
 
     const aiScene* scene = nullptr;
     std::string loadedPath = path;   // 实际加载成功的路径（用于计算 modelDir）
@@ -729,13 +727,12 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
     std::vector<bool> gltfMatDoubleSided;
     std::map<std::string, int> gltfMeshNameToMat;
     {
-        std::filesystem::path earlyPath = ProjectManager::GetInstance().ResolveAssetPath(path);
+        std::filesystem::path earlyPath = Utf8Path(ProjectManager::GetInstance().ResolveAssetPath(path));
         std::string earlyExt = earlyPath.extension().string();
         for (auto& ch : earlyExt) ch = (char)std::tolower((unsigned char)ch);
         if (earlyExt == ".gltf") {
-            std::ifstream gfs(earlyPath);
-            if (gfs) {
-                std::string text((std::istreambuf_iterator<char>(gfs)), std::istreambuf_iterator<char>());
+            const auto text = AssimpAssetIO::ReadText(GenericUtf8String(earlyPath));
+            if (!text.empty()) {
                 JsonLite::Value root;
                 if (JsonLite::Parse(text, root)) {
                     // 字符串 id 引用，引擎材质链路（primitive->material 下标、pbrMetallicRoughness、
@@ -907,6 +904,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
                 vertex.TexCoords = glm::u16vec2(0, 0);
             }
 
+            if(mesh->HasTextureCoords(1))vertex.LightmapUV=PackHalf2({mesh->mTextureCoords[1][i].x,1.0f-mesh->mTextureCoords[1][i].y});
             if (mesh->HasTangentsAndBitangents()) {
                 glm::vec3 tangent(
                     mesh->mTangents[i].x,
@@ -1058,7 +1056,12 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
         // 非骨骼祖先累计（Z_UP/Armature 等场景根轴修正；骨骼父由 parentIndex 链处理）
         glm::mat4 acc(1.0f);
         std::string cur = bone.name;
+        std::unordered_set<std::string> ancestors;
         while (!cur.empty()) {
+            if (!ancestors.insert(cur).second) {
+                std::cerr << "[ModelLoader] Ambiguous or cyclic node ancestry at " << cur << " in " << path << std::endl;
+                return ModelLoadResult{};
+            }
             auto pit = boneParentMap.find(cur);
             if (pit == boneParentMap.end() || pit->second.empty()) break;
             const std::string& pname = pit->second;
@@ -1098,6 +1101,11 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
         }
     }
 
+    if (std::find(computed.begin(), computed.end(), false) != computed.end()) {
+        std::cerr << "[ModelLoader] Cyclic bone hierarchy in " << path << std::endl;
+        return ModelLoadResult{};
+    }
+
     // ===== 骨骼动画解析（aiAnimation -> AnimationClip；assimp 归一化，glTF/FBX 通用）=====
     if (scene->mNumAnimations > 0 && !data.bones.empty()) {
         for (unsigned int a = 0; a < scene->mNumAnimations; a++) {
@@ -1125,35 +1133,40 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
                 BoneChannel boneChannel;
                 boneChannel.boneIndex = nameIt->second;
 
-                // 统一时间轴：取三通道最大帧数；时间优先 rotation（骨骼动画通常 rotation 主导、position 可能单帧）
-                unsigned int maxKeys = channel->mNumPositionKeys;
-                maxKeys = std::max(maxKeys, channel->mNumRotationKeys);
-                maxKeys = std::max(maxKeys, channel->mNumScalingKeys);
-
-                for (unsigned int k = 0; k < maxKeys; k++) {
-                    BoneKeyframe kf;
-                    double t = 0.0;
-                    if (channel->mNumRotationKeys > 0) {
-                        t = ReadImportedRotationKey(channel->mRotationKeys,std::min(k, channel->mNumRotationKeys - 1)).time;
-                    } else if (channel->mNumPositionKeys > 0) {
-                        t = channel->mPositionKeys[std::min(k, channel->mNumPositionKeys - 1)].mTime;
-                    } else if (channel->mNumScalingKeys > 0) {
-                        t = channel->mScalingKeys[std::min(k, channel->mNumScalingKeys - 1)].mTime;
-                    }
-                    kf.time = (float)(t * tickToSec);
-
-                    if (channel->mNumPositionKeys > 0) {
-                        const auto& p = channel->mPositionKeys[std::min(k, channel->mNumPositionKeys - 1)].mValue;
-                        kf.position = glm::vec3(p.x, p.y, p.z);
-                    }
-                    if (channel->mNumRotationKeys > 0) {
-                        const auto r = ReadImportedRotationKey(channel->mRotationKeys,std::min(k, channel->mNumRotationKeys - 1)).rotation;
-                        kf.rotation = glm::quat(r.w, r.x, r.y, r.z);
-                    }
-                    if (channel->mNumScalingKeys > 0) {
-                        const auto& s = channel->mScalingKeys[std::min(k, channel->mNumScalingKeys - 1)].mValue;
-                        kf.scale = glm::vec3(s.x, s.y, s.z);
-                    }
+                // TRS tracks have independent key times. Assimp may add one
+                // constant rotation key to a translation-only clip; indexing
+                // tracks together would collapse its entire timeline to t=0.
+                std::vector<double> times;
+                for(unsigned k=0;k<channel->mNumPositionKeys;++k)times.push_back(channel->mPositionKeys[k].mTime);
+                for(unsigned k=0;k<channel->mNumRotationKeys;++k)times.push_back(ReadImportedRotationKey(channel->mRotationKeys,k).time);
+                for(unsigned k=0;k<channel->mNumScalingKeys;++k)times.push_back(channel->mScalingKeys[k].mTime);
+                std::sort(times.begin(),times.end());times.erase(std::unique(times.begin(),times.end()),times.end());
+                aiVector3D bindScale(1,1,1),bindPosition(0,0,0);aiQuaternion bindRotation;
+                if(auto bind=nodeTransforms.find(channel->mNodeName.C_Str());bind!=nodeTransforms.end())
+                    bind->second.Decompose(bindScale,bindRotation,bindPosition);
+                auto sampleVector=[](const aiVectorKey* keys,unsigned count,double t,const aiVector3D& fallback){
+                    if(!count)return glm::vec3(fallback.x,fallback.y,fallback.z);
+                    unsigned hi=0;while(hi<count&&keys[hi].mTime<t)++hi;
+                    if(hi==0)return glm::vec3(keys[0].mValue.x,keys[0].mValue.y,keys[0].mValue.z);
+                    if(hi==count)return glm::vec3(keys[count-1].mValue.x,keys[count-1].mValue.y,keys[count-1].mValue.z);
+                    const auto& right=keys[hi];const auto& left=keys[hi-1];
+                    const float f=right.mTime>left.mTime?float(std::clamp((t-left.mTime)/(right.mTime-left.mTime),0.0,1.0)):1.f;
+                    return glm::mix(glm::vec3(left.mValue.x,left.mValue.y,left.mValue.z),glm::vec3(right.mValue.x,right.mValue.y,right.mValue.z),f);
+                };
+                auto sampleRotation=[&](double t){
+                    if(!channel->mNumRotationKeys)return glm::quat(bindRotation.w,bindRotation.x,bindRotation.y,bindRotation.z);
+                    unsigned hi=0;while(hi<channel->mNumRotationKeys&&ReadImportedRotationKey(channel->mRotationKeys,hi).time<t)++hi;
+                    if(hi==0){auto q=ReadImportedRotationKey(channel->mRotationKeys,0).rotation;return glm::quat(q.w,q.x,q.y,q.z);}
+                    if(hi==channel->mNumRotationKeys){auto q=ReadImportedRotationKey(channel->mRotationKeys,hi-1).rotation;return glm::quat(q.w,q.x,q.y,q.z);}
+                    const auto right=ReadImportedRotationKey(channel->mRotationKeys,hi),left=ReadImportedRotationKey(channel->mRotationKeys,hi-1);
+                    const float f=right.time>left.time?float(std::clamp((t-left.time)/(right.time-left.time),0.0,1.0)):1.f;
+                    return glm::normalize(glm::slerp(glm::quat(left.rotation.w,left.rotation.x,left.rotation.y,left.rotation.z),glm::quat(right.rotation.w,right.rotation.x,right.rotation.y,right.rotation.z),f));
+                };
+                for(double t:times){
+                    BoneKeyframe kf;kf.time=float(t*tickToSec);
+                    kf.position=sampleVector(channel->mPositionKeys,channel->mNumPositionKeys,t,bindPosition);
+                    kf.rotation=sampleRotation(t);
+                    kf.scale=sampleVector(channel->mScalingKeys,channel->mNumScalingKeys,t,bindScale);
                     boneChannel.keyframes.push_back(kf);
                 }
                 clip.channels.push_back(boneChannel);
@@ -1174,7 +1187,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
 
     // 基于实际加载成功的路径并绝对化（ProjectManager 按引擎根解析），
     // 避免场景序列化出的相对路径导致 modelDir/纹理解析依赖进程工作目录而失败（表现为模型变白）
-    std::filesystem::path modelFilePath(ProjectManager::GetInstance().ResolveAssetPath(loadedPath));
+    std::filesystem::path modelFilePath=Utf8Path(ProjectManager::GetInstance().ResolveAssetPath(loadedPath));
     std::string modelDir = modelFilePath.parent_path().string();
     if (!modelDir.empty() && modelDir.back() != '/' && modelDir.back() != '\\') {
         modelDir += "/";
@@ -1208,17 +1221,10 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
         }
         
         // 统一使用正斜杠
-        std::replace(resolvedPath.begin(), resolvedPath.end(), '\\', '/');
+        resolvedPath = AssimpAssetIO::Path(resolvedPath.c_str());
         
 #ifdef __ANDROID__
-        // Android: 确保路径以 assets/ 开头或相对于 assets 目录
-        // 移除开头的 ./ 或 assets/ 前缀（如果存在）
-        if (resolvedPath.find("./") == 0) {
-            resolvedPath = resolvedPath.substr(2);
-        }
-        if (resolvedPath.find("assets/") == 0) {
-            resolvedPath = resolvedPath.substr(7);
-        }
+        // assets/ is a project directory, not a removable APK namespace.
         LOGI("[ModelLoader] Resolved texture path: '%s' (raw: '%s')", resolvedPath.c_str(), texturePath.c_str());
         return resolvedPath;
 #else
@@ -1294,6 +1300,8 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
     // 解析 gltf json 的 images/textures/materials，按材质索引注入纹理路径（覆盖 assimp 的 png 引用），
     // 使 .ktx2 压缩纹理无需同目录 png 即可被引擎加载（真机同样适用）。
     bool isGltf = false;
+    std::vector<glm::mat4> gltfSurfaceParameters;
+    std::vector<int> gltfSurfaceTexture;
     std::vector<std::string> gltfImageUris;      // image index -> resolved uri / "@bufferView"（glb 内嵌按 bufferView 直读）
     std::vector<std::string> gltfImageMime;      // image index -> mimeType（glb 内嵌提取扩展名用，可空）
     std::vector<std::pair<size_t, size_t>> glbBufferViews;   // bufferView index -> (byteOffset, byteLength)，相对 BIN chunk 数据起点
@@ -1362,8 +1370,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
         std::string gltfJsonText;
         if (modelFileExt == ".gltf") {
             isGltf = true;
-            std::ifstream gfs(modelFilePath);
-            if (gfs) gltfJsonText.assign(std::istreambuf_iterator<char>(gfs), std::istreambuf_iterator<char>());
+            gltfJsonText=AssimpAssetIO::ReadText(GenericUtf8String(modelFilePath));
         } else if (modelFileExt == ".glb") {
             isGltf = true;
             std::ifstream gfs(modelFilePath, std::ios::binary);
@@ -1525,6 +1532,13 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
                             gltfMatBaseColor.push_back(readTexIndex(pbr, "baseColorTexture"));
                             gltfMatMR.push_back(readTexIndex(pbr, "metallicRoughnessTexture"));
                             gltfMatNormal.push_back(readTexIndex(mat, "normalTexture"));
+                            glm::mat4 authored(0.0f);int surfaceTexture=-1;
+                            if(const auto* extensions=mat?mat->Get("extensions"):nullptr)if(const auto* surface=extensions->Get("MIKAN_materials_rim_projection")){
+                                if(const auto* params=surface->Get("parameters"))for(size_t row=0;row<4;++row)if(const auto* values=params->At(row))for(size_t col=0;col<4;++col)if(const auto* v=values->At(col);v&&v->type==JsonLite::Value::Type::Number)authored[row][col]=float(v->num);
+                                surfaceTexture=readTexIndex(surface,"projectionTexture");
+                            }
+                            gltfSurfaceParameters.push_back(authored);gltfSurfaceTexture.push_back(surfaceTexture);
+
                             gltfMatEmissive.push_back(readTexIndex(mat, "emissiveTexture"));
                             glm::vec3 emission(0.0f);
                             if(const auto* factor=mat?mat->Get("emissiveFactor"):nullptr){
@@ -1837,6 +1851,12 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             }
         }
 
+
+        const int surfaceIndex=a2gIt!=assimpToGltfMat.end()?a2gIt->second:int(i);
+        if(isGltf&&surfaceIndex>=0&&surfaceIndex<int(gltfSurfaceParameters.size())&&gltfSurfaceParameters[surfaceIndex][1].w<-.5f){
+            info.authoredSurface=gltfSurfaceParameters[surfaceIndex];
+            applyGltfTex(surfaceIndex,gltfSurfaceTexture,info.normalTexturePath,info.hasNormalTexture);
+        }
         result.materialTextures.push_back(info);
         result.meshData.materialTextures.push_back(info);
     }

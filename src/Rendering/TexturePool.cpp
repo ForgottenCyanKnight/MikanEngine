@@ -1,3 +1,5 @@
+#include "Core/ImageIO.h"
+#include "Core/AssetIO.h"
 #include <cstdlib>
 #include "TexturePool.h"
 #include "EngineGlobal.h"
@@ -41,6 +43,10 @@
 #include <cstring>
 #include <algorithm>
 #include <cmath>
+
+static SDL_Surface* LoadAssetImage(const char* path) {
+    return Core::ImageIO::Load(path);
+}
 
 #ifdef _WIN32
 struct KtxRuntime {
@@ -96,7 +102,7 @@ static std::vector<char> ReadFile(const std::string& filename)
 {
     std::string fullPath = EngineConfig::ResolvePlatformPath(filename);
 
-    SDL_IOStream* io = SDL_IOFromFile(fullPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(fullPath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("Failed to open file: %s (SDL Error: %s)", fullPath.c_str(), SDL_GetError());
         return {};
@@ -264,10 +270,12 @@ samplerInfo.anisotropyEnable = VK_FALSE;
     // 
 VkPhysicalDeviceProperties deviceProperties;
         vkGetPhysicalDeviceProperties(m_PhysicalDevice, &deviceProperties);
+        VkPhysicalDeviceFeatures deviceFeatures{};
+        vkGetPhysicalDeviceFeatures(m_PhysicalDevice, &deviceFeatures);
         float maxAnisotropy = deviceProperties.limits.maxSamplerAnisotropy;
         
     // 
-if (maxAnisotropy > 1.0f) {
+if (deviceFeatures.samplerAnisotropy && maxAnisotropy > 1.0f) {
             samplerInfo.anisotropyEnable = VK_TRUE;
             samplerInfo.maxAnisotropy = maxAnisotropy;
         } else {
@@ -455,7 +463,7 @@ bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::strin
     for (int i = 0; i < 6; i++) {
         std::string fullPath = EngineConfig::ResolvePlatformPath(facePaths[i]);
 
-        SDL_Surface* surface = IMG_Load(fullPath.c_str());
+        SDL_Surface* surface = LoadAssetImage(fullPath.c_str());
         if (surface == nullptr) {
             LOGE("Failed to load texture face: %s", facePaths[i].c_str());
             int fallbackSize = 256;
@@ -664,10 +672,9 @@ bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::strin
 
 // RGBE (.hdr) 解码 → 线性 float RGB（参考 stb_image 的 hdr 读取逻辑）
 static bool LoadRGBEToLinear(const std::string& path, std::vector<float>& outRGB, int& outW, int& outH) {
-#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     std::string mem;
     {
-        SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+        SDL_IOStream* io = Core::AssetIO::OpenFile(path.c_str(), "rb");
         if (io == nullptr) { LOGE("[TexturePool] LoadHDRCubemap: 无法打开 %s", path.c_str()); return false; }
         Sint64 sz = SDL_GetIOSize(io);
         if (sz <= 0) { LOGE("[TexturePool] LoadHDRCubemap: 空文件 %s", path.c_str()); SDL_CloseIO(io); return false; }
@@ -676,10 +683,6 @@ static bool LoadRGBEToLinear(const std::string& path, std::vector<float>& outRGB
         SDL_CloseIO(io);
     }
     std::istringstream f(mem, std::ios::binary);
-#else
-    std::ifstream f(path, std::ios::binary);
-    if (!f) { LOGE("[TexturePool] LoadHDRCubemap: 无法打开 %s", path.c_str()); return false; }
-#endif
     std::string line;
     while (std::getline(f, line)) {
         if (line.empty()) break;   // 头部结束（空行）——FORMAT=32-bit_rle_rgbe 在头部内
@@ -931,9 +934,8 @@ bool TexturePool::GenerateIrradianceMap(const std::string& name, VkImageView src
     // compute pipeline（ibl_irradiance.comp.spv）
     std::string spvPath = EngineConfig::GetShaderPath("ibl_irradiance.comp.spv");
     std::vector<uint32_t> code;
-#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     {
-        SDL_IOStream* io = SDL_IOFromFile(spvPath.c_str(), "rb");
+        SDL_IOStream* io = Core::AssetIO::OpenFile(spvPath.c_str(), "rb");
         if (io == nullptr) { LOGE("[TexturePool] GenerateIrradianceMap: shader not found %s", spvPath.c_str()); return false; }
         Sint64 sz = SDL_GetIOSize(io);
         if (sz <= 0) { LOGE("[TexturePool] GenerateIrradianceMap: 空 shader %s", spvPath.c_str()); SDL_CloseIO(io); return false; }
@@ -942,14 +944,6 @@ bool TexturePool::GenerateIrradianceMap(const std::string& name, VkImageView src
         SDL_CloseIO(io);
     }
     const size_t sz = code.size() * 4;
-#else
-    FILE* f = fopen(spvPath.c_str(), "rb");
-    if (!f) { LOGE("[TexturePool] GenerateIrradianceMap: shader not found %s", spvPath.c_str()); return false; }
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    code.resize((size_t)sz / 4);
-    if (fread(code.data(), 4, code.size(), f) != code.size()) { fclose(f); return false; }
-    fclose(f);
-#endif
     VkShaderModule module;
     VkShaderModuleCreateInfo smci = {}; smci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     smci.codeSize = sz; smci.pCode = code.data();
@@ -1348,7 +1342,7 @@ bool TexturePool::LoadControlMapPixels8(const std::string& filePath,
     outHeight = 0;
     outRgba.clear();
 
-    SDL_Surface* surface = IMG_Load(filePath.c_str());
+    SDL_Surface* surface = LoadAssetImage(filePath.c_str());
     if (surface == nullptr) {
         LOGE("[TexturePool] LoadControlMapPixels8: failed to open '%s': %s",
              filePath.c_str(), SDL_GetError());
@@ -1657,14 +1651,7 @@ fullPath = filePath;
     
 #ifdef __ANDROID__
     // Android: 使用SDL_IOStream加载assets中的文件
-    SDL_IOStream* io = SDL_IOFromFile(fullPath.c_str(), "rb");
-    if (io == nullptr) {
-        LOGE("[TexturePool] Failed to open file: %s", fullPath.c_str());
-        LOGE("[TexturePool] SDL Error: %s", SDL_GetError());
-        return false;
-    }
-    
-    surface = IMG_Load_IO(io, 1); // 1 = 关闭 IO 流
+    surface = Core::ImageIO::Load(fullPath.c_str());
     if (surface == nullptr) {
         LOGE("[TexturePool] Failed to load texture from IO: %s", filePath.c_str());
         LOGE("[TexturePool] SDL Error: %s", SDL_GetError());
@@ -1672,7 +1659,7 @@ fullPath = filePath;
     }
 #else
     if (ddsRGBA.empty()) {
-        surface = IMG_Load(fullPath.c_str());
+        surface = LoadAssetImage(fullPath.c_str());
         if (surface == nullptr) {
             LOGE("[TexturePool] Failed to load texture: %s", filePath.c_str());
             LOGE("[TexturePool] Full path: %s", fullPath.c_str());

@@ -100,7 +100,8 @@ public class MikanEngineActivity extends SDLActivity {
         nativeSplashView.bringToFront();
     }
 
-    // Called from the native SDL thread immediately before the Vulkan Splash is rendered.
+    // Called by name through JNI after the first Vulkan splash frame is presented.
+    // Keep the corresponding member rule in proguard-rules.pro when minifying.
     public void hideNativeSplash() {
         runOnUiThread(new Runnable() {
             @Override
@@ -110,6 +111,7 @@ public class MikanEngineActivity extends SDLActivity {
                 }
                 nativeSplashHidden = true;
                 nativeSplashView.setVisibility(View.GONE);
+                Log.i("MikanEngine", "Native splash overlay hidden");
             }
         });
     }

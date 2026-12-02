@@ -23,6 +23,7 @@ struct UiDocumentNode {
     std::optional<ECS::TextComponent> text;
     std::optional<ECS::ButtonComponent> button;
     std::optional<ECS::Slice9Component> slice9;
+    std::optional<ECS::UiWidgetComponent> widget;
     std::vector<UiDocumentNode> children;
 };
 
@@ -48,7 +49,9 @@ MIKAN_API std::string GetUiDocumentPath(ECS::Entity canvas);
 MIKAN_API ECS::Entity FindUiDocumentRoot(ECS::Entity entity);
 MIKAN_API ECS::Entity FindUiDocumentByPath(const std::string& projectRelativePath);
 MIKAN_API ECS::Entity FindUiDocumentNode(ECS::Entity canvas, std::string_view id);
+MIKAN_API std::string GetUiDocumentNodeId(ECS::Entity entity);
 MIKAN_API std::string GetUiDocumentAction(ECS::Entity entity);
+MIKAN_API bool SetUiDocumentAction(ECS::Entity entity, std::string_view action);
 
 MIKAN_API bool SerializeUiDocument(ECS::Entity canvas, std::string& json,
                                      std::string* error = nullptr);

@@ -6,13 +6,19 @@
 #include <cstring>
 #include <unordered_map>
 
+static_assert(sizeof(ModelInstanceData)==192);
+static_assert(offsetof(ModelInstanceData, prevModel)==64 && offsetof(ModelInstanceData, albedoColor)==128 && offsetof(ModelInstanceData, materialData)==144 && offsetof(ModelInstanceData, textureFlags)==160 && offsetof(ModelInstanceData, skinData)==176);
+
 namespace {
+VkDescriptorSetLayout g_instanceLayout = VK_NULL_HANDLE;
+VkDescriptorPool g_instancePool = VK_NULL_HANDLE;
 
 struct InstanceUploadSlot {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     void* mapped = nullptr;
     size_t capacity = 0;
+    VkDescriptorSet descriptor = VK_NULL_HANDLE;
     // Each frame/call slot retains its own snapshot. View or batch changes
     // are detected by content, rather than assuming a stable call order.
     std::vector<ModelInstanceData> cachedInstances;
@@ -22,12 +28,14 @@ struct InstanceUploadState {
     std::vector<InstanceUploadSlot> slots[ModelRenderData::MAX_FRAMES_IN_FLIGHT];
     uint32_t cursor[ModelRenderData::MAX_FRAMES_IN_FLIGHT] = {};
     uint64_t frameSerial = UINT64_MAX;
+    VkDescriptorSet currentDescriptor = VK_NULL_HANDLE;
 };
 
 std::unordered_map<const ModelRenderer*, InstanceUploadState> g_InstanceUploadStates;
 
 void DestroyInstanceUploadSlot(InstanceUploadSlot& slot)
 {
+    if (slot.descriptor && g_instancePool) vkFreeDescriptorSets(g_Device,g_instancePool,1,&slot.descriptor);
     if (slot.mapped != nullptr && slot.memory != VK_NULL_HANDLE) {
         vkUnmapMemory(g_Device, slot.memory);
     }
@@ -60,7 +68,7 @@ bool CreateInstanceUploadSlot(size_t capacity, InstanceUploadSlot& slot)
     VkBufferCreateInfo bufferInfo{};
     bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bufferInfo.size = bufferSize;
-    bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+    bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkCreateBuffer(g_Device, &bufferInfo, g_Allocator, &slot.buffer) != VK_SUCCESS) {
         slot = {};
@@ -86,6 +94,13 @@ bool CreateInstanceUploadSlot(size_t capacity, InstanceUploadSlot& slot)
         DestroyInstanceUploadSlot(slot);
         return false;
     }
+    ModelRendererDetail::GetModelInstanceLayout();
+    VkDescriptorSetAllocateInfo ds{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    ds.descriptorPool=g_instancePool;ds.descriptorSetCount=1;ds.pSetLayouts=&g_instanceLayout;
+    if(vkAllocateDescriptorSets(g_Device,&ds,&slot.descriptor)!=VK_SUCCESS){DestroyInstanceUploadSlot(slot);return false;}
+    VkDescriptorBufferInfo info{slot.buffer,0,bufferSize};VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet=slot.descriptor;write.dstBinding=0;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;write.pBufferInfo=&info;
+    vkUpdateDescriptorSets(g_Device,1,&write,0,nullptr);
     slot.capacity = capacity;
     return true;
 }
@@ -93,12 +108,34 @@ bool CreateInstanceUploadSlot(size_t capacity, InstanceUploadSlot& slot)
 } // namespace
 
 namespace ModelRendererDetail {
+VkDescriptorSetLayout GetModelInstanceLayout() {
+    if(g_instanceLayout)return g_instanceLayout;
+    VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_VERTEX_BIT,nullptr};
+    VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};ci.bindingCount=1;ci.pBindings=&binding;
+    if(vkCreateDescriptorSetLayout(g_Device,&ci,g_Allocator,&g_instanceLayout)!=VK_SUCCESS)return VK_NULL_HANDLE;
+    const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,16384};
+    VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};pool.flags=VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;pool.maxSets=16384;pool.poolSizeCount=1;pool.pPoolSizes=&size;
+    if(vkCreateDescriptorPool(g_Device,&pool,g_Allocator,&g_instancePool)!=VK_SUCCESS){vkDestroyDescriptorSetLayout(g_Device,g_instanceLayout,g_Allocator);g_instanceLayout=VK_NULL_HANDLE;}
+    return g_instanceLayout;
+}
+void BindModelInstances(VkCommandBuffer cmd,VkPipelineLayout layout,const ModelRenderer* renderer){
+    auto it=g_InstanceUploadStates.find(renderer);
+    if(it==g_InstanceUploadStates.end()||!it->second.currentDescriptor)return;
+    const auto set=it->second.currentDescriptor;
+    vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,1,1,&set,0,nullptr);
+}
+
 
 void ReleaseInstanceUploads(const ModelRenderer* renderer)
 {
     if (const auto it = g_InstanceUploadStates.find(renderer); it != g_InstanceUploadStates.end()) {
         DestroyInstanceUploadState(it->second);
         g_InstanceUploadStates.erase(it);
+        if(g_InstanceUploadStates.empty()){
+            if(g_instancePool)vkDestroyDescriptorPool(g_Device,g_instancePool,g_Allocator);
+            if(g_instanceLayout)vkDestroyDescriptorSetLayout(g_Device,g_instanceLayout,g_Allocator);
+            g_instancePool=VK_NULL_HANDLE;g_instanceLayout=VK_NULL_HANDLE;
+        }
     }
 }
 
@@ -203,6 +240,7 @@ void ModelRenderer::UpdateInstanceBuffer(const std::vector<ModelInstanceData>& i
             }
         }
     }
+    state.currentDescriptor = upload.descriptor;
     m_ModelData.instanceBuffer = upload.buffer;
     m_ModelData.instanceBufferMemory = upload.memory;
 }

@@ -1,7 +1,7 @@
 #pragma once
 // PaletteManager.h - 调色板交换(Palette Swap)
 // 对源纹理应用配色映射表, 生成变体纹理(如角色换色/敌怪变种/地图主题切换)。
-// 实现: IMG_Load 源图 → 像素级颜色替换 → IMG_SavePNG 临时文件 → TexturePool::LoadTexture2D
+// 实现: ImageIO::Load 源图 → 像素级颜色替换 → IMG_SavePNG 临时文件 → TexturePool::LoadTexture2D
 // (完全复用现有上传路径; 变体与原图同翻转/采样语义)。
 #include "Platform/Export.h"
 #include <string>

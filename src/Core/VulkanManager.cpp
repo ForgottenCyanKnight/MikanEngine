@@ -40,6 +40,7 @@ VkAllocationCallbacks*   g_Allocator = nullptr;  // 内存分配回调
 VkInstance               g_Instance = VK_NULL_HANDLE;  // Vulkan实例
 VkPhysicalDevice         g_PhysicalDevice = VK_NULL_HANDLE;  // 物理设备
 VkDevice                 g_Device = VK_NULL_HANDLE;  // 逻辑设备
+uint32_t                 g_VulkanApiVersion = VK_API_VERSION_1_0;
 uint32_t                 g_QueueFamily = (uint32_t)-1;  // 队列族索引
 VkQueue                  g_Queue = VK_NULL_HANDLE;  // 队列
 VkDescriptorPool         g_DescriptorPool = VK_NULL_HANDLE;  // 描述符池

@@ -20,7 +20,7 @@ set(MIKAN_DEPENDENCY_PROJECT "${MIKAN_ANDROID_PROJECT_PATH}")
 include("${PROJECT_ROOT}/cmake/MikanAssimp.cmake")
 include("${PROJECT_ROOT}/cmake/MikanMobileRuntimeSources.cmake")
 
-# Android exposes aligned_alloc starting at API 28. Keep minSdk 26 support.
+# Android exposes aligned_alloc starting at API 28. Keep minSdk 24 support.
 set_source_files_properties("${BOX2D_PRIVATE_SOURCE_DIR}/allocate.c"
     PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/Box2DAndroidAllocation.h")
 
@@ -34,6 +34,21 @@ find_package(SDL3_image REQUIRED CONFIG)
 # ======================= mikanengine - runtime (renderer, physics, ECS, scene) =======================
 # Android consumer target: shared runtime sources and optional Android gameplay.
 add_library(mikanengine SHARED ${MIKAN_MOBILE_RUNTIME_SOURCES})
+set(MIKAN_ANDROID_INTEGRITY_HEADER "" CACHE FILEPATH "Generated, immutable APK signing policy")
+if(NOT EXISTS "${MIKAN_ANDROID_INTEGRITY_HEADER}")
+    message(FATAL_ERROR "Generate the Android integrity identity through Gradle with -PmikanSigningConfig before configuring native code")
+endif()
+get_filename_component(integrity_directory "${MIKAN_ANDROID_INTEGRITY_HEADER}" DIRECTORY)
+target_sources(mikanengine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/AndroidIntegrity.cpp")
+target_include_directories(mikanengine PRIVATE "${integrity_directory}"
+    "${PROJECT_ROOT}/dependencies/mbedtls/include" "${PROJECT_ROOT}/cmake")
+include("${PROJECT_ROOT}/cmake/AssetIO.cmake")
+mikan_add_asset_io("${PROJECT_ROOT}" SDL3-shared)
+target_link_libraries(mikanengine PRIVATE MikanAssetIO)
+target_link_libraries(mikanengine PRIVATE MikanAssetCrypto)
+include("${PROJECT_ROOT}/cmake/ImageIO.cmake")
+mikan_add_image_io("${PROJECT_ROOT}" SDL3-shared SDL3_image::SDL3_image)
+target_link_libraries(mikanengine PRIVATE MikanImageIO)
 
 set(MIKAN_ANDROID_PROJECT_PATH "" CACHE PATH "Project directory for Android gameplay")
 if(MIKAN_ANDROID_PROJECT_PATH)

@@ -28,7 +28,8 @@ struct MIKAN_API Vertex {
     glm::i8vec4 Tangent;        // 4B   SNORM（xyz=切线方向, w=±1 手性）
     glm::u8vec4 BoneIDs;        // 4B   UINT8 ×4（0xFF=无骨骼，shader clamp 到 MAX_BONES-1）
     glm::u8vec4 BoneWeights;    // 4B   UNORM ×4（量化 0-255，shader 驱动自动归一化 0..1）
-};  // 共 32B
+    glm::u16vec2 LightmapUV{0}; // second UV set, half float
+};  // 36B; first 32 bytes retain the existing packed layout
 
 // ===== 顶点打包/解包辅助（压缩编码）=====
 // SNORM 编码：[-1,1] → int8（±127）；w 可选（tangent 手性）
@@ -130,6 +131,8 @@ struct MIKAN_API MaterialTextureInfo {
     std::string metallicTexturePath;
     std::string emissiveTexturePath;
     glm::vec3 emissiveFactor{0.0f}; // linear radiance factor, independent of albedo
+    glm::mat4 authoredSurface{0.0f}; // optional MIKAN_materials_rim_projection parameters
+
     int wrapMode = 10497;   // 纹理环绕（VkSamplerAddressMode 值：10497=REPEAT / 33071=CLAMP_TO_EDGE / 33648=MIRRORED_REPEAT；来自 gltf sampler，per-texture）
     bool hasTexture;
     bool hasNormalTexture;

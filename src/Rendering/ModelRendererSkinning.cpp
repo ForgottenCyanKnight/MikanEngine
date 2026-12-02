@@ -69,6 +69,7 @@ void BeginSharedBonePaletteFrame()
 
 void ReleaseSharedBonePalette()
 {
+    ReleaseModelFrameUniforms();
     g_SharedBonePaletteBases.clear();
     g_SharedBonePaletteCursor = 0;
     g_SharedBonePaletteFrameSerial = UINT64_MAX;

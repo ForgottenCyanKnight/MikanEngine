@@ -1,3 +1,4 @@
+#include "Core/ImageIO.h"
 // WorldRenderer.cpp - Vulkan 体素世界渲染器
 #include "World/WorldRenderer.h"
 #include "EngineGlobal.h"
@@ -748,7 +749,7 @@ bool WorldRenderer::CreateQuadBuffer()
 bool WorldRenderer::LoadAtlasTexture()
 {
     std::string texPath = EngineConfig::GetEngineTexturePath("Blocks.png");
-    SDL_Surface* surface = IMG_Load(texPath.c_str());
+    SDL_Surface* surface = Core::ImageIO::Load(texPath.c_str());
     if (surface == nullptr) {
         LOGE("[WorldRenderer] Failed to load atlas: %s (SDL: %s)",
             texPath.c_str(), SDL_GetError());

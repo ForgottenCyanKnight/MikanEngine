@@ -1,0 +1,25 @@
+function(mikan_add_image_io root sdl_target image_target)
+    if(TARGET MikanImageIO)
+        return()
+    endif()
+    set(BUILD_SHARED_LIBS OFF)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    foreach(option ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO LIBWEBPMUX WEBPMUX EXTRAS WEBP_JS FUZZTEST)
+        set(WEBP_BUILD_${option} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    # Retain initialization locks for concurrent asset loads. The simple
+    # DecodeRGBAInto API does not request per-image worker threads.
+    set(WEBP_USE_THREAD ON CACHE BOOL "" FORCE)
+    add_subdirectory("${root}/dependencies/libwebp" "${CMAKE_CURRENT_BINARY_DIR}/mikan-webp" EXCLUDE_FROM_ALL)
+    add_library(MikanImageIO STATIC "${root}/src/Core/ImageIO.cpp")
+    set_target_properties(MikanImageIO PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(MikanImageIO PUBLIC "${root}/include")
+    target_include_directories(MikanImageIO PRIVATE
+        "${root}/dependencies/libwebp/src"
+        "${root}/dependencies/SDL3_image/include")
+    target_compile_features(MikanImageIO PUBLIC cxx_std_20)
+    target_link_libraries(MikanImageIO PUBLIC MikanAssetIO ${sdl_target} PRIVATE ${image_target} webpdecoder)
+    if(WIN32)
+        target_compile_definitions(MikanImageIO PRIVATE MIKAN_BUILD_GAME NOMINMAX)
+    endif()
+endfunction()

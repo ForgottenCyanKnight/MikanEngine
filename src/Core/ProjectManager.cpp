@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 // ProjectManager.cpp - engine root + project root + asset path resolution
 #include "Core/Log.h"
 #include "Core/LogStream.h"
@@ -223,8 +224,8 @@ std::string ProjectManager::DetectEngineRoot() const {
             bool isBuildDir = lower.find("out/build") != std::string::npos ||
                               lower.find("x64-release") != std::string::npos ||
                               lower.find("x64-debug") != std::string::npos;
-            if (!isBuildDir && std::filesystem::exists(
-                    p / "engine" / "shaders" / "spv")) {
+            if ((!isBuildDir && std::filesystem::exists(p / "engine" / "shaders" / "spv")) ||
+                std::filesystem::is_regular_file(p / "resources.pak")) {
                 return WithTrailingSlash(p);
             }
             const std::filesystem::path parent = p.parent_path();
@@ -237,6 +238,10 @@ std::string ProjectManager::DetectEngineRoot() const {
 
 bool ProjectManager::Initialize(int argc, char* argv[]) {
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    if (!Core::AssetIO::MountDefault("")) {
+        LOGE("[ProjectManager] Resource pack mount failed: %s", SDL_GetError());
+        return false;
+    }
     m_manifest = ProjectManifest{};
     m_engineDisplaySettings = EngineDisplaySettings{};
     m_engineRoot = "";
@@ -245,9 +250,9 @@ bool ProjectManager::Initialize(int argc, char* argv[]) {
 #ifdef __ANDROID__
     constexpr const char* marker = "mikan_runtime_2d.txt";
     SDL_PathInfo markerInfo{};
-    if (SDL_GetPathInfo(marker, &markerInfo) && markerInfo.type == SDL_PATHTYPE_FILE) {
+    if (Core::AssetIO::GetPathInfo(marker, &markerInfo) && markerInfo.type == SDL_PATHTYPE_FILE) {
         size_t length = 0;
-        std::unique_ptr<void, decltype(&SDL_free)> data(SDL_LoadFile(marker, &length), SDL_free);
+        std::unique_ptr<void, decltype(&SDL_free)> data(Core::AssetIO::LoadFile(marker, &length), SDL_free);
         if (!data) {
             LOGE("[ProjectManager] Could not read packaged runtime profile: %s", SDL_GetError());
             return false;
@@ -279,6 +284,10 @@ bool ProjectManager::Initialize(int argc, char* argv[]) {
     if (m_engineRoot.empty()) {
         LOGSTREAM(Error) << "[ProjectManager] Could not locate engine root (engine/shaders/spv).";
         m_engineRoot = "";
+    }
+    if (!m_engineRoot.empty() && !Core::AssetIO::MountDefault(m_engineRoot)) {
+        LOGE("[ProjectManager] Resource pack mount failed: %s", SDL_GetError());
+        return false;
     }
     LoadEngineDisplaySettings();
 
@@ -412,7 +421,8 @@ bool ProjectManager::SetProjectRoot(const std::string& dir) {
     m_manifest = ProjectManifest{}; // 切换项目时重置清单
 
     const std::string manifestPath = d + "project.json";
-    if (std::filesystem::exists(Utf8Path(manifestPath))) {
+    SDL_PathInfo manifestInfo{};
+    if (Core::AssetIO::GetPathInfo(manifestPath.c_str(), &manifestInfo) && manifestInfo.type == SDL_PATHTYPE_FILE) {
         LoadManifest(manifestPath);
         if (!m_manifest.valid) {
             restorePreviousProject();
@@ -479,11 +489,12 @@ std::string ProjectManager::ToProjectRelativePath(const std::string& path) const
 }
 
 void ProjectManager::LoadManifest(const std::string& manifestPath) {
-    std::ifstream in(Utf8Path(manifestPath));
-    if (!in.is_open()) return;
+    size_t size=0;
+    std::unique_ptr<void,decltype(&SDL_free)> data(Core::AssetIO::LoadFile(manifestPath.c_str(),&size),SDL_free);
+    if (!data) return;
     try {
-        nlohmann::json j;
-        in >> j;
+        const auto* begin=static_cast<const char*>(data.get());
+        nlohmann::json j=nlohmann::json::parse(begin,begin+size);
         if (j.contains("formatVersion")) {
             const auto& version = j.at("formatVersion");
             if ((!version.is_number_integer() && !version.is_number_unsigned()) ||
@@ -592,7 +603,7 @@ std::string ProjectManager::GetEngineAssetPath(const std::string& path) const {
 
 std::vector<ShaderBuildPlan::Entry> ShaderBuildPlan::Read(const std::string& path) {
     size_t size = 0;
-    std::unique_ptr<void, decltype(&SDL_free)> contents(SDL_LoadFile(path.c_str(), &size), SDL_free);
+    std::unique_ptr<void, decltype(&SDL_free)> contents(Core::AssetIO::LoadFile(path.c_str(), &size), SDL_free);
     if (!contents) return {};
 
     // The CMake recipe writes output, source, target and compiler defines as TSV.
@@ -616,6 +627,7 @@ std::vector<ShaderBuildPlan::Entry> ShaderBuildPlan::Read(const std::string& pat
 }
 
 std::string EngineConfig::GetShaderPath(const char* shaderName) {
+    if(std::string_view(shaderName).starts_with("project:"))return ProjectManager::GetInstance().ResolveAssetPath(std::string(shaderName).substr(8));
     const auto root = ProjectManager::GetInstance().GetEngineAssetPath(SHADERS_SPV_PATH);
     const std::string name(shaderName);
     if (name.find_first_of("/\\") != std::string::npos) return root + name;
@@ -807,6 +819,7 @@ bool ProjectManager::RenameProjectAsset(const std::string& oldPath,
 
 bool ProjectManager::SaveManifest() {
     if (!m_manifest.valid || m_projectRoot.empty()) return false;
+    if (Core::AssetIO::IsPacked(m_projectRoot + "project.json")) return false;
 
     try {
         std::sort(m_manifest.assets.begin(), m_manifest.assets.end());
@@ -824,8 +837,10 @@ bool ProjectManager::SaveManifest() {
             std::ifstream input(Utf8Path(m_projectRoot) / "project.json");
             if (input) {
                 const auto original = nlohmann::json::parse(input, nullptr, false);
-                if (original.is_object() && original.contains("nativeDependencies"))
-                    j["nativeDependencies"] = original.at("nativeDependencies");
+                if (original.is_object()) {
+                    for (const char* key : {"nativeDependencies", "audioCompression", "textureCompression", "assetPack", "android"})
+                        if (original.contains(key)) j[key] = original.at(key);
+                }
             }
         }
         j["formatVersion"] = kCurrentProjectFormatVersion;

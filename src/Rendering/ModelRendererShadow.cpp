@@ -24,6 +24,7 @@ void ModelRenderer::EnsureShadowPipelines(VkRenderPass shadowRenderPass)
     config.pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     config.pushConstantRange.offset = 0;
     config.pushConstantRange.size = sizeof(glm::mat4) + sizeof(glm::vec4) * 2;   // projView + lightPosRange + subMeshAlpha = 96B
+    config.extraDescriptorLayouts = {ModelRendererDetail::GetModelInstanceLayout()};
     config.vertexBindings = m_VertexBindings;
     config.vertexAttributes = m_VertexAttributes;
     if (!m_ModelData.shadowDepthPipeline.Create(shadowRenderPass, DescriptorSetCache::GetInstance().GetLayout(), config)) {
@@ -82,12 +83,13 @@ void ModelRenderer::RenderShadowDepth(VkCommandBuffer commandBuffer, int width, 
 
             const VkDescriptorSet curSet = subMesh.descriptorSet;   // 蒙皮阴影：bone UBO binding 4
             if (curSet != VK_NULL_HANDLE) {
-                vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &curSet, 1, &g_BoneDynamicOffset);
+                ModelRendererDetail::BindModelDescriptorSets(commandBuffer, layout, 1, &curSet);
             }
         
         VkDeviceSize offsets[] = {0, 0};
         VkBuffer vertexBuffers[2] = {VertexBufferForDraw(sortedIdx, offsets[0]), m_ModelData.instanceBuffer};
         vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, layout, this);
         vkCmdBindIndexBuffer(commandBuffer, subMesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(commandBuffer, subMesh.indexCount, static_cast<uint32_t>(instanceData.size()), 0, 0, 0);
     }
@@ -117,6 +119,7 @@ void ModelRenderer::EnsureCsmPipelines(VkRenderPass csmRenderPass)
     config.depthBiasConstantFactor = 2.0f;
     config.depthBiasClamp = 0.0f;
     config.depthBiasSlopeFactor = 2.0f;
+    config.extraDescriptorLayouts = {ModelRendererDetail::GetModelInstanceLayout()};
     config.vertexBindings = m_VertexBindings;
     config.vertexAttributes = m_VertexAttributes;
     if (!m_ModelData.csmDepthPipeline.Create(csmRenderPass, DescriptorSetCache::GetInstance().GetLayout(), config)) {
@@ -185,12 +188,13 @@ void ModelRenderer::RenderCsmDepth(VkCommandBuffer commandBuffer, int width, int
         vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(CsmPush), &push);
             const VkDescriptorSet curSet = subMesh.descriptorSet;   // 蒙皮阴影：bone UBO binding 4
             if (curSet != VK_NULL_HANDLE) {
-                vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &curSet, 1, &g_BoneDynamicOffset);
+                ModelRendererDetail::BindModelDescriptorSets(commandBuffer, layout, 1, &curSet);
             }
         
         VkDeviceSize offsets[] = {0, 0};
         VkBuffer vertexBuffers[2] = {VertexBufferForDraw(sortedIdx, offsets[0]), m_ModelData.instanceBuffer};
         vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, layout, this);
         vkCmdBindIndexBuffer(commandBuffer, subMesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
         vkCmdDrawIndexed(commandBuffer, subMesh.indexCount, static_cast<uint32_t>(instanceData.size()), 0, 0, 0);
     }

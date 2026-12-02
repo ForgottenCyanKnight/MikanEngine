@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/webmproject/libwebp",
+  "tag": "v1.6.0",
+  "commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
+  "archiveSha256": "93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136",
+  "usage": "Statically linked decoder only; authoring encoder is Pillow/libwebp on build host."
+}

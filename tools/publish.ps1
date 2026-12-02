@@ -160,6 +160,8 @@ if (-not $SkipGames) {
 # 4. Engine system assets + project assets next to the exe (ProjectManager auto-detects)
 if ($projectDir) {
     # Projectized publish: copy the complete engine runtime asset tree. The engine
+    $oldPack = Join-Path $OutDir 'resources.pak'
+    if (Test-Path -LiteralPath $oldPack -PathType Leaf) { Remove-Item -LiteralPath $oldPack -Force }
     # validates shader pairs at startup and scenes may opt into skybox/cloud/voxel
     # resources, so pruning engine assets here would make valid projects fragile.
     # Copy only the project folder (no games/ sources - runtime uses plugin dlls), then
@@ -170,6 +172,10 @@ if ($projectDir) {
     $projRel = "projects\$projectFolderName"
     $destProj = Join-Path $OutDir $projRel
     New-Item -ItemType Directory -Path $destProj -Force | Out-Null
+    # Reusing a publish folder must also handle changed/disabled compression.
+    Get-ChildItem -LiteralPath $destProj -Recurse -File | Where-Object {
+        $_.Name -like '*.mkaudio' -or $_.Name -like '*.mkaudio.json'
+    } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
     # Keep generated GLBs under .meta: scenes reference these runtime assets.
     robocopy $projectDir $destProj /E /XD games .git /XF *.vox *.vox.bvh *.vox.3d *.blend *.blend1 *.blend2 > $null
     if ($LASTEXITCODE -ge 8) { Write-Host "WARN: robocopy exited $LASTEXITCODE" -ForegroundColor Yellow }
@@ -179,6 +185,27 @@ if ($projectDir) {
 
     # Cook standalone surfaces; authoring VOX files never enter the package.
     & (Join-Path $PSScriptRoot 'cook_vox_assets.ps1') -SourceRoot $projectDir -DestinationRoot $destProj -ReferencedOnly
+
+    if ($projectManifest.audioCompression.enabled -eq $true) {
+        $python = if ($env:MIKAN_PYTHON) { $env:MIKAN_PYTHON } else { 'python' }
+        $audioRoot = $destProj
+        if ($projectManifest.resourceRoot) { $audioRoot = Join-Path $destProj ([string]$projectManifest.resourceRoot) }
+        & $python (Join-Path $PSScriptRoot 'cook_audio.py') `
+            --manifest (Join-Path $projectDir 'project.json') --root $audioRoot --platform windows `
+            --cache-dir (Join-Path $root 'out\audio-cache') `
+            --report (Join-Path $OutDir 'audio-compression-report.json')
+        if ($LASTEXITCODE -ne 0) { throw 'Project audio cooking failed' }
+    }
+
+    if ($null -ne $projectManifest.textureCompression) {
+        $python = if ($env:MIKAN_PYTHON) { $env:MIKAN_PYTHON } else { 'python' }
+        $textureRoot = $destProj
+        if ($projectManifest.resourceRoot) { $textureRoot = Join-Path $destProj ([string]$projectManifest.resourceRoot) }
+        & $python (Join-Path $PSScriptRoot 'cook_textures.py') --manifest (Join-Path $projectDir 'project.json') `
+            --root $textureRoot --platform windows --cache-dir (Join-Path $root 'out\texture-cache') `
+            --report (Join-Path $OutDir 'texture-compression-report.json')
+        if ($LASTEXITCODE -ne 0) { throw 'Project texture cooking failed' }
+    }
 
     # Publish-local project registry. Store a RELATIVE path (projects/<name>) so the
     # publish folder stays portable - ResolveProjectPath anchors it to the engine root
@@ -194,6 +221,15 @@ if ($projectDir) {
     }
     $registryJson = $registry | ConvertTo-Json -Depth 4
     [System.IO.File]::WriteAllText((Join-Path $OutDir "projects.json"), $registryJson, [System.Text.UTF8Encoding]::new($false))
+    if ($projectManifest.assetPack.enabled -eq $true) {
+        $python = if ($env:MIKAN_PYTHON) { $env:MIKAN_PYTHON } else { 'python' }
+        $packMode = if ($projectManifest.assetPack.encrypted -eq $false) { 'plain' } else { 'encrypted' }
+        & $python (Join-Path $PSScriptRoot 'asset_pack.py') build --root $OutDir `
+            --key-file (Join-Path $root 'out\asset-pack.key') --mode $packMode `
+            --include engine --include $projRel.Replace('\','/') --remove-sources `
+            --report (Join-Path $OutDir 'resource-pack-report.json')
+        if ($LASTEXITCODE -ne 0) { throw 'Resource pack creation failed' }
+    }
     Write-Host "Published project: $projectDir -> $destProj (games/ sources excluded)" -ForegroundColor Green
 }
 

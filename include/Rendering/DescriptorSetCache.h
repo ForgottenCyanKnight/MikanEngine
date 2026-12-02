@@ -72,7 +72,7 @@ public:
         // binding 0-3: 贴图（diffuse/normal/roughness/metallic）
         // binding 4: 骨骼蒙皮矩阵 UBO（兼容单渲染器/溢出 fallback）
         // binding 6: 跨实例共享骨骼姿态 SSBO（顶点着色器按实例索引）
-        std::array<VkDescriptorSetLayoutBinding, 7> bindings = {};
+        std::array<VkDescriptorSetLayoutBinding, 8> bindings = {};
         
         bindings[0].binding = 0;
         bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -116,6 +116,8 @@ public:
         bindings[6].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
         bindings[6].pImmutableSamplers = nullptr;
 
+        bindings[7] = {7, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr};
+
         VkDescriptorSetLayoutCreateInfo layoutInfo = {};
         layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
@@ -133,7 +135,7 @@ public:
         // bindings 0-3 and 5 are combined image samplers (five per set).
         poolSizes[0].descriptorCount = maxSets * 5;
         poolSizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;   // 骨骼蒙皮矩阵
-        poolSizes[1].descriptorCount = maxSets;
+        poolSizes[1].descriptorCount = maxSets * 2;
         poolSizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;           // 共享骨骼姿态
         poolSizes[2].descriptorCount = maxSets;
 

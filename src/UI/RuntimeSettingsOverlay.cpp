@@ -336,6 +336,7 @@ bool RuntimeSettingsOverlay::HandleClick(glm::vec2 position)
         return true;
     }
 
+    if(!ContentRect().Contains(position))return true;
     for (int row = 0; row < kRowCount; ++row) {
         if (!RowRect(row).Contains(position)) continue;
         switch (row) {
@@ -348,7 +349,7 @@ bool RuntimeSettingsOverlay::HandleClick(glm::vec2 position)
         case 6: SetTripleBuffering(!g_TripleBufferingEnabled); break;
         case 7: mikan::rt::SetNeeQualityTier(mikan::rt::NeeQualityTier((uint32_t(mikan::rt::GetNeeQualityTier())+1u)%3u)); break;
         case kOpacityRow:
-            if (IsRowFullyVisible(kOpacityRow) && OpacitySliderRect().Contains(position)) {
+            if (ContentRect().Contains(position) && OpacitySliderRect().Contains(position)) {
                 SetUIOpacityFromPosition(position.x);
             }
             break;
@@ -390,7 +391,7 @@ bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
             m_MousePressed = true;
             m_MouseDownPosition = position;
             m_MouseDownScrollOffset = m_ScrollOffset;
-            m_MouseOpacityDragging = IsRowFullyVisible(kOpacityRow) &&
+            m_MouseOpacityDragging = ContentRect().Contains(position) &&
                                      OpacitySliderRect().Contains(position);
             if (m_MouseOpacityDragging) {
                 SetUIOpacityFromPosition(position.x);
@@ -473,7 +474,7 @@ bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
             m_TouchFinger = finger;
             m_TouchDownPosition = position;
             m_TouchDownScrollOffset = m_ScrollOffset;
-            m_TouchOpacityDragging = IsRowFullyVisible(kOpacityRow) &&
+            m_TouchOpacityDragging = ContentRect().Contains(position) &&
                                      OpacitySliderRect().Contains(position);
             if (m_TouchOpacityDragging) {
                 SetUIOpacityFromPosition(position.x);
@@ -567,12 +568,11 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
                       ApplyUIOpacity(glm::vec4(0.34f, 0.35f, 0.38f, 0.84f)), 204);
     DrawText(renderer, "关闭", close.x + 23.0f, close.y + 8.0f, 22.0f, kTextPrimary, 205);
 
+    const Rect rowClip=ContentRect();
+    renderer.PushClipRect({rowClip.x,rowClip.y},{rowClip.w,rowClip.h});
     for (int row = 0; row < kRowCount; ++row) {
         const Rect rect = RowRect(row);
-        const Rect content = ContentRect();
-        // Renderer2D 没有独立 scissor；只绘制完整可见的行，避免滚动时
-        // 文本或行背景穿出标题/面板边界。
-        if (rect.y < content.y || rect.y + rect.h > content.y + content.h) continue;
+        if(rect.y+rect.h<=rowClip.y||rect.y>=rowClip.y+rowClip.h)continue;
         bool enabled = false;
         switch (row) {
         case 0: enabled = ActivePassEnabled("taa"); break;
@@ -636,6 +636,7 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
                  toggleY + 7.0f, 19.0f, kTextPrimary, 207);
     }
 
+    renderer.PopClipRect();
     const float maxScroll = MaxScrollOffset();
     if (maxScroll > 0.0f) {
         const Rect content = ContentRect();

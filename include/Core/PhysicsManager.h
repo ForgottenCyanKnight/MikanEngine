@@ -50,6 +50,10 @@ public:
         glm::vec3 rotation = glm::vec3(0.0f); // 欧拉角（度）
         glm::vec3 size = glm::vec3(1.0f);
         glm::quat orientation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f); // 四元数旋转（用于 OBB）
+        // Local collision-shape transform, independent of the body's world pose.
+        // Imported colliders frequently have an off-center pivot or a different axis.
+        glm::vec3 shapeOffset = glm::vec3(0.0f);
+        glm::quat shapeOrientation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
         float mass = 1.0f;
         bool isTrigger = false;
         float restitution = 0.5f; // 弹性系数
@@ -159,6 +163,7 @@ public:
                           const glm::vec3& halfExtents,
                           std::vector<JPH::BodyID>& outBodyIDs,
                           JPH::BodyID ignoreBodyID = JPH::BodyID()) const;
+    // Returns the first solid hit fraction in [0, 1); 1 means no hit. Sensors are ignored.
     float CastSolidRay(const glm::vec3& from, const glm::vec3& to,
                        JPH::BodyID ignoreBodyID = JPH::BodyID()) const;
     void MoveKinematic(JPH::BodyID bodyID, const glm::vec3& position, float dt);

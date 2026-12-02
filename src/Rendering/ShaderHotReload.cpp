@@ -175,7 +175,9 @@ void ShaderHotReload::CompileAllSources(const std::string& glslDir, const std::s
         const std::string stagedPath = Utf8String(commit.staged);
         std::vector<const char*> args = {compiler.c_str()};
         if (compiler == "glslc") {
-            if (entry.target == "vulkan1.2") {
+            if (entry.target == "vulkan1.0") {
+                args.insert(args.end(), {"--target-env=vulkan1.0", "--target-spv=spv1.0"});
+            } else if (entry.target == "vulkan1.2") {
                 args.push_back("--target-env=vulkan1.2");
             } else {
                 args.insert(args.end(), {"--target-env=vulkan1.1", "--target-spv=spv1.3"});

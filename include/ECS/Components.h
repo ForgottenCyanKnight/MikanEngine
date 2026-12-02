@@ -555,6 +555,9 @@ struct MIKAN_API Canvas2DComponent {
     float layer = 0.0f;               // 画布渲染层
     bool respectSafeArea = false;
     bool scaleWithViewport = false;   // width/height define the reference resolution.
+    // Layout/serialization/gizmos remain engine-owned; the module draws and
+    // hit-tests this canvas using the same live ECS node geometry.
+    bool moduleRendering = false;
 };
 
 // 2D 精灵组件（Canvas2D 渲染：isUI=false 世界层/玩法，isUI=true 屏幕层/UI）
@@ -586,6 +589,15 @@ struct MIKAN_API Sprite2DComponent {
     float labelFontSize = 0.0f;   // 0 = 自动（按钮高度的 30%）
     glm::vec4 labelColor = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
     std::function<void()> onClick;  // 点击回调（按下瞬间触发；运行时绑定，不序列化）
+};
+
+// Geometry comes from the same Sprite/Text/Button layout used by the editor.
+// Empty painter allows clipping/raycast configuration on native UI containers.
+struct MIKAN_API UiWidgetComponent {
+    std::string painter;
+    bool clipSelf=false;
+    bool clipChildren=false;
+    bool raycastTarget=true;
 };
 
 // 2D 按钮组件（独立 ECS 组件：填充矩形 + 文字 + 点击回调）

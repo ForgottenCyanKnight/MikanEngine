@@ -1,4 +1,5 @@
 #include "PreviewModelRenderer.h"
+#include "../Rendering/ModelRendererInternals.h"
 #include "EngineGlobal.h"
 #include "EngineConfig.h"
 #include "EditorManager.h"
@@ -10,6 +11,7 @@ void PreviewModelRenderer::Init(VkRenderPass renderPass) {
         return;
     }
     
+    ModelRendererDetail::EnsureSharedBonePalette();
     CreatePipeline(renderPass);
     CreateUniformBuffer();
     CreateInstanceBuffer(100);
@@ -23,9 +25,10 @@ void PreviewModelRenderer::CreatePipeline(VkRenderPass renderPass) {
     config.cullMode = VK_CULL_MODE_BACK_BIT;
     config.colorAttachmentCount = 1;
     config.usePushConstants = true;
-    config.pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    config.pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     config.pushConstantRange.offset = 0;
-    config.pushConstantRange.size = sizeof(ModelUniformData);
+    config.pushConstantRange.size = 64;
+    config.extraDescriptorLayouts = {ModelRendererDetail::GetModelInstanceLayout()};
     
     VkVertexInputBindingDescription vertexBindingDesc = {};
     vertexBindingDesc.binding = 0;
@@ -37,7 +40,7 @@ void PreviewModelRenderer::CreatePipeline(VkRenderPass renderPass) {
     instanceBindingDesc.binding = 1;
     instanceBindingDesc.stride = sizeof(ModelInstanceData);
     instanceBindingDesc.inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
-    config.vertexBindings.push_back(instanceBindingDesc);
+    // Instance data is supplied by the same SSBO path as ModelRenderer.
     
     std::vector<VkVertexInputAttributeDescription> attrDescs;
     
@@ -47,13 +50,6 @@ void PreviewModelRenderer::CreatePipeline(VkRenderPass renderPass) {
     attrDescs.push_back({3, 0, VK_FORMAT_R8G8B8A8_SNORM, offsetof(Vertex, Tangent)});   // 压缩：xyz+w 手性
     // location 4: Bitangent 已移除（压缩顶点不再存储；shader 推导）
     
-    attrDescs.push_back({5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, model)});
-    attrDescs.push_back({6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, model) + 16});
-    attrDescs.push_back({7, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, model) + 32});
-    attrDescs.push_back({8, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, model) + 48});
-    attrDescs.push_back({9, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, albedoColor)});
-    attrDescs.push_back({10, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, materialData)});
-    attrDescs.push_back({11, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(ModelInstanceData, textureFlags)});
     
     config.vertexAttributes = attrDescs;
 

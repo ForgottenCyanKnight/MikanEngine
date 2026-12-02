@@ -1,0 +1,85 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x=64,local_size_y=1) in;
+bool clearForLiquid(ivec2 p,uint type) {
+    uint t=typeOf(snapshot[uint(p.y)*pc.width+uint(p.x)]);
+    return t==0u || t==type || gasType(t);
+}
+bool supported(ivec2 p) {
+    if(p.y+1>=int(pc.height))return false;
+    uint t=typeOf(snapshot[uint(p.y+1)*pc.width+uint(p.x)]);
+    return t!=0u && !gasType(t);
+}
+void main() {
+    uvec2 p=gl_GlobalInvocationID.xy;uint stride=pc.extentX;
+    if(stride==0u) {
+        // Each invocation owns one complete column. Collapse liquid vacancies
+        // bottom-up so pressure-relieving lateral outflow does not wait for a
+        // bubble to random-walk through hundreds of occupied cells.
+        if(p.x>=pc.width || p.y!=0u)return;
+        int hole=-1;
+        for(int y=int(pc.height)-2;y>=1;--y) {
+            uint index=uint(y)*pc.width+p.x,value=cells[index],type=typeOf(value);
+            if(type==0u) {if(hole<0)hole=y;continue;}
+            if(!liquidType(type)) {hole=-1;continue;}
+            if(hole<0)continue;
+            vec2 velocity=windAt(ivec2(p.x,y))+3.*forceAt(vec2(p.x,y));
+            if(velocity.y < -2.) {hole=-1;continue;}
+            float rate=clamp(pc.dt*60.,0.,2.)*(type==9u?.25:1.);
+            uint noise=hash32(p.x ^ pc.tick ^ pc.seed);
+            int allowance=int(floor(rate))+int(float(noise&65535u)/65536.<fract(rate));
+            if(allowance==0)continue;
+            int target=min(hole,y+allowance);
+            cells[uint(target)*pc.width+p.x]=value;cells[index]=0u;
+            if(target==hole)--hole;
+        }
+        return;
+    }
+    if(p.x+stride>=pc.width || p.y!=0u) return;
+    uint i=p.x,j=i+stride;
+    uint salt=pc.seed^(pc.tick*747796405u)^stride;
+    uint priority=hash32(i^salt);
+    if(priority<=hash32((i-stride)^salt)||priority<=hash32((i+stride)^salt))return;
+    // A winning edge owns BOTH complete columns. Compare connected liquid
+    // surface heights and exchange a bounded amount of material from the high
+    // column to the low column. This transmits a head difference without a
+    // vacancy having to random-walk through the entire depth of a full pool.
+    uint types[4]=uint[4](2u,4u,9u,11u);
+    int topA[4],topB[4],bottomA[4],bottomB[4];
+    for(int k=0;k<4;++k)topA[k]=topB[k]=bottomA[k]=bottomB[k]=-1;
+    for(int y=int(pc.height)-2;y>=1;--y) {
+        uint a=typeOf(cells[uint(y)*pc.width+i]),b=typeOf(cells[uint(y)*pc.width+j]);
+        int ka=a==2u?0:(a==4u?1:(a==9u?2:(a==11u?3:-1)));
+        int kb=b==2u?0:(b==4u?1:(b==9u?2:(b==11u?3:-1)));
+        if(ka>=0 && (bottomA[ka]<0 || topA[ka]==y+1)) {
+            if(bottomA[ka]<0)bottomA[ka]=y;topA[ka]=y;
+        }
+        if(kb>=0 && (bottomB[kb]<0 || topB[kb]==y+1)) {
+            if(bottomB[kb]<0)bottomB[kb]=y;topB[kb]=y;
+        }
+    }
+    for(int k=0;k<4;++k) {
+        if(bottomA[k]<0 && bottomB[k]<0)continue;
+        int bottom=bottomA[k]<0?bottomB[k]:(bottomB[k]<0?bottomA[k]:min(bottomA[k],bottomB[k]));
+        int a=topA[k]<0?bottom+1:topA[k],b=topB[k]<0?bottom+1:topB[k];
+        if(abs(a-b)<2)continue;
+        bool connected=true;
+        for(uint x=i;x<=j;++x) {
+            ivec2 q=ivec2(int(x),bottom);
+            if(!clearForLiquid(q,types[k])||!supported(q)){connected=false;break;}
+        }
+        if(!connected)continue;
+        uint from=a<b?i:j,to=a<b?j:i;
+        int source=min(a,b),target=max(a,b)-1;
+        float rate=clamp(pc.dt*60.,0.,2.)*(types[k]==9u?.25:1.);
+        uint noise=hash32(priority ^ uint(k)*1911520717u);
+        int allowance=int(floor(rate))+int(float(noise&65535u)/65536.<fract(rate));
+        int amount=min(abs(a-b)/2,allowance);
+        for(int n=0;n<amount;++n) {
+            uint src=uint(source+n)*pc.width+from,dst=uint(target-n)*pc.width+to;
+            if(typeOf(cells[src])!=types[k] || typeOf(cells[dst])!=0u)break;
+            cells[dst]=cells[src];cells[src]=0u;
+        }
+    }
+}

@@ -24,6 +24,9 @@ private:
         float defaultGain = 1.0f;         // SetVolume 记录的默认增益
         size_t nextSlot = 0;              // round-robin 分配游标
         bool streaming = false;
+        bool paused = false;
+        std::vector<bool> pausedSlots; // Only resume voices that were active before this entry was paused.
+        double importedLengthSeconds = 0; // Cooked metadata for callback Vorbis decoders.
     };
 
     static AudioManager* instance;
@@ -60,7 +63,8 @@ public:
     bool IsSuspended() const { return m_suspended; }
     void Shutdown();
 
-    // 加载音频(WAV/MP3/OGG/FLAC)并预创建实例池; 同名重载会替换旧音效
+    // 加载音频(WAV/MP3/OGG/FLAC)并预创建实例池; 同名重载会替换旧音效。
+    // 打包音频优先读取 <filePath>.mkaudio，调用方仍使用原始资源路径。
     bool LoadAudio(const std::string& name, const std::string& filePath);
     // Long music keeps one streamed decoder/voice instead of a decoded SFX pool.
     bool LoadMusic(const std::string& name, const std::string& filePath);
@@ -68,11 +72,14 @@ public:
     // 播放: volume 0-1(实时生效), loop=true 无缝循环; 多实例自动分配, 全忙时替换最旧
     bool PlayAudio(const std::string& name, float volume = 1.0f, bool loop = false);
     void StopAudio(const std::string& name); // 停止该音效全部实例
+    // Entry-local pause/resume preserves decoder cursors and leaves unrelated
+    // editor/project voices running. StopAudio clears pending resume voices.
+    bool SetPaused(const std::string& name, bool paused);
     void StopAll();
     bool SetVolume(const std::string& name, float volume); // 即时生效 + 记录为默认
     bool IsPlaying(const std::string& name); // 任一实例正在播放
     struct PlaybackState {
-        bool loaded = false, playing = false, looping = false, streaming = false;
+        bool loaded = false, playing = false, looping = false, streaming = false, paused = false;
         size_t voiceCount = 0, activeVoices = 0;
         float volume = 0;
         double cursorSeconds = 0, lengthSeconds = 0;

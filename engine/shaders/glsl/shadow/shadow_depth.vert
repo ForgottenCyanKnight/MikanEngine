@@ -16,15 +16,9 @@ layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec4 inNormal;
 layout(location = 2) in vec2 inTexCoord;
 layout(location = 3) in vec4 inTangent;
-layout(location = 16) in uvec4 inBoneIDs;
-layout(location = 17) in vec4 inBoneWeights;
+layout(location = 4) in uvec4 inBoneIDs;
+layout(location = 5) in vec4 inBoneWeights;
 
-layout(location = 5) in mat4 inModel;
-layout(location = 9) in mat4 inPrevModel;
-layout(location = 13) in vec4 inAlbedoColor;
-layout(location = 14) in vec4 inMaterialData;
-layout(location = 15) in vec4 inTextureFlags;
-layout(location = 18) in uvec4 inSkinData;    // shared palette base + enable flag
 
 layout(location = 0) out vec3 vWorldPos;
 layout(location = 1) out vec2 vTexCoord;
@@ -34,6 +28,18 @@ layout(location = 2) flat out vec4 vTextureFlags;
 #define MAX_BONES 256
 layout(binding = 4) uniform BoneMatricesUBO { mat4 bones[MAX_BONES]; } boneData;
 layout(std430, binding = 6) readonly buffer SharedBonePaletteBuffer { mat4 bones[]; } sharedBoneData;
+
+
+struct ModelInstance {
+ mat4 model;mat4 prevModel;vec4 albedoColor;vec4 materialData;vec4 textureFlags;uvec4 skinData;
+};
+layout(std430, set = 1, binding = 0) readonly buffer ModelInstances {ModelInstance instances[];};
+#define inModel instances[gl_InstanceIndex].model
+#define inPrevModel instances[gl_InstanceIndex].prevModel
+#define inAlbedoColor instances[gl_InstanceIndex].albedoColor
+#define inMaterialData instances[gl_InstanceIndex].materialData
+#define inTextureFlags instances[gl_InstanceIndex].textureFlags
+#define inSkinData instances[gl_InstanceIndex].skinData
 
 void main() {
     vec3 skinPos = inPosition;

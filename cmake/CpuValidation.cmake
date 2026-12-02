@@ -55,10 +55,26 @@ set(SDL_JOYSTICK OFF CACHE BOOL "" FORCE)
 set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
 set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
 add_subdirectory(dependencies/SDL3 EXCLUDE_FROM_ALL)
+include("${PROJECT_SOURCE_DIR}/cmake/AssetIO.cmake")
+mikan_add_asset_io("${PROJECT_SOURCE_DIR}" SDL3-static)
+
+# Exercise the real PNG fallback and independent WebP decoder without a GPU.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_VENDORED ON CACHE BOOL "" FORCE)
+set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
+foreach(format AVIF JXL TIF WEBP)
+    set(SDLIMAGE_${format} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDLIMAGE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLIMAGE_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(dependencies/SDL3_image EXCLUDE_FROM_ALL)
+include("${PROJECT_SOURCE_DIR}/cmake/ImageIO.cmake")
+mikan_add_image_io("${PROJECT_SOURCE_DIR}" SDL3-static SDL3_image::SDL3_image-static)
 
 add_library(MikanCpuCore STATIC src/Core/ProjectManager.cpp src/Core/Log.cpp src/Core/JobSystem.cpp
     src/Core/Physics2DManager.cpp src/Core/RuntimeCapabilities.cpp)
 target_link_libraries(MikanCpuCore PUBLIC MikanCpuHeaders SDL3::SDL3-static Threads::Threads Box2D)
+target_link_libraries(MikanCpuCore PUBLIC MikanAssetIO)
 
 add_library(MikanCpuImGui STATIC dependencies/imgui/imgui.cpp
     dependencies/imgui/imgui_draw.cpp dependencies/imgui/imgui_tables.cpp
@@ -99,6 +115,8 @@ function(mikan_cpu_test target source)
 endfunction()
 
 mikan_cpu_test(MikanFrameVertexArena2DTests tests/FrameVertexArena2DTests.cpp)
+mikan_cpu_test(MikanClipStack2DTests tests/ClipStack2DTests.cpp)
+mikan_cpu_test(MikanLightField2DTests tests/LightField2DTests.cpp)
 mikan_cpu_test(MikanSpriteClipPlayerTests tests/SpriteClipPlayerTests.cpp)
 
 mikan_cpu_test(MikanAnimationTimelineTests tests/AnimationTimelineTests.cpp)
@@ -119,12 +137,14 @@ mikan_cpu_test(MikanAudioMusicPlaybackTests tests/AudioMusicPlaybackTests.cpp)
 target_sources(MikanAudioMusicPlaybackTests PRIVATE src/Core/AudioManager.cpp src/StbVorbis.c src/Core/Log.cpp)
 target_include_directories(MikanAudioMusicPlaybackTests PRIVATE include/Core)
 target_link_libraries(MikanAudioMusicPlaybackTests PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(MikanAudioMusicPlaybackTests PRIVATE MikanAssetIO)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     mikan_cpu_test(MikanAudioAssetVfsTests tests/AudioAssetVfsTests.cpp SDL3::SDL3-static Threads::Threads ${CMAKE_DL_LIBS})
     target_sources(MikanAudioAssetVfsTests PRIVATE src/Core/AudioManager.cpp src/StbVorbis.c src/Core/Log.cpp)
     target_include_directories(MikanAudioAssetVfsTests PRIVATE include/Core)
     target_compile_definitions(MikanAudioAssetVfsTests PRIVATE MIKAN_AUDIO_SDL_VFS=1)
     target_link_options(MikanAudioAssetVfsTests PRIVATE "-Wl,--wrap=SDL_IOFromFile")
+    target_link_libraries(MikanAudioAssetVfsTests PRIVATE MikanAssetIO)
 endif()
 
 mikan_cpu_test(MikanInputPointerTests tests/InputPointerTests.cpp MikanCpuCore)
@@ -163,6 +183,26 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 find_package(Python3 COMPONENTS Interpreter)
 if(BUILD_TESTING AND Python3_Interpreter_FOUND)
+    mikan_cpu_executable(MikanImageIOTests tests/ImageIOTests.cpp MikanImageIO)
+    add_test(NAME texture_compression COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/tests/TextureCompressionTests.py $<TARGET_FILE:MikanImageIOTests>)
+    set_tests_properties(texture_compression PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77)
+    mikan_cpu_executable(MikanAssetPackTests tests/AssetPackTests.cpp MikanAssetIO)
+    add_test(NAME asset_pack COMMAND ${Python3_EXECUTABLE}
+        ${PROJECT_SOURCE_DIR}/tests/AssetPackTests.py $<TARGET_FILE:MikanAssetPackTests>)
+    set_tests_properties(asset_pack PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    find_program(MIKAN_FFMPEG ffmpeg)
+    find_program(MIKAN_FFPROBE ffprobe)
+    if(MIKAN_FFMPEG AND MIKAN_FFPROBE)
+        set(audio_test_args --desktop-test $<TARGET_FILE:MikanAudioMusicPlaybackTests>)
+        if(TARGET MikanAudioAssetVfsTests)
+            list(APPEND audio_test_args --vfs-test $<TARGET_FILE:MikanAudioAssetVfsTests>)
+        endif()
+        add_test(NAME audio_compression COMMAND ${Python3_EXECUTABLE}
+            ${PROJECT_SOURCE_DIR}/tests/AudioCompressionTests.py
+            --ffmpeg ${MIKAN_FFMPEG} --ffprobe ${MIKAN_FFPROBE} ${audio_test_args})
+        set_tests_properties(audio_compression PROPERTIES TIMEOUT 120)
+    endif()
     add_test(NAME vox_public_models COMMAND ${Python3_EXECUTABLE}
         ${PROJECT_SOURCE_DIR}/tests/VoxPublicModelsTests.py $<TARGET_FILE:MikanVoxModelStats>
         ${PROJECT_SOURCE_DIR}/tests/fixtures/vox-mit ${CMAKE_CURRENT_BINARY_DIR}/vox-models-report.json)
@@ -182,3 +222,6 @@ mikan_cpu_test(MikanRoguelikeTests tests/RoguelikeTests.cpp)
 if(EXISTS "${PROJECT_SOURCE_DIR}/examples/RoguelikeCoreDemo.cpp")
     mikan_cpu_executable(MikanRoguelikeDemo examples/RoguelikeCoreDemo.cpp)
 endif()
+
+mikan_cpu_test(MikanModelTlasValidationTests tests/ModelTlasValidationTests.cpp)
+target_include_directories(MikanModelTlasValidationTests PRIVATE "${PROJECT_SOURCE_DIR}/src")

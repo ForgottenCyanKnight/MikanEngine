@@ -42,6 +42,12 @@ add_subdirectory("${MIKAN_HARMONY_ASSIMP_SOURCE_DIR}" assimp EXCLUDE_FROM_ALL)
 
 # The SDL HarmonyOS host loads libmain.so and resolves the application callbacks.
 add_library(main SHARED ${MIKAN_MOBILE_RUNTIME_SOURCES})
+include("${PROJECT_ROOT}/cmake/AssetIO.cmake")
+mikan_add_asset_io("${PROJECT_ROOT}" SDL3-shared)
+target_link_libraries(main PRIVATE MikanAssetIO)
+include("${PROJECT_ROOT}/cmake/ImageIO.cmake")
+mikan_add_image_io("${PROJECT_ROOT}" SDL3-shared SDL3_image::SDL3_image-static)
+target_link_libraries(main PRIVATE MikanImageIO)
 target_compile_definitions(main PRIVATE
     MIKAN_OPENHARMONY=1 DISABLE_RAY_TRACING=1 MIKAN_ENABLE_NRD=0
     JPH_DEBUG_RENDERER=0 JPH_PROFILE_ENABLED=0

@@ -1,4 +1,5 @@
 #include "ModelRenderer.h"
+#include "ModelRendererInternals.h"
 #include "Rendering/ModelIndirectRenderer.h"
 #include "Core/RenderGlobals.h"
 #include "Core/Log.h"
@@ -42,11 +43,12 @@ void ModelRenderer::CreatePipeline(VkRenderPass renderPass)
     config.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     // z-prepass 关闭时（g_EnableZPrepass=false）几何 pass 恢复写深度（深度附件无预填）。
     // ⚠️ 运行时切换 g_EnableZPrepass 需重启引擎（管线创建时固化）；BLEND 半透明不受影响（不写深度语义一致）。
-    config.depthWrite = !g_EnableZPrepass;
+    config.depthWrite = g_UseSeparateMrtRenderPass || !g_EnableZPrepass;
     config.usePushConstants = true;
     config.pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
     config.pushConstantRange.offset = 0;
-    config.pushConstantRange.size = sizeof(ModelUniformData) + 64;
+    config.pushConstantRange.size = 64;
+    config.extraDescriptorLayouts = {ModelRendererDetail::GetModelInstanceLayout()};
     
     VkVertexInputBindingDescription vertexBindingDesc = {};
     vertexBindingDesc.binding = 0;
@@ -58,7 +60,7 @@ void ModelRenderer::CreatePipeline(VkRenderPass renderPass)
     instanceBindingDesc.binding = 1;
     instanceBindingDesc.stride = sizeof(ModelInstanceData);
     instanceBindingDesc.inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
-    config.vertexBindings.push_back(instanceBindingDesc);
+    // Instance storage is fetched through set 1, not vertex attributes.
     
     std::vector<VkVertexInputAttributeDescription> attrDescs;
     
@@ -90,64 +92,10 @@ void ModelRenderer::CreatePipeline(VkRenderPass renderPass)
     tangentAttr.offset = offsetof(Vertex, Tangent);
     attrDescs.push_back(tangentAttr);
     
-    // location 4: Bitangent 已移除（压缩顶点不再存储；shader 由 cross(normal, tangent.xyz)*tangent.w 推导）
-    
-    // Instance attributes (location 5-8: model matrix)
-    for (int i = 0; i < 4; i++) {
-        VkVertexInputAttributeDescription modelAttr = {};
-        modelAttr.binding = 1;
-        modelAttr.location = 5 + i;
-        modelAttr.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-        modelAttr.offset = offsetof(ModelInstanceData, model) + sizeof(glm::vec4) * i;
-        attrDescs.push_back(modelAttr);
-    }
-    
-    // location 9-12: prevModel matrix (mat4)
-    for (int i = 0; i < 4; i++) {
-        VkVertexInputAttributeDescription prevModelAttr = {};
-        prevModelAttr.binding = 1;
-        prevModelAttr.location = 9 + i;
-        prevModelAttr.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-        prevModelAttr.offset = offsetof(ModelInstanceData, prevModel) + sizeof(glm::vec4) * i;
-        attrDescs.push_back(prevModelAttr);
-    }
-    
-    // location 13: albedoColor (vec4)
-    VkVertexInputAttributeDescription albedoColorAttr = {};
-    albedoColorAttr.binding = 1;
-    albedoColorAttr.location = 13;
-    albedoColorAttr.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-    albedoColorAttr.offset = offsetof(ModelInstanceData, albedoColor);
-    attrDescs.push_back(albedoColorAttr);
-    
-    // location 14: materialData (vec4) - metallic, roughness, ao, useAlbedoTexture
-    VkVertexInputAttributeDescription materialDataAttr = {};
-    materialDataAttr.binding = 1;
-    materialDataAttr.location = 14;
-    materialDataAttr.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-    materialDataAttr.offset = offsetof(ModelInstanceData, materialData);
-    attrDescs.push_back(materialDataAttr);
-    
-    // location 15: textureFlags (vec4) - useNormalTexture, padding...
-    VkVertexInputAttributeDescription textureFlagsAttr = {};
-    textureFlagsAttr.binding = 1;
-    textureFlagsAttr.location = 15;
-    textureFlagsAttr.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-    textureFlagsAttr.offset = offsetof(ModelInstanceData, textureFlags);
-    attrDescs.push_back(textureFlagsAttr);
-
-    // location 18: shared skinning palette base + enable flag
-    VkVertexInputAttributeDescription skinDataAttr = {};
-    skinDataAttr.binding = 1;
-    skinDataAttr.location = 18;
-    skinDataAttr.format = VK_FORMAT_R32G32B32A32_UINT;
-    skinDataAttr.offset = offsetof(ModelInstanceData, skinData);
-    attrDescs.push_back(skinDataAttr);
-    
     // location 16: BoneIDs (u8vec4) - 骨骼蒙皮（无骨骼模型全 0xFF/weight=0，shader clamp 跳过）
     VkVertexInputAttributeDescription boneIdsAttr = {};
     boneIdsAttr.binding = 0;
-    boneIdsAttr.location = 16;
+    boneIdsAttr.location = 4;
     boneIdsAttr.format = VK_FORMAT_R8G8B8A8_UINT;   // 压缩：uint8 ×4
     boneIdsAttr.offset = offsetof(Vertex, BoneIDs);
     attrDescs.push_back(boneIdsAttr);
@@ -155,7 +103,7 @@ void ModelRenderer::CreatePipeline(VkRenderPass renderPass)
     // location 17: BoneWeights (vec4) - UNORM 驱动自动归一化 0..1
     VkVertexInputAttributeDescription boneWeightsAttr = {};
     boneWeightsAttr.binding = 0;
-    boneWeightsAttr.location = 17;
+    boneWeightsAttr.location = 5;
     boneWeightsAttr.format = VK_FORMAT_R8G8B8A8_UNORM;   // 压缩：uint8 量化 0-255
     boneWeightsAttr.offset = offsetof(Vertex, BoneWeights);
     attrDescs.push_back(boneWeightsAttr);
@@ -165,6 +113,8 @@ void ModelRenderer::CreatePipeline(VkRenderPass renderPass)
     m_VertexBindings = config.vertexBindings;
     m_VertexAttributes = config.vertexAttributes;
 
+    attrDescs.push_back({6,0,VK_FORMAT_R16G16_SFLOAT,offsetof(Vertex,LightmapUV)});
+    config.vertexAttributes=attrDescs;
     if (!m_ModelData.pipeline.Create(renderPass, descriptorLayout, config)) {
         return;
     }
@@ -183,10 +133,10 @@ void ModelRenderer::CreatePipeline(VkRenderPass renderPass)
             PipelineConfig indirect = config;
             indirect.vertShader = "model_indirect.vert.spv";
             indirect.extraDescriptorLayouts = {layout};
-            indirect.vertexBindings[1].stride = sizeof(uint32_t);
+            indirect.vertexBindings.push_back({1, sizeof(uint32_t), VK_VERTEX_INPUT_RATE_INSTANCE});
             indirect.vertexAttributes.clear();
             for (const auto& attr : attrDescs)
-                if (attr.binding == 0 && attr.location < 4) indirect.vertexAttributes.push_back(attr);
+                if (attr.binding == 0 && (attr.location < 4 || attr.location == 6)) indirect.vertexAttributes.push_back(attr);
             indirect.vertexAttributes.push_back({5, 1, VK_FORMAT_R32_UINT, 0});
             m_ModelData.indirectPipeline.Create(renderPass, descriptorLayout, indirect);
             indirect.cullMode = VK_CULL_MODE_NONE;

@@ -1,5 +1,6 @@
 #include "Editor/ToolbarWindow.h"
 #include "Editor/EditorManager.h"
+#include "Editor/GameViewWindow.h"
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 
@@ -8,6 +9,7 @@
 #include "SceneSerializer.h"
 #include "Core/ProjectManager.h"
 #include "Core/Log.h"
+#include "UI/UiDocument.h"
 #include "Core/Utf8Path.h"
 #include "Core/TerrainPaintPersistence.h"
 #include <filesystem>
@@ -37,6 +39,7 @@ std::string ToolbarWindow::GetActiveScenePath() const {
 }
 
 bool ToolbarWindow::SaveActiveScene() {
+    if(m_isGameRunning){LOGW("[Toolbar] Stop play mode before saving authored content");return false;}
     const std::string path = GetActiveScenePath();
     if (path.empty()) {
         LOGE("[Toolbar] 保存失败：未选择项目，或 project.json 未声明 scene");
@@ -60,6 +63,15 @@ bool ToolbarWindow::SaveActiveScene() {
         }
     }
 
+    // Ctrl+S is a project authoring save: include linked UI documents, rather
+    // than silently saving only their references and losing widget edits.
+    for(const auto root:ECS::SceneECS::GetInstance().GetRootEntities()) {
+        const auto reference=UI::GetUiDocumentPath(root);if(reference.empty())continue;
+        std::string error;
+        if(!UI::SaveUiDocument(root,ProjectManager::GetInstance().ResolveAssetPath(reference),&error)){
+            LOGE("[Toolbar] UI save failed: %s",error.c_str());return false;
+        }
+    }
     ECS::SceneSerializer serializer;
     if (!serializer.SaveScene(path)) {
         LOGE("[Toolbar] 场景保存失败: %s", path.c_str());
@@ -125,6 +137,7 @@ void ToolbarWindow::Render() {
         if (ImGui::Button(Tr("播放"), fitSize("播放"))) {
             m_isGameRunning = true;
             m_isGamePaused = false;
+            GameViewWindow::GetInstance().RequestFocus();
             LOGI("运行游戏");
         }
         ImGui::EndDisabled();

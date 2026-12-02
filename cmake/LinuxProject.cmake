@@ -81,6 +81,7 @@ set_target_properties(MikanEngine PROPERTIES BUILD_RPATH_USE_ORIGIN ON INSTALL_R
 configure_file("${CMAKE_CURRENT_LIST_DIR}/ValidateLinuxProjectInstall.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/ValidateLinuxProjectInstall.cmake" @ONLY)
 install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/ValidateLinuxProjectInstall.cmake" COMPONENT MikanProject)
+install(CODE [[file(REMOVE "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/resources.pak")]] COMPONENT MikanProject)
 install(TARGETS MikanEngine Game RUNTIME DESTINATION . COMPONENT MikanProject
     LIBRARY DESTINATION . COMPONENT MikanProject)
 if(TARGET MikanProjectGame)
@@ -132,8 +133,48 @@ endif()
 # Match the exact source subtree, including a nested custom codeRoot.
 string(REGEX REPLACE "([][+.*()^$?|\\\\])" "\\\\\\1" code_pattern "${project_dir}/${code_root}")
 string(REGEX REPLACE "([][+.*()^$?|\\\\])" "\\\\\\1" code_real_pattern "${code_dir}")
+install(CODE [[
+    # Remove generated audio from a previous install even when compression is
+    # now disabled. The source assets are copied back by the following rule.
+    file(GLOB_RECURSE old_audio
+        "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/projects/game/*.mkaudio"
+        "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/projects/game/*.mkaudio.json")
+    if(old_audio)
+        file(REMOVE ${old_audio})
+    endif()
+]] COMPONENT MikanProject)
 install(DIRECTORY "${project_dir}/" DESTINATION projects/game COMPONENT MikanProject
     REGEX "^(${code_pattern}|${code_real_pattern})(/|$)" EXCLUDE PATTERN ".git" EXCLUDE)
+
+# The codec tool only touches the copied resource tree at install/package time.
+string(JSON audio_enabled ERROR_VARIABLE no_audio_compression GET "${manifest}" audioCompression enabled)
+if(NOT no_audio_compression)
+    string(JSON audio_enabled_type TYPE "${manifest}" audioCompression enabled)
+    if(NOT audio_enabled_type STREQUAL "BOOLEAN")
+        message(FATAL_ERROR "audioCompression.enabled must be boolean")
+    endif()
+endif()
+if(NOT no_audio_compression AND audio_enabled)
+    find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
+    mikan_project_string(resourceRoot "." audio_resource_root)
+    if(IS_ABSOLUTE "${audio_resource_root}" OR audio_resource_root MATCHES "(^|[/\\\\])\\.\\.([/\\\\]|$)")
+        message(FATAL_ERROR "Audio resourceRoot must stay inside the project")
+    endif()
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/CookLinuxProjectAudio.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/CookLinuxProjectAudio.cmake" @ONLY)
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/CookLinuxProjectAudio.cmake" COMPONENT MikanProject)
+endif()
+string(JSON texture_config ERROR_VARIABLE no_texture_config GET "${manifest}" textureCompression)
+if(NOT no_texture_config)
+    find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
+    mikan_project_string(resourceRoot "." texture_resource_root)
+    if(IS_ABSOLUTE "${texture_resource_root}" OR texture_resource_root MATCHES "(^|[/\\\\])\\.\\.([/\\\\]|$)")
+        message(FATAL_ERROR "Texture resourceRoot must stay inside the project")
+    endif()
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/CookLinuxProjectTextures.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/CookLinuxProjectTextures.cmake" @ONLY)
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/CookLinuxProjectTextures.cmake" COMPONENT MikanProject)
+endif()
 install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION . COMPONENT MikanProject)
 
@@ -144,10 +185,23 @@ string(JSON license_count LENGTH "${licenses}" files)
 math(EXPR last_license "${license_count} - 1")
 foreach(index RANGE ${last_license})
     string(JSON component GET "${licenses}" files ${index} component)
-    if(component MATCHES "^(imgui|JoltPhysics|msdfgen|SDL3|SDL3_image|meshoptimizer|zlib|tinyxml2|stb|json|vma|vulkan|Saba|Box2D|GLM|miniaudio|FastNoiseLite|assimp-headers|Falcor|STBN)$"
+    if(component MATCHES "^(imgui|JoltPhysics|msdfgen|SDL3|SDL3_image|meshoptimizer|zlib|mbedtls|libwebp|tinyxml2|stb|json|vma|vulkan|Saba|Box2D|GLM|miniaudio|FastNoiseLite|assimp-headers|Falcor|STBN)$"
        OR (MIKAN_ENABLE_NRD AND component MATCHES "^(NRD|ShaderMake|MathLib)$"))
         string(JSON path GET "${licenses}" files ${index} path)
         get_filename_component(subdir "${path}" DIRECTORY)
         install(FILES "${license_dir}/${path}" DESTINATION "dependencies/${subdir}" COMPONENT MikanProject)
     endif()
 endforeach()
+
+string(JSON pack_enabled ERROR_VARIABLE no_pack GET "${manifest}" assetPack enabled)
+if(NOT no_pack AND pack_enabled)
+    find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
+    string(JSON pack_encrypted ERROR_VARIABLE no_encryption GET "${manifest}" assetPack encrypted)
+    set(pack_mode plain)
+    if(no_encryption OR pack_encrypted)
+        set(pack_mode encrypted)
+    endif()
+    configure_file("${CMAKE_CURRENT_LIST_DIR}/PackageLinuxAssetPack.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/PackageLinuxAssetPack.cmake" @ONLY)
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/PackageLinuxAssetPack.cmake" COMPONENT MikanProject)
+endif()

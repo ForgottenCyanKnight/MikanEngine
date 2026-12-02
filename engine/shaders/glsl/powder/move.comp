@@ -1,0 +1,89 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+layout(local_size_x=8, local_size_y=8) in;
+
+bool fixedCell(uint v) { return fixedType(typeOf(v)); }
+int density(uint v) {
+    uint t=typeOf(v);
+    if(t==1u || t==13u) return t==1u?30:24;
+    if(t==2u || t==11u) return 20;
+    if(t==4u) return 10;
+    if(t==9u) return 35;
+    if(gasType(t)) return -10;
+    return 0;
+}
+bool liquid(uint v) { return liquidType(typeOf(v)); }
+bool gas(uint v) { return gasType(typeOf(v)); }
+void swapCell(inout uint a,inout uint b) { uint t=a;a=b;b=t; }
+float mobility(uint t) { return gasType(t)?12.:(t==1u?2.5:(t==13u?5.:2.)); }
+void transport(inout uint a,inout uint b,ivec2 direction,vec2 velocity,uint random) {
+    if(fixedCell(a)||fixedCell(b))return;
+    uint ta=typeOf(a),tb=typeOf(b);
+    float score=direction.y>0?float(density(a)-density(b)):0.;
+    if((ta==0u)!=(tb==0u)) {
+        uint t=ta!=0u?ta:tb;
+        score+=dot(velocity,vec2(direction))*mobility(t)*(ta!=0u?1.:-1.);
+    }
+    if(direction.y>0) {
+        if(score>0.)swapCell(a,b);
+    } else {
+        bool forward=(ta!=0u&&tb==0u),backward=(ta==0u&&tb!=0u);
+        float chance=float(random&255u)/255.;
+        if((forward&&score>chance*3.) || (backward&&score>chance*3.))swapCell(a,b);
+        else if((random&1u)==0u) {
+            if((liquid(a)||gas(a)) && tb==0u)swapCell(a,b);
+        } else if((liquid(b)||gas(b)) && ta==0u)swapCell(a,b);
+    }
+}
+void age(inout uint a,uint random) {
+    uint t=typeOf(a),life=a>>16;
+    if(t==5u || t==7u || t==15u) {
+        if(life>1u) a-=65536u;
+        else if(t==7u)a=makeCell(2u,random,0u);
+        else a=t==5u && (random&3u)==0u ? makeCell(15u,random,350u) : 0u;
+    }
+}
+void contact(inout uint a,inout uint b,uint random) {
+    uint ta=typeOf(a),tb=typeOf(b);
+    if(ta==5u) {
+        if(tb==2u) { a=0u;b=makeCell(7u,random,500u+random%500u); }
+        else if(tb==8u) {b=makeCell(2u,random,0u);a=makeCell(15u,random,200u);}
+        else if((tb==6u || tb==4u || tb==14u || tb==13u) && (random&7u)==0u) b=makeCell(5u,random,180u+random%220u);
+    } else if(ta==9u) {
+        if(tb==2u || tb==8u) {a=makeCell(10u,random,0u);b=makeCell(7u,random,500u);}
+        else if(tb==1u && (random&3u)==0u)b=makeCell(10u,random,0u);
+        else if(tb==6u || tb==4u || tb==14u || tb==13u)b=makeCell(5u,random,250u);
+        else if(tb==12u && (random&63u)==0u)b=makeCell(9u,random,0u);
+    } else if(ta==11u && (random&7u)==0u) {
+        if(tb==1u || tb==6u || tb==10u || tb==12u || tb==14u || tb==13u) {b=0u;a=makeCell(2u,random,0u);}
+    } else if(ta==13u && tb==2u) {a=makeCell(14u,random,0u);b=0u;}
+    else if(ta==14u && tb==2u && (random&255u)==0u)b=makeCell(13u,random,0u);
+    else if(ta==8u && tb==2u && (random&255u)==0u)b=makeCell(8u,random,0u);
+}
+void main() {
+    ivec2 p=ivec2(gl_GlobalInvocationID.xy);
+    if(p.x>=int(pc.width) || p.y>=int(pc.height)) return;
+    // Select disjoint adjacent edges by local random priority. An edge wins
+    // only if its priority exceeds both edges sharing either endpoint. The
+    // decision uses coordinates/time ONLY, never another invocation's cells.
+    // Consequently winners cannot overlap and can update in place without
+    // per-particle atomics, movement ping-pong, or row/column-wide patterns.
+    ivec2 direction=ivec2(0,1);
+    if(pc.phase==1u) direction=ivec2(((pc.tick>>2u)&1u)==0u ? -1 : 1,1);
+    else if(pc.phase==3u) direction=ivec2(1,0);
+    ivec2 q=p+direction;
+    if(q.x<0 || q.x>=int(pc.width) || q.y>=int(pc.height)) return;
+    uint i=uint(p.y)*pc.width+uint(p.x),j=uint(q.y)*pc.width+uint(q.x);
+    int stride=direction.y*int(pc.width)+direction.x;
+    uint salt=pc.seed ^ (pc.tick*747796405u);
+    uint priority=hash32(i ^ salt);
+    if(priority<=hash32(uint(int(i)-stride)^salt) || priority<=hash32(uint(int(i)+stride)^salt)) return;
+    uint a=cells[i],b=cells[j];
+    age(a,priority);age(b,priority>>3);
+    contact(a,b,priority>>6);contact(b,a,priority>>14);
+    // Body-force tools act directly as well as stirring air; pressure
+    // projection must not cancel a radial attractor/repulsor on particles.
+    transport(a,b,direction,windAt((p+q)/2)+3.*forceAt(vec2(p+q)*.5),priority>>9);
+    cells[i]=a;cells[j]=b;
+}

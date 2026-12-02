@@ -61,9 +61,22 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
     create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     uint32_t loaderVersion=VK_API_VERSION_1_0;
     const auto enumerateVersion=reinterpret_cast<PFN_vkEnumerateInstanceVersion>(vkGetInstanceProcAddr(VK_NULL_HANDLE,"vkEnumerateInstanceVersion"));
-    if(enumerateVersion)enumerateVersion(&loaderVersion);
+    if (enumerateVersion && enumerateVersion(&loaderVersion) != VK_SUCCESS)
+        loaderVersion = VK_API_VERSION_1_0;
     VkApplicationInfo application{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    application.pApplicationName="MikanEngine";application.apiVersion=std::min(loaderVersion,uint32_t(VK_API_VERSION_1_2));
+    application.pApplicationName = "MikanEngine";
+    // The standalone 2D path needs no 1.1 core features. Request 1.0 even on
+    // modern loaders so its normal startup exercises the compatibility path.
+    uint32_t requestedVersion = g_Standalone2DRuntime ? VK_API_VERSION_1_0 : VK_API_VERSION_1_2;
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    // Baseline mobile raster projects must not inherit the desktop 1.2 request.
+    requestedVersion = VK_API_VERSION_1_0;
+    LOGI("[VulkanCompatibility] mobile baseline request: Vulkan 1.0");
+#endif
+    if (const char* version = std::getenv("MIKAN_VULKAN_API_VERSION")) {
+        if (std::strcmp(version, "1.0") == 0) requestedVersion = VK_API_VERSION_1_0;
+    }
+    application.apiVersion = std::min(loaderVersion, requestedVersion);
     create_info.pApplicationInfo=&application;
 
     // 枚举实例扩展
@@ -75,7 +88,8 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
     check_vk_result(err);
 
     // 添加必要的扩展
-    if (IsExtensionAvailable(properties, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME))
+    if (!g_Standalone2DRuntime &&
+        IsExtensionAvailable(properties, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME))
         instance_extensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
 
     // 添加 RenderDoc 支持扩展
@@ -180,11 +194,15 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
     // 打印物理设备信息
     VkPhysicalDeviceProperties deviceProps;
     vkGetPhysicalDeviceProperties(g_PhysicalDevice, &deviceProps);
+    g_VulkanApiVersion = std::min(application.apiVersion, deviceProps.apiVersion);
     LOGI("Selected physical device: %s", deviceProps.deviceName);
     LOGI("Vulkan API version: %d.%d.%d",
                  VK_API_VERSION_MAJOR(deviceProps.apiVersion),
                  VK_API_VERSION_MINOR(deviceProps.apiVersion),
                  VK_API_VERSION_PATCH(deviceProps.apiVersion));
+    LOGI("[VulkanCompatibility] effective=%d.%d standalone2D=%d",
+         VK_API_VERSION_MAJOR(g_VulkanApiVersion), VK_API_VERSION_MINOR(g_VulkanApiVersion),
+         int(g_Standalone2DRuntime));
 
     // 选择队列族
     g_QueueFamily = ImGui_ImplVulkanH_SelectQueueFamilyIndex(g_PhysicalDevice);
@@ -204,13 +222,17 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
         vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &props_count, nullptr);
         props.resize(props_count);
         vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &props_count, props.Data);
+        if (!IsExtensionAvailable(props, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+            LOGE("[VulkanCompatibility] Selected device has no VK_KHR_swapchain support");
+            std::exit(EXIT_FAILURE);
+        }
 
         // 添加 RenderDoc 支持的设备扩展
         if (IsExtensionAvailable(props, VK_EXT_DEBUG_MARKER_EXTENSION_NAME))
             device_extensions.push_back(VK_EXT_DEBUG_MARKER_EXTENSION_NAME);
 
         // 添加描述符索引扩展（减少 descriptor set 切换）
-        const bool hasDescriptorIndexing = !g_Standalone2DRuntime &&
+        const bool hasDescriptorIndexing = !g_Standalone2DRuntime && g_VulkanApiVersion >= VK_API_VERSION_1_1 &&
             IsExtensionAvailable(props, VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME);
         if (hasDescriptorIndexing) {
             device_extensions.push_back(VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME);
@@ -220,7 +242,7 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
 
         std::vector<std::string> dlssRRExtensions;
         RayTracingDeviceRequest rayTracingRequest;
-        if (!g_Standalone2DRuntime) {
+        if (!g_Standalone2DRuntime && g_VulkanApiVersion >= VK_API_VERSION_1_2) {
             dlssRRExtensions = mikan::denoising::ProbeDlssRayReconstruction(g_Instance, g_PhysicalDevice,
                 {instance_extensions.Data, size_t(instance_extensions.Size)}, {props.Data, size_t(props.Size)});
             for (const auto& extension : dlssRRExtensions) {
@@ -438,8 +460,9 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
         device_create_info.pQueueCreateInfos = queue_info;
         device_create_info.enabledExtensionCount = (uint32_t)device_extensions.Size;
         device_create_info.ppEnabledExtensionNames = device_extensions.Data;
-        device_create_info.pNext = pNextChain;
-        if (g_Standalone2DRuntime) {
+        const bool coreFeaturesInChain = !g_Standalone2DRuntime && g_VulkanApiVersion >= VK_API_VERSION_1_1;
+        device_create_info.pNext = coreFeaturesInChain ? pNextChain : nullptr;
+        if (!coreFeaturesInChain) {
             device_create_info.pEnabledFeatures = &physicalDeviceFeatures2.features;
         }
         err = vkCreateDevice(g_PhysicalDevice, &device_create_info, g_Allocator, &g_Device);

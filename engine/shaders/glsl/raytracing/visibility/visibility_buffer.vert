@@ -29,7 +29,7 @@ void main(){
  Instance instance=instances[index];vec3 position;
  if(instance.info.z==1u){
   ModelGeometry m=models[instance.info.x];Words v=Words(m.addresses.xy),i=Words(m.addresses.zw);
-  uint vertex=i.words[primitive*3u+lane]*8u;
+  uint vertex=i.words[primitive*3u+lane]*9u;
   position=uintBitsToFloat(uvec3(v.words[vertex],v.words[vertex+1],v.words[vertex+2]));
  }else{
   uvec4 range=ranges[instance.info.x+geometry];uvec4 header=ranges[instance.info.w+1u];uint qi=range.x+primitive/2u-header.y;uvec4 pair=ranges[header.x+qi/2u];uvec2 q=(qi&1u)==0u?pair.xy:pair.zw;

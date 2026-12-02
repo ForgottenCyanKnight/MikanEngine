@@ -64,6 +64,14 @@ int ShutdownEngine(SDL_Window* window, int screenshotFrame, int finalExitCode)
     }
 #endif
 
+    // Built-in mobile modules have no plugin handle to unload. Release their
+    // GPU/audio resources while the device and platform services still exist.
+    // Linux ClearProjectScene above already deactivates an unloaded plugin.
+    if (auto* game = Game::GameManager::GetInstance().GetCurrent()) {
+        game->OnGameStop();
+        Game::GameManager::GetInstance().Deactivate();
+    }
+
     // Canvas and physics can still own references into the scene while the
     // renderer is alive, so release them before Vulkan objects.
     UI::Canvas2D::GetInstance().Clear();

@@ -1,3 +1,5 @@
+#include "Core/ImageIO.h"
+#include "Core/AssetIO.h"
 #include "Core/VulkanPresentation.h"
 #include "Rendering/CloudNoise3D.h"
 
@@ -106,17 +108,7 @@ bool CloudNoise3D::LoadSurfaceRgba(const char* path, uint32_t expectedWidth,
 {
     if (path == nullptr) return false;
 
-    SDL_Surface* surface = nullptr;
-#ifdef __ANDROID__
-    SDL_IOStream* io = SDL_IOFromFile(path, "rb");
-    if (io == nullptr) {
-        LOGE("[CloudNoise3D] failed to open texture: %s", path);
-        return false;
-    }
-    surface = IMG_Load_IO(io, 1);
-#else
-    surface = IMG_Load(path);
-#endif
+    SDL_Surface* surface = Core::ImageIO::Load(path);
     if (surface == nullptr) {
         LOGE("[CloudNoise3D] failed to decode texture: %s (%s)", path, SDL_GetError());
         return false;
@@ -173,7 +165,7 @@ bool CloudNoise3D::LoadRawRgba(const char* path, uint32_t expectedWidth,
     // APK assets are exposed through SDL IO rather than the desktop file
     // system.  Keep the raw RGBA layout unchanged; this is the same path used
     // by the PNG loader above when running from an APK.
-    SDL_IOStream* io = SDL_IOFromFile(path, "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(path, "rb");
     if (io == nullptr) {
         LOGE("[CloudNoise3D] failed to open raw texture: %s", path);
         return false;

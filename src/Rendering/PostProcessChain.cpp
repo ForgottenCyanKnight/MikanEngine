@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Rendering/PostProcessChain.h"
 #include <json.hpp>
 #include <cmath>
@@ -395,10 +396,9 @@ bool PostProcessChain::LoadFromJson(const std::string& path, bool preserveRuntim
     LOGD("[PostProcessChain] loading config: %s", path.c_str());
 
     std::string text;
-#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     // SDL opens both Android APK assets and HarmonyOS HAP rawfiles.
     {
-        SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+        SDL_IOStream* io = Core::AssetIO::OpenFile(path.c_str(), "rb");
         if (io == nullptr) {
             LOGE("[PostProcessChain] Cannot open config: %s", path.c_str());
             return false;
@@ -409,16 +409,6 @@ bool PostProcessChain::LoadFromJson(const std::string& path, bool preserveRuntim
         if (SDL_ReadIO(io, text.data(), (size_t)sz) != (size_t)sz) { SDL_CloseIO(io); return false; }
         SDL_CloseIO(io);
     }
-#else
-    std::ifstream f(path, std::ios::binary);
-    if (!f.is_open()) {
-        LOGE("[PostProcessChain] Cannot open config: %s", path.c_str());
-        return false;
-    }
-    std::stringstream ss;
-    ss << f.rdbuf();
-    text = ss.str();
-#endif
     LOGD("[PostProcessChain] config %zu bytes", text.size());
 
     // 定位 "passes": [...]
@@ -1243,6 +1233,8 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
         rt.quad.Render(cmd, (int)pw, (int)ph, &passPush);
         vkCmdEndRenderPass(cmd);
 
+        if(m_OverlayHook&&def.name==m_OverlayAfterPass&&rt.image&&rt.view)m_OverlayHook(cmd,rt.view,rt.image,pw,ph,ext);
+
         //   edges 先在 SHADER_READ_ONLY（render pass finalLayout）采样 → 转 GENERAL（process/apply）→ 转回 READ_ONLY
         if (m_PassHook && def.name == m_HookAfterPass && rt.image != VK_NULL_HANDLE && rt.view != VK_NULL_HANDLE) {
             m_PassHook(cmd, rt.view, rt.image);
@@ -1260,4 +1252,15 @@ bool PostProcessChain::UsesInput(std::string_view source) const
 bool PostProcessChain::UsesHardwareRayTracing() const
 {
     return UsesInput("hardware_rt");
+}
+
+bool PostProcessChain::SetPassParameter(const std::string& name, size_t index, const glm::vec4& value) {
+    if (index >= 3) return false; // Optional static UBO values are immutable after Build.
+    for (auto& pass : m_Passes) {
+        if (pass.name != name) continue;
+        pass.parameters[index] = value;
+        pass.parameterCount = std::max(pass.parameterCount, index + 1);
+        return true;
+    }
+    return false;
 }

@@ -18,6 +18,7 @@
 #include "Rendering/GpuSphContainerRenderer.h"
 #include "Rendering/GpuSphSimulation.h"
 #include "Rendering/ParticleRenderer.h"
+#include "Rendering/WorldEffectRenderer.h"
 #include "Rendering/SceneRenderer.h"
 #include "Rendering/TexturePool.h"
 
@@ -73,6 +74,7 @@ void RenderParticlePass(
 
 void CleanupParticleRenderers()
 {
+    WorldEffectRenderer::GetInstance().CleanupGpu();
     s_particleRenderer.Cleanup();
     s_cpuClothRenderer.Cleanup();
     s_gpuSphContainerRenderer.Cleanup();

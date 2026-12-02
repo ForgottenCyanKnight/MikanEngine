@@ -109,7 +109,7 @@ bool ModelRayTracingGeometry::RecordBuild(VkCommandBuffer cmd, const SubMesh& me
 }
 
 bool ModelRayTracingGeometry::RecordBuild(VkCommandBuffer cmd,ModelRenderer& renderer,uint32_t subMeshIndex,bool allowPartition){
-    static_assert(sizeof(Vertex)==32 && offsetof(Vertex,Position)==0 && offsetof(Vertex,Normal)==12 && offsetof(Vertex,TexCoords)==16);
+    static_assert(sizeof(Vertex)==36 && offsetof(Vertex,Position)==0 && offsetof(Vertex,Normal)==12 && offsetof(Vertex,TexCoords)==16);
     const auto& mesh=renderer.GetMeshData();const auto& caps=GetRayTracingDeviceCapabilities();
     if(!cmd || blas->Handle() || !caps.accelerationStructure || mesh.isMmd || !mesh.bones.empty() || subMeshIndex>=mesh.subMeshes.size())return false;
     const auto& sub=mesh.subMeshes[subMeshIndex];

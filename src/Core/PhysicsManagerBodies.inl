@@ -105,6 +105,14 @@ JPH::BodyID PhysicsManager::CreateRigidBody(const RigidBodyInfo& info) {
         break;
     }
     
+    if (glm::length(info.shapeOffset) > 0.000001f ||
+        glm::abs(glm::dot(info.shapeOrientation, glm::quat(1, 0, 0, 0))) < 0.999999f) {
+        const auto q = glm::normalize(info.shapeOrientation);
+        shape = new JPH::RotatedTranslatedShape(
+            JPH::Vec3(info.shapeOffset.x, info.shapeOffset.y, info.shapeOffset.z),
+            JPH::Quat(q.x, q.y, q.z, q.w), shape);
+    }
+
     // 设置刚体属性
     JPH::EMotionType motionType = info.type == RigidBodyInfo::Type::Static ? JPH::EMotionType::Static :
                                   info.type == RigidBodyInfo::Type::Kinematic ? JPH::EMotionType::Kinematic :

@@ -13,10 +13,10 @@ layout(location = 3) in vec3 fragTangent;
 layout(location = 4) in vec3 fragBitangent;
     // Material data starts at the offset used by ModelRenderer's push-constant layout.
     layout(push_constant) uniform PC_Material {
-    layout(offset = 160) vec4 subMeshMaterial;   // x=metallic y=roughness z=ao（-1=未设）w=mrValid（MR 纹理有效性）
-    layout(offset = 176) vec4 subMeshAlpha;
-    layout(offset = 192) vec4 subMeshBaseColorFactor;
-    layout(offset = 208) vec4 subMeshEmissiveFactor;
+    layout(offset = 0) vec4 subMeshMaterial;   // x=metallic y=roughness z=ao（-1=未设）w=mrValid（MR 纹理有效性）
+    layout(offset = 16) vec4 subMeshAlpha;
+    layout(offset = 32) vec4 subMeshBaseColorFactor;
+    layout(offset = 48) vec4 subMeshEmissiveFactor;
 };
 layout(location = 5) in vec4 fragAlbedoColor;
 layout(location = 6) in vec4 fragMaterialData;
@@ -24,13 +24,23 @@ layout(location = 7) in vec4 fragTextureFlags;
 layout(location = 8) in vec2 fragMotionVector;
 layout(location = 9) in vec4 fragCurrentClip;
 layout(location = 10) in vec4 fragPreviousClip;
+layout(location=11) in vec4 authoredVertex;
+layout(location=12) in vec2 authoredUv;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNormal;
 layout(location = 2) out vec4 outMaterial;
 layout(location = 3) out vec2 outMotionVector; // 运动=附件3（location 3，TAA 预留）
+#ifdef MIKAN_MOBILE_MRT
+vec4 outHiZOccluderDepth;
+#else
 layout(location = 4) out vec4 outHiZOccluderDepth;
+#endif
+#ifdef MIKAN_MOBILE_MRT
+vec4 outRayMaterial;
+#else
 layout(location = 5) out vec4 outRayMaterial; // Hybrid-only: independent Le + exact transport tag.
+#endif
 
 layout(binding = 0) uniform sampler2D albedoTexture;
 layout(binding = 1) uniform sampler2D normalTexture;
@@ -58,6 +68,21 @@ vec4 sampleMaterial(sampler2D image, vec2 uv, bool rayMrt) {
     return rayMrt ? textureLod(image, uv, 0.0) : texture(image, uv);
 }
 void main() {
+    if(subMeshAlpha.w<-.5){
+        // Source LDR unlit texture + tint + projected texture + vertex rim.
+        // binding 1 is the profile's secondary texture, not a normal map.
+        vec4 base=texture(albedoTexture,fragTexCoord);base.rgb*=fragAlbedoColor.rgb;
+        vec3 caustic=texture(normalTexture,authoredUv).rgb*subMeshAlpha.rgb*authoredVertex.w;
+        if(subMeshAlpha.w< -2.5&&subMeshAlpha.w> -4.5){
+            vec3 lightmap=texture(normalTexture,authoredUv).rgb*2;
+            outColor=vec4((base.rgb+authoredVertex.rgb)*lightmap,.25);
+        }else
+        outColor=vec4(base.rgb+subMeshEmissiveFactor.rgb+caustic+authoredVertex.rgb*subMeshBaseColorFactor.rgb,.25);
+        outNormal=vec4(OctahedronEncode(normalize(fragNormal)),0,0);
+        outMaterial=vec4(0,1,1,0);outMotionVector=fragMotionVector;
+        outHiZOccluderDepth=vec4(gl_FragCoord.z);outRayMaterial=vec4(0);return;
+    }
+
     bool rayMrt = subMeshBaseColorFactor.a < 0.0;
     uint colorDecode = rayMrt ? uint(-subMeshBaseColorFactor.a - 1.0) : 0u;
     vec3 albedo = fragAlbedoColor.rgb * subMeshBaseColorFactor.rgb; // 使用顶点着色器传递的颜色

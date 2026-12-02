@@ -65,6 +65,12 @@ void PropertiesWindow::RenderUiDocumentControls(ECS::Entity& selected) {
 
     ImGui::PushID(static_cast<int>(canvas));
     ImGui::BeginDisabled(playing || !project.HasActiveProject());
+    if(selected!=canvas){
+        const auto action=UI::GetUiDocumentAction(selected);char actionBuffer[257];
+        std::snprintf(actionBuffer,sizeof(actionBuffer),"%s",action.c_str());
+        if(ImGui::InputText(Tr("动作标识"),actionBuffer,sizeof(actionBuffer)))
+            UI::SetUiDocumentAction(selected,actionBuffer);
+    }
     if (reference.empty()) {
         ImGui::InputText(Tr("项目相对路径"), m_uiDocumentExportPath, sizeof(m_uiDocumentExportPath));
         if (ImGui::Button(Tr("外置为 UI 文档"))) {

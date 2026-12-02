@@ -119,6 +119,7 @@ void RenderTarget::CreateRenderPass()
         motionVectorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         colorAttachmentRefs.push_back(motionVectorAttachmentRef);
 
+#if !defined(__ANDROID__) && !defined(MIKAN_OPENHARMONY)
         // 独立 Hi-Z 遮挡源：清为最远深度 1.0；只有地形和静态模型
         // 管线打开附件4的颜色写掩码，草/体素/世界层保持关闭。
         VkAttachmentDescription hizOccluderAttachment = {};
@@ -133,6 +134,7 @@ void RenderTarget::CreateRenderPass()
         const uint32_t hizOccluderIndex = static_cast<uint32_t>(attachments.size());
         attachments.push_back(hizOccluderAttachment);
         colorAttachmentRefs.push_back({ hizOccluderIndex, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL });
+#endif
     }
     
     // 深度附件同时被 render pass 写入、被合成/后处理采样，因此不能只检查

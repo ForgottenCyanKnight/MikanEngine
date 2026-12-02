@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Rendering/HeightmapLoader.h"
 
 #include "Core/EngineConfig.h"
@@ -50,7 +51,7 @@ bool ReadFileBytes(const std::string& filePath,
                    std::vector<uint8_t>& bytes,
                    std::string* errorMessage) {
     const std::string resolvedPath = EngineConfig::ResolvePlatformPath(filePath);
-    SDL_IOStream* io = SDL_IOFromFile(resolvedPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(resolvedPath.c_str(), "rb");
     if (!io) {
         SetError(errorMessage, SDL_GetError());
         return false;
@@ -387,10 +388,10 @@ bool WriteFileBytes(const std::string& filePath, const std::vector<uint8_t>& byt
                     std::string* errorMessage) {
     // 注意：写盘不做 ResolvePlatformPath——产物路径由调用方（编辑器持久化
     // 钩子）解析为绝对路径，笔刷保存必须写进工程目录而不是引擎目录。
-    SDL_IOStream* io = SDL_IOFromFile(filePath.c_str(), "wb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(filePath.c_str(), "wb");
     if (!io) {
         if (errorMessage) {
-            *errorMessage = std::string("SDL_IOFromFile(wb) failed: ") + SDL_GetError();
+            *errorMessage = std::string("Core::AssetIO::OpenFile(wb) failed: ") + SDL_GetError();
         }
         return false;
     }

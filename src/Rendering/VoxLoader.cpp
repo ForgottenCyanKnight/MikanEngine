@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Rendering/VoxLoadLog.h"
 #include <filesystem>
 #include "VoxLoader.h"
@@ -166,7 +167,7 @@ bool LoadVoxFile(const std::string& path, VoxData& outData) {
     if(VoxLoadVerbose()) LOGI("[VoxLoader] Loading from Android assets: %s", androidPath.c_str());
 
     // 直接使用路径（SDL3 在 Android 上会自动从 assets 读取）
-    SDL_IOStream* io = SDL_IOFromFile(androidPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(androidPath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("[VoxLoader] SDL_IOFromFile failed for path: %s", androidPath.c_str());
         LOGE("[VoxLoader] SDL Error: %s", SDL_GetError());
@@ -174,7 +175,7 @@ bool LoadVoxFile(const std::string& path, VoxData& outData) {
         // 尝试使用 android: 前缀
         std::string androidPrefixPath = "android:" + androidPath;
         if(VoxLoadVerbose()) LOGI("[VoxLoader] Trying with android: prefix: %s", androidPrefixPath.c_str());
-        io = SDL_IOFromFile(androidPrefixPath.c_str(), "rb");
+        io = Core::AssetIO::OpenFile(androidPrefixPath.c_str(), "rb");
         if (io == nullptr) {
             LOGE("[VoxLoader] Failed with android: prefix as well");
             LOGE("[VoxLoader] SDL Error: %s", SDL_GetError());

@@ -1,0 +1,11 @@
+execute_process(COMMAND [==[@Python3_EXECUTABLE@]==]
+    [==[@CMAKE_SOURCE_DIR@/tools/cook_audio.py]==]
+    --manifest [==[@project_manifest@]==]
+    --root "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/projects/game/@audio_resource_root@"
+    --platform linux
+    --cache-dir [==[@CMAKE_CURRENT_BINARY_DIR@/mikan-audio-cache]==]
+    --report "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/audio-compression-report.json"
+    RESULT_VARIABLE audio_result)
+if(NOT audio_result EQUAL 0)
+    message(FATAL_ERROR "Project audio cooking failed; see the encoder error above")
+endif()

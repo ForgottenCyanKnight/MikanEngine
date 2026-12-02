@@ -150,6 +150,7 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/Rendering/CascadeShadowRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/ParticleSystem.cpp
     ${PROJECT_ROOT}/src/Rendering/ParticleRenderer.cpp
+    ${PROJECT_ROOT}/src/Rendering/WorldEffectRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/CpuClothSimulation.cpp
     ${PROJECT_ROOT}/src/Rendering/CpuClothRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/GpuSphSimulation.cpp
@@ -205,6 +206,7 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/Core/AudioManager.cpp
     ${PROJECT_ROOT}/src/Core/VirtualJoystick.cpp
     ${PROJECT_ROOT}/src/Rendering/ComputeShader.cpp
+    ${PROJECT_ROOT}/src/Rendering/GpuPowderSimulation.cpp
     ${PROJECT_ROOT}/src/Rendering/HiZComputeShader.cpp
     ${PROJECT_ROOT}/src/Rendering/AtmosphereRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/AtmosphereLUT.cpp
@@ -234,11 +236,13 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     # 2D 渲染核心与场景图（UI 与 2D 玩法共用）
     ${PROJECT_ROOT}/src/Rendering/Renderer2D.cpp
     ${PROJECT_ROOT}/src/Rendering/SpriteBloom2D.cpp
+    ${PROJECT_ROOT}/src/Rendering/SpriteCapture2D.cpp
     ${PROJECT_ROOT}/src/Rendering/WorldSpriteRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/FontAtlas.cpp
     ${PROJECT_ROOT}/src/Rendering/TextRenderer.cpp
     ${PROJECT_ROOT}/src/UI/Canvas2D.cpp
     ${PROJECT_ROOT}/src/UI/UiDocument.cpp
+    ${PROJECT_ROOT}/src/UI/CustomWidget.cpp
     ${PROJECT_ROOT}/src/UI/RuntimeSettingsOverlay.cpp
     ${PROJECT_ROOT}/src/UI/VoxelHotbar.cpp
     ${PROJECT_ROOT}/src/UI/TweenSystem.cpp

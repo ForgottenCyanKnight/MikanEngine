@@ -31,11 +31,13 @@ void RenderTarget::BeginRender(VkCommandBuffer commandBuffer)
         motionVectorClear.color = { 0.0f, 0.0f, 0.0f, 0.0f };
         clearValues.push_back(motionVectorClear);
 
+#if !defined(__ANDROID__) && !defined(MIKAN_OPENHARMONY)
         // Hi-Z 遮挡源：1.0 表示最远处/无遮挡。只有地形和静态模型
         // 管线会写入该附件，草仍然只写主 G-buffer 与主深度。
         VkClearValue hizOccluderClear = {};
         hizOccluderClear.color = { 1.0f, 1.0f, 1.0f, 1.0f };
         clearValues.push_back(hizOccluderClear);
+#endif
 
 #if !defined(__ANDROID__) && !defined(MIKAN_OPENHARMONY)
         // composite 附件 loadOp=CLEAR——clearValue 按附件索引对齐，避免未定义颜色内容。

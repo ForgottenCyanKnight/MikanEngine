@@ -1,4 +1,5 @@
 #include "Core/VulkanPresentation.h"
+#include <cstdlib>
 // Swapchain recreation coordinator.
 
 #ifndef VK_ENABLE_BETA_EXTENSIONS
@@ -94,20 +95,25 @@ void RecreateSwapChain(int width, int height)
         return;
     }
 
-#if !defined(__ANDROID__) && !defined(MIKAN_OPENHARMONY)
     const auto& requested = ProjectManager::GetInstance().GetEngineDisplaySettings();
+    int targetWidth = requested.viewportWidth, targetHeight = requested.viewportHeight;
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    const auto fitted = ViewportResolution::FitToOutput(targetWidth, targetHeight, width, height);
+    targetWidth = fitted[0]; targetHeight = fitted[1];
+#endif
+    int gameWidth = ScaleGameRenderDimension(targetWidth), gameHeight = ScaleGameRenderDimension(targetHeight);
+#ifdef __ANDROID__
+    if (EngineAssets::IsAndroidVoxelPrototype()) { gameWidth = width; gameHeight = height; }
+#endif
     const bool viewportChanged =
-        ViewportResolution::NeedsRebuild(g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight(),
-                                         requested.viewportWidth, requested.viewportHeight) ||
-        ViewportResolution::NeedsRebuild(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
-                                         ScaleGameRenderDimension(requested.viewportWidth),
-                                         ScaleGameRenderDimension(requested.viewportHeight));
-    if (!viewportChanged && wd->Swapchain != VK_NULL_HANDLE &&
+        ViewportResolution::NeedsRebuild(g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight(), targetWidth, targetHeight) ||
+        ViewportResolution::NeedsRebuild(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(), gameWidth, gameHeight);
+    if (!std::getenv("MIKAN_TEST_FULL_SWAPCHAIN_REBUILD") && !viewportChanged &&
         g_CompositeRenderPass != VK_NULL_HANDLE &&
         g_SceneRenderer.GetDirectionalShadowSize() == GetGameGraphicsOverrides().directionalShadowSize) {
-        // Window extent/present-mode changes affect only presentation. Composite
-        // passes keep the same surface format, so their pipelines remain compatible.
-        // Offscreen targets, model resources, atmosphere and temporal histories stay alive.
+        // Android can replace its native surface without losing the Vulkan
+        // device. Keep offscreen images, model/material resources and HDR
+        // effects alive when their extent has not changed, just as on desktop.
         const auto result = Core::WaitForDeviceIdle(g_Device);
         check_vk_result(result);
         if (result != VK_SUCCESS) return;
@@ -116,19 +122,21 @@ void RecreateSwapChain(int width, int height)
             if (framebuffer != VK_NULL_HANDLE) vkDestroyFramebuffer(g_Device, framebuffer, g_Allocator);
         }
         g_CompositeFramebuffers.clear();
-        // The ImGui helper owns the old swapchain framebuffers/views/render pass.
         ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, wd,
             g_QueueFamily, g_Allocator, width, height, g_MinImageCount, GetSwapchainImageUsage());
         VulkanComposite_CreateFramebuffers(wd);
-        LOGI("[Viewport] presentation resized to %dx%d; render targets preserved at %dx%d",
-             width, height, requested.viewportWidth, requested.viewportHeight);
+        Renderer2D::GetInstance().Init(g_GameRenderTarget.GetRenderPass(), wd->RenderPass,
+            g_GameRenderTarget.GetDisplayUIRenderPass(), g_CompositeUIPass);
+        UI::Canvas2D::GetInstance().SetViewport(wd->Width, wd->Height);
+        LOGI("[Viewport] presentation restored to %dx%d; render targets preserved at %dx%d",
+             wd->Width, wd->Height, gameWidth, gameHeight);
         return;
     }
-#endif
 
     // 等待设备空闲
     VkResult err = Core::WaitForDeviceIdle(g_Device);
     check_vk_result(err);
+    if (err != VK_SUCCESS) return;
     // The old fence handle belongs to the swapchain frame array that is about
     // to be destroyed/recreated. The device is idle here, so it is safe to
     // forget the handle before those frame objects are replaced.

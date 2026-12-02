@@ -491,7 +491,10 @@ static int RunEngineLoop(SDL_Window* window,
                 }
                 if (gm) gm->OnGameStart();            // 播放: 进入运行态
             } else if (s_wasGameRunning && !gameRunning) {
-                if (gm) gm->OnGameStop();             // 停止: 先通知游戏清理运行时状态
+                if (gm) {
+                    if(editorActive)if(auto* authoring=dynamic_cast<Game::IEditorGameModule*>(gm))authoring->OnEditorStop();
+                    gm->OnGameStop();
+                }                                    // 停止: 先通知游戏清理运行时状态
                 if (editorActive) {
                     RestoreEditorPlaySnapshot();      // 停止: 恢复播放前场景
                     s_editorPlaySnapshot.clear();
@@ -573,42 +576,59 @@ static int RunEngineLoop(SDL_Window* window,
 
             LOGI("[Android] Starting swapchain rebuild process...");
             
-            #ifdef __ANDROID__
-            if (g_MainWindowData.Surface != VK_NULL_HANDLE) {
-                // Retire all swapchain images before releasing their surface.
-                // A resumed Android window can supply a different native surface.
-                Core::ResetPresentationImage();
-                ResetFrameLoopSynchronizationState();
-                ImGui_ImplVulkanH_DestroyWindow(g_Instance, g_Device, &g_MainWindowData, g_Allocator);
-                vkDestroySurfaceKHR(g_Instance, g_MainWindowData.Surface, g_Allocator);
-                g_MainWindowData.Surface = VK_NULL_HANDLE;
-            }
-            
-            // 创建新的 surface
-            LOGI("[Android] Creating new Vulkan surface");
-            VkSurfaceKHR newSurface;
-            if (!CreateAndroidVulkanSurface(window, g_Instance, g_Allocator, &newSurface)) {
-                LOGE("[Android] Failed to create Vulkan surface!");
-                SDL_Delay(100);
-                continue;
-            }
-            g_MainWindowData.Surface = newSurface;
-            LOGI("[Android] New surface created successfully, handle: %p", (void*)newSurface);
+            #if defined(__ANDROID__)
+            const bool replaceSurface = true;
             #else
-            // 其他平台：仅在 surface 为空时创建
-            if (g_MainWindowData.Surface == VK_NULL_HANDLE) {
-                LOGI("[Platform] Surface is null, creating new surface...");
-                VkSurfaceKHR newSurface;
-                if (!SDL_Vulkan_CreateSurface(window, g_Instance, g_Allocator, &newSurface)) {
-                    LOGE("[Platform] Failed to create Vulkan surface!");
-                    g_SwapChainRebuild = false;
+            const bool replaceSurface = std::getenv("MIKAN_TEST_RECREATE_SURFACE") != nullptr;
+            #endif
+            if (replaceSurface) {
+                if (g_MainWindowData.Surface != VK_NULL_HANDLE) {
+                    // Retire all swapchain images before releasing their surface.
+                    // A resumed Android window can supply a different native surface.
+                    Core::ResetPresentationImage();
+                    const auto retireResult = Core::WaitForDeviceIdle(g_Device);
+                    check_vk_result(retireResult);
+                    if (retireResult != VK_SUCCESS) continue;
+                    ResetFrameLoopSynchronizationState();
+                    // These framebuffers reference the retiring swapchain views.
+                    for (auto fb : g_CompositeFramebuffers)
+                        if (fb) vkDestroyFramebuffer(g_Device, fb, g_Allocator);
+                    g_CompositeFramebuffers.clear();
+                    ImGui_ImplVulkanH_DestroyWindow(g_Instance, g_Device, &g_MainWindowData, g_Allocator);
+                    vkDestroySurfaceKHR(g_Instance, g_MainWindowData.Surface, g_Allocator);
+                    g_MainWindowData.Surface = VK_NULL_HANDLE;
+                }
+
+                // 创建新的 surface
+                LOGI("[Android] Creating new Vulkan surface");
+                VkSurfaceKHR newSurface = VK_NULL_HANDLE;
+                #ifdef __ANDROID__
+                const bool createdSurface = CreateAndroidVulkanSurface(window, g_Instance, g_Allocator, &newSurface);
+                #else
+                const bool createdSurface = SDL_Vulkan_CreateSurface(window, g_Instance, g_Allocator, &newSurface);
+                #endif
+                if (!createdSurface) {
+                    LOGE("[Android] Failed to create Vulkan surface!");
                     SDL_Delay(100);
                     continue;
                 }
                 g_MainWindowData.Surface = newSurface;
-                LOGI("[Platform] New surface created successfully");
+                LOGI("[Android] New surface created successfully, handle: %p", (void*)newSurface);
+            } else {
+                // 其他平台：仅在 surface 为空时创建
+                if (g_MainWindowData.Surface == VK_NULL_HANDLE) {
+                    LOGI("[Platform] Surface is null, creating new surface...");
+                    VkSurfaceKHR newSurface;
+                    if (!SDL_Vulkan_CreateSurface(window, g_Instance, g_Allocator, &newSurface)) {
+                        LOGE("[Platform] Failed to create Vulkan surface!");
+                        g_SwapChainRebuild = false;
+                        SDL_Delay(100);
+                        continue;
+                    }
+                    g_MainWindowData.Surface = newSurface;
+                    LOGI("[Platform] New surface created successfully");
+                }
             }
-            #endif
             
             // RecreateSwapChain 已经处理了渲染目标的重建和描述符集更新
             ::RecreateSwapChain(new_width, new_height);
@@ -831,7 +851,11 @@ static int RunEngineLoop(SDL_Window* window,
                 }
                 // 游戏模块: 始终执行回调(开始后即需响应的逻辑, 如玩家控制/相机)
                 if (auto* gm = Game::GameManager::GetInstance().GetCurrent()) {
-                    gm->OnAlwaysUpdate(deltaTime);
+                    if (editorActive) {
+                        if (auto* authoring = dynamic_cast<Game::IEditorGameModule*>(gm))
+                            authoring->OnEditorUpdate(deltaTime,gameRunning,gamePaused);
+                        else gm->OnAlwaysUpdate(deltaTime);
+                    } else gm->OnAlwaysUpdate(deltaTime);
                 }
                 // 游戏模块: 逻辑更新仅在运行态(播放且未暂停)时调用
                 if (gameRunning && !gamePaused) {

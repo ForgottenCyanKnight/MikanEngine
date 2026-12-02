@@ -98,6 +98,8 @@ struct MIKAN_API SubMeshRenderData {
     std::string emissiveTexturePath;
     glm::vec4 baseColorFactor{1.0f}; // Imported material factor, multiplied once in model.frag.
     glm::vec4 emissiveFactor{0.0f}; // Imported linear Le, independent from albedo.
+    glm::mat4 authoredSurface{0.0f}; // optional MIKAN_materials_rim_projection parameters
+
     float metallic = -1.0f;
     float roughness = -1.0f;
     float ao = 1.0f;

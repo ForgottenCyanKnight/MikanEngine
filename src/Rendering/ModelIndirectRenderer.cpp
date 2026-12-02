@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Core/VulkanPresentation.h"
 #include "Rendering/ModelIndirectRenderer.h"
 #include "Rendering/SceneRenderer.h"
@@ -137,6 +138,7 @@ std::string MaterialKey(const SubMeshRenderData& sm, bool ds) {
         k+='|'+std::to_string(std::bit_cast<uint32_t>(v));
     for (const auto& factor : {sm.baseColorFactor, sm.emissiveFactor})
         for (int i=0;i<4;++i) k+='|'+std::to_string(std::bit_cast<uint32_t>(factor[i]));
+    for(int r=0;r<4;++r)for(int c=0;c<4;++c)k+='|'+std::to_string(std::bit_cast<uint32_t>(sm.authoredSurface[r][c]));
     return k;
 }
 void ReleaseFrameBuffers(Frame& f) {
@@ -161,7 +163,7 @@ bool EnsureCullPipeline() {
     poolInfo.maxSets=96; poolInfo.poolSizeCount=4; poolInfo.pPoolSizes=sizes;
     if(!pool && vkCreateDescriptorPool(g_Device,&poolInfo,g_Allocator,&pool)!=VK_SUCCESS) return false;
     const auto path=EngineConfig::GetShaderPath("model_indirect_cull.comp.spv");
-    auto* io=SDL_IOFromFile(path.c_str(),"rb"); if(!io) return false;
+    auto* io=Core::AssetIO::OpenFile(path.c_str(),"rb"); if(!io) return false;
     const auto bytes=SDL_GetIOSize(io); if(bytes<=0 || bytes%4){SDL_CloseIO(io);return false;}
     std::vector<uint32_t> code(static_cast<size_t>(bytes)/4);
     bool ok=SDL_ReadIO(io,code.data(),static_cast<size_t>(bytes))==static_cast<size_t>(bytes); SDL_CloseIO(io); if(!ok) return false;
@@ -301,7 +303,7 @@ void ModelIndirectRenderer::Prepare(SceneRenderer& scene,VkCommandBuffer cmd,int
                 const auto& mat=d->material;source.instance.albedoColor=glm::vec4(mat.albedoColor,1);
                 source.instance.materialData=glm::vec4(mat.metallic,mat.roughness,mat.ao,mat.emissiveIntensity);
                 source.instance.textureFlags=glm::vec4(mat.useNormalTexture || r->HasNormalTexture(),(mat.useAlbedoTexture || mat.albedoPath.empty()) && r->HasAlbedoTexture(),mat.useEmissiveTexture || r->HasEmissiveTexture(),r->HasRoughnessTexture() || r->HasMetallicTexture());
-            }else{source.instance.albedoColor=glm::vec4(1);source.instance.materialData=glm::vec4(-1,-1,-1,0);source.instance.textureFlags=glm::vec4(0);}
+            }else{source.instance.albedoColor=glm::vec4(1);source.instance.materialData=glm::vec4(-1,-1,-1,0);source.instance.textureFlags=glm::vec4(r->HasNormalTexture(),r->HasAlbedoTexture(),r->HasEmissiveTexture(),r->HasRoughnessTexture()||r->HasMetallicTexture());}
             node.materialRevision=materialRevision;node.hasMaterial=d->hasMaterial;
             }
             node.geometryRevision=resourceKeys[r];
@@ -535,12 +537,13 @@ void ModelIndirectRenderer::Render(SceneRenderer& scene,RenderFrameContext& ctx)
     ModelUniformData push{};push.projView=ctx.projView;push.prevProjView=ctx.prevProjView;push.cameraPosition=ctx.cameraPos;push.taaJitter=g_CurrentTAAJitter;
     VkPhysicalDeviceFeatures features{};vkGetPhysicalDeviceFeatures(g_PhysicalDevice,&features);VkPhysicalDeviceProperties properties{};vkGetPhysicalDeviceProperties(g_PhysicalDevice,&properties);
     const uint32_t limit=features.multiDrawIndirect?std::max(1u,properties.limits.maxDrawIndirectCount):1u;
+    if(!ModelRendererDetail::UploadModelFrame(push))return;
     for(uint32_t first=0;first<f->draws.size();) {
         const auto& draw=f->draws[first];auto* r=draw.renderer;const auto layout=r->GetIndirectLayout(draw.doubleSided);
         vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,r->GetIndirectPipeline(draw.doubleSided));
         const auto& sm=r->GetSubMeshes()[draw.subMesh];VkDescriptorSet sets[]={sm.descriptorSet,f->graphicsSet};
-        vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,layout,0,2,sets,1,&g_BoneDynamicOffset);
-        vkCmdPushConstants(cmd,layout,VK_SHADER_STAGE_VERTEX_BIT,0,sizeof(push),&push);PushSubMeshMaterialParams(cmd,layout,sm,draw.doubleSided);
+        ModelRendererDetail::BindModelDescriptorSets(cmd, layout, 2, sets);
+        PushSubMeshMaterialParams(cmd,layout,sm,draw.doubleSided);
         uint32_t end=first+1;while(end<f->draws.size() && f->draws[end].materialKey==draw.materialKey && f->draws[end].doubleSided==draw.doubleSided && end-first<limit)++end;
         vkCmdDrawIndexedIndirect(cmd,f->commands.GetBuffer(),VkDeviceSize(first)*20,end-first,20);first=end;
     }

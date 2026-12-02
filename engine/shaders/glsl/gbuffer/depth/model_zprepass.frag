@@ -7,7 +7,7 @@ layout(location = 0) in vec2 fragTexCoord;
 layout(location = 1) in vec4 fragTextureFlags;   // y=useAlbedoTexture（与 model.frag 一致）
 
 layout(push_constant) uniform PC_Alpha {
-    layout(offset = 160) vec4 subMeshAlpha;
+    layout(offset = 0) vec4 subMeshAlpha;
 };
 
 layout(binding = 0) uniform sampler2D albedoTexture;

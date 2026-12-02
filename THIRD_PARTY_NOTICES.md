@@ -27,6 +27,7 @@ is authoritative; binary release packages should retain the applicable notices.
 | AMD FidelityFX Super Resolution 2 (FSR2) | `dependencies/FidelityFX-FSR2/` | [FSR2 MIT license](https://github.com/GPUOpen-Effects/FidelityFX-FSR2/blob/1680d1edd5c034f88ebbbb793d8b88f8842cf804/LICENSE.txt) |
 | meshoptimizer | `dependencies/meshoptimizer/` | [meshoptimizer MIT license](https://github.com/zeux/meshoptimizer/blob/9e1f07b159d3cb777f1c67ed31fc11fd117986f4/LICENSE.md) |
 | zlib | `dependencies/zlib/` | [zlib license](https://github.com/madler/zlib/blob/09155eaa2f9270dc4ed1fa13e2b4b2613e6e4851/LICENSE) |
+| Mbed TLS 3.6.4 (AES-GCM/HKDF subset) | `dependencies/mbedtls/` | [`LICENSE`](dependencies/mbedtls/LICENSE), Apache-2.0 selected |
 | Vulkan headers | `dependencies/vulkan/` | [Vulkan-Headers license](https://github.com/KhronosGroup/Vulkan-Headers/blob/main/LICENSE.txt) |
 | glslang and SPIR-V tools | `tools/glslang/` | [glslang license and notices](https://github.com/KhronosGroup/glslang/blob/main/LICENSE.txt) |
 | KTX-Software | `tools/ktx/` | [KTX-Software license and notices](https://github.com/KhronosGroup/KTX-Software/blob/main/LICENSE.md) |
@@ -143,6 +144,12 @@ manifest.json 记录每份原文的来源路径、上游 URL/版本引用、大�
 
 ## 发布与验证
 
+可选GPU粉末模块的气流平流/散度/压力迭代/梯度投影结构参考MIT协议的
+[Sandspiel](https://github.com/MaxBittker/sandspiel)（Max Bittker）及其引用的
+[WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation)
+（Pavel Dobryakov）。声明和参考提交存于`engine/licenses/gpu_powder/`；
+使用该模块的项目应收集这些声明，GPU Powder Lab已将它们列入资源清单。
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/collect_third_party_licenses.ps1 -ValidateOnly
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/collect_third_party_licenses.ps1 -OutDir <release-directory>
@@ -151,3 +158,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/collect_third_party_li
 publish.ps1 会先校验原文与哈希，再将本文件、引擎根 LICENSE 和 dependencies/ 对应依赖目录（含来源清单）复制到发布目录。
 校验发现缺失或被修改的原文时失败，不会悄悄发布不完整的许可目录。无需联网收集许可证。
 增加或升级第三方依赖时，应同步其原始许可和 manifest，保留 SDK 原有版权/商标要求。
+
+WebP decoding statically incorporates libwebp 1.6.0 (BSD-3-Clause and the additional patent grant). Original texts: `dependencies/libwebp/COPYING`, `dependencies/libwebp/PATENTS`; pinned source: `dependencies/libwebp/UPSTREAM.json`. Encoder tools are build-time dependencies only.

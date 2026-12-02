@@ -27,3 +27,9 @@ endif()
 set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/../src/Rendering/ModelLoader.cpp"
     PROPERTIES COMPILE_DEFINITIONS "MIKAN_ENABLE_ASSIMP=$<BOOL:${MIKAN_ASSIMP_ENABLED}>")
 message(STATUS "Assimp model import: ${MIKAN_ASSIMP_ENABLED}")
+
+# dependencies/ also contains legacy Assimp headers. Prefer the importer header
+# set explicitly: mixing that legacy aiBone layout with the current library
+# makes mWeights point at mArmature and silently drops every skin influence.
+set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../src/Rendering/ModelLoader.cpp"
+    APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/../dependencies/assimp/include")

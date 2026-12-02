@@ -82,7 +82,7 @@ private:
 // attachment; callers selectively enable only the occluder output for terrain
 // and static model pipelines.
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
-inline constexpr uint32_t kMainMrtGeometryColorAttachmentCount = 5;
+inline constexpr uint32_t kMainMrtGeometryColorAttachmentCount = 4;
 inline constexpr uint32_t kMainMrtZPrepassColorAttachmentCount = 0;
 #else
 inline constexpr uint32_t kMainMrtGeometryColorAttachmentCount = 6;

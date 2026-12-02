@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include "json.hpp"
 
 namespace fs = std::filesystem;
 static void Require(bool value, const char* message) {
@@ -23,12 +24,19 @@ int main(int argc, char** argv) {
             const auto project = root / name;
             fs::create_directories(project / "models");
             std::ofstream(project / "models" / "old.glb") << "existing";
-            std::ofstream(project / "project.json") << R"({"formatVersion":1,"resourceRoot":".","assets":["models"]})";
+            std::ofstream(project / "project.json") << R"({"formatVersion":1,"resourceRoot":".","assets":["models"],"audioCompression":{"enabled":true,"quality":3,"overrides":[{"pattern":"music.wav","codec":"vorbis"}]},"android":{"assetProfile":"2d"}})";
             Require(manager.SetProjectRoot(Utf8String(project)), "Open project");
             Require(manager.IsProjectAsset(Utf8String(project / "models" / "old.glb"), false), "Legacy asset visibility");
             Require(manager.RegisterProjectAsset(Utf8String(shared / "model.glb")), "Link file");
             Require(manager.RegisterProjectAsset(Utf8String(shared)), "Link directory");
             Require(manager.ReloadManifest(), "Reload links");
+            std::ifstream saved(project / "project.json");
+            const auto settings = nlohmann::json::parse(saved);
+            Require(settings.at("audioCompression").at("enabled").get<bool>() &&
+                    settings.at("audioCompression").at("quality") == 3 &&
+                    settings.at("audioCompression").at("overrides").at(0).at("codec") == "vorbis",
+                    "Editor asset changes must preserve audio import settings");
+            Require(settings.at("android").at("assetProfile") == "2d", "Preserve platform settings");
             Require(manager.IsProjectAsset(Utf8String(shared / "textures" / "color.png"), false), "Directory descendant visibility");
             Require(!manager.IsProjectAsset(Utf8String(root / "unregistered.glb"), false), "Unregistered scope");
             Require(!fs::exists(project / "model.glb"), "No authoring copy");

@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Rendering/PostProcessQuad.h"
 #include "Rendering/RendererBase.h"
 #include "Core/EngineConfig.h"
@@ -31,7 +32,7 @@ static uint32_t FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags proper
 static std::vector<char> readFile(const std::string& filename) {
     std::string fullPath = EngineConfig::ResolvePlatformPath(filename);
 
-    SDL_IOStream* io = SDL_IOFromFile(fullPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(fullPath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("[PostProcessQuad] Failed to open shader: %s", filename.c_str());
         return {};

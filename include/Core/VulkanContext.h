@@ -10,6 +10,8 @@ extern MIKAN_API VkAllocationCallbacks*   g_Allocator;
 extern MIKAN_API VkInstance               g_Instance;
 extern MIKAN_API VkPhysicalDevice         g_PhysicalDevice;
 extern MIKAN_API VkDevice                 g_Device;
+// Effective core API: minimum of instance request and selected device support.
+extern MIKAN_API uint32_t                 g_VulkanApiVersion;
 extern MIKAN_API uint32_t                 g_QueueFamily;
 extern MIKAN_API VkQueue                  g_Queue;
 extern MIKAN_API VkDescriptorPool         g_DescriptorPool;

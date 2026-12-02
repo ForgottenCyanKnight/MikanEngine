@@ -33,7 +33,11 @@ layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNormal;
 layout(location = 2) out vec4 outMaterial;
 layout(location = 3) out vec2 outMotionVector;
+#ifdef MIKAN_MOBILE_MRT
+vec4 outHiZOccluderDepth;
+#else
 layout(location = 4) out vec4 outHiZOccluderDepth;
+#endif
 
 vec2 SignNotZero(vec2 v) {
     return vec2(v.x < 0.0 ? -1.0 : 1.0,

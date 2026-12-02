@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Core/VulkanPresentation.h"
 #include "AtmosphereLUT.h"
 #include "EngineConfig.h"
@@ -83,7 +84,7 @@ bool ComputePrecomputeShaderHash(uint64_t& hash)
     for (const char* name : kShaderFiles) {
         hash = HashBytes(name, std::strlen(name) + 1, hash);
         const std::string path = EngineConfig::GetShaderPath(name);
-        SDL_IOStream* stream = SDL_IOFromFile(path.c_str(), "rb");
+        SDL_IOStream* stream = Core::AssetIO::OpenFile(path.c_str(), "rb");
         if (!stream) return false;
 
         bool readError = false;
@@ -641,7 +642,7 @@ bool AtmosphereLUT::CreatePipelines()
         std::vector<char> code;
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
         {
-            SDL_IOStream* io = SDL_IOFromFile(path.c_str(), "rb");
+            SDL_IOStream* io = Core::AssetIO::OpenFile(path.c_str(), "rb");
             if (io == nullptr) {
                 LOGE("[AtmosphereLUT] shader not found: %s", path.c_str());
                 LOGI("[AtmosphereLUT] shader not found: %s", path.c_str());

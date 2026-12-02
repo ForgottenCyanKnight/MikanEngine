@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "RendererBase.h"
 #include "Core/VulkanRayTracingDevice.h"
 #include "Core/VulkanContext.h"
@@ -56,7 +57,7 @@ std::vector<char> ReadFile(const std::string& filename) {
     // 平台路径解析收编到 EngineConfig（RendererBase 的 Android 分支会移除 assets/ 前缀）
     std::string fullPath = EngineConfig::StripAssetPrefix(EngineConfig::ResolvePlatformPath(filename));
 
-    SDL_IOStream* io = SDL_IOFromFile(fullPath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(fullPath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("Failed to open file: %s (SDL Error: %s)", fullPath.c_str(), SDL_GetError());
         return {};
@@ -331,6 +332,21 @@ bool VulkanPipeline::Create(VkRenderPass renderPass, VkDescriptorSetLayout descr
     if (g_UseSeparateMrtRenderPass && config.subpass == 1) {
         config.subpass = 0;
     }
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    const std::string mobileShaders[] = {"model.frag.spv","pmx.frag.spv","terrain.frag.spv","voxel.frag.spv","voxel_mesh.frag.spv"};
+    for(const auto& shader:mobileShaders)if(config.fragShader==shader)config.fragShader += ".mobile.spv";
+#endif
+    VkPhysicalDeviceProperties limits{};vkGetPhysicalDeviceProperties(g_PhysicalDevice,&limits);
+    const bool modelPipeline=config.vertShader=="model.vert.spv"||config.vertShader=="model_indirect.vert.spv"||config.vertShader=="shadow_depth.vert.spv"||config.vertShader=="zprepass.vert.spv";
+    const bool strict=modelPipeline && std::getenv("MIKAN_MODEL_TEST_MINIMUM_LIMITS");
+    const uint32_t pushLimit=strict?128:limits.limits.maxPushConstantsSize;
+    const uint32_t attributeLimit=strict?16:limits.limits.maxVertexInputAttributes;
+    uint32_t highestAttribute=0;for(const auto& a:config.vertexAttributes)highestAttribute=std::max(highestAttribute,a.location+1);
+    if((config.usePushConstants && config.pushConstantRange.offset+config.pushConstantRange.size>pushLimit)||config.vertexAttributes.size()>attributeLimit||highestAttribute>attributeLimit||config.colorAttachmentCount>limits.limits.maxColorAttachments){
+        LOGE("[Pipeline] unsupported contract %s: push=%u/%u attributes=%zu highest=%u/%u MRT=%u/%u",config.vertShader.c_str(),config.pushConstantRange.size,pushLimit,config.vertexAttributes.size(),highestAttribute,attributeLimit,config.colorAttachmentCount,limits.limits.maxColorAttachments);
+        return false;
+    }
+    if(modelPipeline){static int logged=0;if(logged++<6)LOGI("[ModelPipeline] %s push=%u attributes=%zu highest=%u MRT=%u strictMinimum=%d",config.vertShader.c_str(),config.pushConstantRange.size,config.vertexAttributes.size(),highestAttribute,config.colorAttachmentCount,int(strict));}
     // 用局部变量组装，全部成功后才写入成员（Reload 时先建新后毁旧，失败可回滚）
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;

@@ -493,6 +493,9 @@ void main() {
     } else {
         vec4 gBufferColor = MIKAN_SAMPLE_COLOR;
         vec3 albedo = sRGBToLinear(gBufferColor.rgb);
+        // Authored unlit material output bypasses PBR/IBL and scene lights.
+        if(abs(gBufferColor.a-.25)<.01){outColor=vec4(albedo,1);return;}
+
         // model.frag 用 G-buffer color.a=0.5~0.75 编码明确声明的
         // KHR_materials_diffuse_transmission；0.5 表示系数为 0。
         // alpha-mask + 双面本身不再隐式产生透射，其它几何的 alpha 仍为 1。

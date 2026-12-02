@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "ComputeShader.h"
 #include <fstream>
 #include <vector>
@@ -661,9 +662,8 @@ void ComputeShader::UpdateSize(uint32_t width, uint32_t height, VkPhysicalDevice
 bool ComputeShader::LoadShaderModule(const std::string& filePath, VkShaderModule& shaderModule) {
     std::vector<char> buffer;
     
-#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     // Open packaged shaders through SDL on mobile.
-    SDL_IOStream* io = SDL_IOFromFile(filePath.c_str(), "rb");
+    SDL_IOStream* io = Core::AssetIO::OpenFile(filePath.c_str(), "rb");
     if (io == nullptr) {
         LOGE("[ERROR] Failed to open shader file: %s (SDL Error: %s)", filePath.c_str(), SDL_GetError());
         return false;
@@ -685,31 +685,6 @@ bool ComputeShader::LoadShaderModule(const std::string& filePath, VkShaderModule
     }
     
     SDL_CloseIO(io);
-#else
-    // 非Android平台: 使用标准文件流
-    std::ifstream file(filePath, std::ios::ate | std::ios::binary);
-
-    if (!file.is_open()) {
-        LOGE("[ERROR] Failed to open shader file: %s", filePath.c_str());
-        LOGI("Current working directory: %s", std::filesystem::current_path().string().c_str());
-        return false;
-    }
-
-    size_t fileSize = (size_t)file.tellg();
-    LOGI("Shader file size: %zu bytes", fileSize);
-    
-    if (fileSize == 0) {
-        LOGW("Shader file is empty");
-        file.close();
-        return false;
-    }
-
-    buffer.resize(fileSize);
-
-    file.seekg(0);
-    file.read(buffer.data(), fileSize);
-    file.close();
-#endif
 
     VkShaderModuleCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;

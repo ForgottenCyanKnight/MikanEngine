@@ -280,7 +280,14 @@ static const FieldMeta s_Canvas2DFields[] = {
     FIELD(Canvas2DComponent, layer, Float, "渲染层"),
     FIELD(Canvas2DComponent, respectSafeArea, Bool, "使用安全区域"),
     FIELD(Canvas2DComponent, scaleWithViewport, Bool, "随视口缩放"),
+    FIELD(Canvas2DComponent, moduleRendering, Bool, "模块自定义绘制"),
 };
+
+static const FieldMeta s_UiWidgetFields[]={
+    FIELD(UiWidgetComponent,painter,String,"自绘类型"),
+    FIELD(UiWidgetComponent,clipSelf,Bool,"裁剪自身"),
+    FIELD(UiWidgetComponent,clipChildren,Bool,"裁剪子级"),
+    FIELD(UiWidgetComponent,raycastTarget,Bool,"接收指针")};
 
 // TextComponent
 static const char* const s_TextModeNames[] = { "位图", "SDF", "MSDF", nullptr };
@@ -438,6 +445,7 @@ void RegisterAllComponentMeta() {
     reg.RegisterComponent<PlayerControllerComponent>("玩家控制器", "玩法", true, true, s_PlayerControllerFields, CountOf(s_PlayerControllerFields), "playerController");
 
     // ---- 2D / UI / 动画 ----
+    reg.RegisterComponent<UiWidgetComponent>("UI 自绘与裁剪","2D",true,true,s_UiWidgetFields,CountOf(s_UiWidgetFields),"uiWidget");
     reg.RegisterComponent<Canvas2DComponent>("2D 画布", "2D", true, true, s_Canvas2DFields, CountOf(s_Canvas2DFields), "canvas2d");
     reg.RegisterComponent<Sprite2DComponent>("2D 精灵", "2D", true, true, nullptr, 0, "sprite2d"); // 定制编辑器(按钮条件字段)
     reg.RegisterComponent<TextComponent>("2D 文本", "2D", true, true, s_TextFields, CountOf(s_TextFields), "textComp");

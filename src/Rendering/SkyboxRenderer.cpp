@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "SkyboxRenderer.h"
 #include "Rendering/RenderWorld.h"
 #include "EngineGlobal.h"
@@ -199,12 +200,12 @@ void SkyboxRenderer::Init(VkRenderPass renderPass)
     std::string skyboxPath = EngineConfig::GetEngineTexturePath("skybox");
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     SDL_PathInfo pinfo{};
-    if (SDL_GetPathInfo(skyboxPath.c_str(), &pinfo) && pinfo.type == SDL_PATHTYPE_DIRECTORY) {
+    if (Core::AssetIO::GetPathInfo(skyboxPath.c_str(), &pinfo) && pinfo.type == SDL_PATHTYPE_DIRECTORY) {
         m_TexturePool->LoadCubemapFromFaces("skybox", skyboxPath);
     } else {
         LOGW("[SkyboxRenderer] skybox/ not present - cubemap skybox disabled (optional engine asset)");
     }
-    if (SDL_GetPathInfo(EngineConfig::GetEngineTexturePath("bluenoise.png").c_str(), &pinfo) && pinfo.type == SDL_PATHTYPE_FILE) {
+    if (Core::AssetIO::GetPathInfo(EngineConfig::GetEngineTexturePath("bluenoise.png").c_str(), &pinfo) && pinfo.type == SDL_PATHTYPE_FILE) {
         m_TexturePool->LoadTexture2D("bluenoise", EngineConfig::GetEngineTexturePath("bluenoise.png"), SamplerType::NearestRepeat);
     }
 #else

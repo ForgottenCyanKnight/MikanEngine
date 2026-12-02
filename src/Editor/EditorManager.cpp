@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Platform/SystemFont.h"
 // Editor Manager
 // Manages the ImGui docking layout and asset/resource windows
@@ -229,7 +230,7 @@ void EditorManager::InitImGui(SDL_Window* window, int width, int height, float m
         if (fontLoaded) LOGI("[Editor font] Windows system family=%s face=%d", font->family.c_str(), font->faceIndex);
     }
 #else
-    SDL_IOStream* fontIo = SDL_IOFromFile(fontPath.c_str(), "rb");
+    SDL_IOStream* fontIo = Core::AssetIO::OpenFile(fontPath.c_str(), "rb");
     if (fontIo != nullptr) {
         Sint64 fileSize = SDL_GetIOSize(fontIo);
         if (fileSize > 0) {
@@ -325,6 +326,7 @@ void EditorManager::InitImGui(SDL_Window* window, int width, int height, float m
     ImGui_ImplSDL3_InitForVulkan(window);
     
     ImGui_ImplVulkan_InitInfo init_info = {};
+    init_info.ApiVersion = g_VulkanApiVersion;
     init_info.Instance = g_Instance;
     init_info.PhysicalDevice = g_PhysicalDevice;
     init_info.Device = g_Device;

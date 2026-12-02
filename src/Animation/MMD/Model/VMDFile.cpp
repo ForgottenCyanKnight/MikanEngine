@@ -1,3 +1,4 @@
+#include "Core/AssetIO.h"
 #include "Animation/MMD/Model/VMDFile.h"
 #include <iostream>
 #include <fstream>
@@ -103,7 +104,7 @@ namespace mmd
     {
         Destroy();
 #ifdef __ANDROID__
-        size_t byteCount=0;void* data=SDL_LoadFile(filename.c_str(),&byteCount);
+        size_t byteCount=0;void* data=Core::AssetIO::LoadFile(filename.c_str(),&byteCount);
         if(!data) return false;
         std::string payload(static_cast<const char*>(data),byteCount);SDL_free(data);
         std::istringstream file(payload,std::ios::binary);

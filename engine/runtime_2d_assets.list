@@ -1,5 +1,7 @@
 # Engine data and compiled shaders for the standalone 2D runtime.
 ui/mikan_engine_splash.png
+# Shared fullscreen vertex stage for opt-in sprite capture/postprocessing.
+shaders/spv/common/fullscreen.vert.spv
 shaders/spv/ui/ui2d.vert.spv
 shaders/spv/ui/ui2d.frag.spv
 shaders/spv/ui/ui2d_sdf.frag.spv

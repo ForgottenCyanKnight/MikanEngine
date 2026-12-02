@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "name": "Mikan Runtime Baseline",
+  "game": "",
+  "scene": "scenes/runtime-baseline.json",
+  "resourceRoot": ".",
+  "codeRoot": "games",
+  "runtimeProfile": "2d",
+  "runtimeFeatures": [],
+  "nativeDependencies": {"assimp": false},
+  "android": {"assetProfile": "2d"},
+  "assets": [],
+  "assetPack": {"enabled": true, "encrypted": true}
+}

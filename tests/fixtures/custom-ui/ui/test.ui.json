@@ -1,0 +1,6 @@
+{"formatVersion":1,"canvas":{"name":"Custom UI test","width":1000,"height":600,"scaleWithViewport":true},"nodes":[
+{"id":"background","sprite":{"width":1000,"height":600},"widget":{"painter":"test.background","raycastTarget":false}},
+{"id":"container","position":[100,100],"sprite":{"width":200,"height":150,"color":[0,0,0,0]},"widget":{"clipChildren":true,"raycastTarget":false},"children":[{"id":"wide","sprite":{"width":200,"height":150},"widget":{"painter":"test.wide","raycastTarget":false}}]},
+{"id":"triangle","position":[420,100],"sprite":{"width":160,"height":150},"widget":{"painter":"test.triangle","clipSelf":true,"raycastTarget":false}},
+{"id":"sequence","position":[100,350],"sprite":{"width":200,"height":100},"widget":{"painter":"test.sequence","raycastTarget":false}}
+]}

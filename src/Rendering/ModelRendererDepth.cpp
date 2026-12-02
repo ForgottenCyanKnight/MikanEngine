@@ -55,10 +55,9 @@ void ModelRenderer::RenderDepthOnly(VkCommandBuffer commandBuffer, int width, in
             const VkPipelineLayout depthLayout = m_ModelData.depthPipeline.GetLayout();
             if (depthPipe == VK_NULL_HANDLE || depthLayout == VK_NULL_HANDLE) continue;
             vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, depthPipe);
-            vkCmdPushConstants(commandBuffer, depthLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ModelUniformData), &ubo);
+            if (!ModelRendererDetail::UploadModelFrame(ubo)) return;
 
-                vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    depthLayout, 0, 1, &group.descriptorSet, 1, &g_BoneDynamicOffset);
+                ModelRendererDetail::BindModelDescriptorSets(commandBuffer, depthLayout, 1, &group.descriptorSet);
             
 
             uint32_t segFirst = 0, segCount = 0;
@@ -67,10 +66,11 @@ void ModelRenderer::RenderDepthOnly(VkCommandBuffer commandBuffer, int width, in
             auto flushSeg = [&]() {
                 if (!hasSeg) return;
                 glm::vec4 zpreAlpha(segHead->alphaCutoff, (float)segHead->alphaMode, 0.0f, 0.0f);
-                vkCmdPushConstants(commandBuffer, depthLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(ModelUniformData), 16, &zpreAlpha);
+                vkCmdPushConstants(commandBuffer, depthLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, &zpreAlpha);
                 VkBuffer vertexBuffers[2] = {group.vertexBuffer, m_ModelData.instanceBuffer};
                 VkDeviceSize offsets[] = {0, 0};
                 vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, depthLayout, this);
                 vkCmdBindIndexBuffer(commandBuffer, group.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
                 vkCmdDrawIndexed(commandBuffer, segCount, static_cast<uint32_t>(instanceData.size()), segFirst, 0, 0);
                 hasSeg = false;
@@ -111,21 +111,21 @@ void ModelRenderer::RenderDepthOnly(VkCommandBuffer commandBuffer, int width, in
         if (depthPipe == VK_NULL_HANDLE || depthLayout == VK_NULL_HANDLE) continue;
 
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, depthPipe);
-        vkCmdPushConstants(commandBuffer, depthLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ModelUniformData), &ubo);
+        if (!ModelRendererDetail::UploadModelFrame(ubo)) return;
         // y=alphaMode：-1 未知→0.5 旧行为；0/2（OPAQUE/BLEND）不采样不 discard；1（MASK）按 cutoff discard
         glm::vec4 zpreAlpha(subMesh.alphaCutoff, (float)subMesh.alphaMode, 0.0f, 0.0f);
-        vkCmdPushConstants(commandBuffer, depthLayout, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(ModelUniformData), 16, &zpreAlpha);
+        vkCmdPushConstants(commandBuffer, depthLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, &zpreAlpha);
 
             const VkDescriptorSet curSet = subMesh.descriptorSet;
             if (curSet != VK_NULL_HANDLE) {
-                vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    depthLayout, 0, 1, &curSet, 1, &g_BoneDynamicOffset);
+                ModelRendererDetail::BindModelDescriptorSets(commandBuffer, depthLayout, 1, &curSet);
             }
         
 
         VkDeviceSize offsets[] = {0, 0};
         VkBuffer vertexBuffers[2] = {VertexBufferForDraw(sortedIdx, offsets[0]), m_ModelData.instanceBuffer};
         vkCmdBindVertexBuffers(commandBuffer, 0, 2, vertexBuffers, offsets);
+        ModelRendererDetail::BindModelInstances(commandBuffer, depthLayout, this);
         vkCmdBindIndexBuffer(commandBuffer, subMesh.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
 
         vkCmdDrawIndexed(commandBuffer, subMesh.indexCount, static_cast<uint32_t>(instanceData.size()), 0, 0, 0);

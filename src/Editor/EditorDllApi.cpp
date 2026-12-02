@@ -289,6 +289,16 @@ MIKAN_EDITOR_EXPORT void MikanEditor_RenderFrame()
         }
     }
 
+    // Keyboard equivalents of the toolbar, also usable by editor automation.
+    if(!editorGameMode&&!g_ProjectSelectionPending&&!ImGui::GetIO().WantTextInput){
+        auto& toolbar=Editor::ToolbarWindow::GetInstance();
+        if(ImGui::IsKeyPressed(ImGuiKey_F7,false)){
+            if(!toolbar.IsGameRunning()){toolbar.SetGameRunning(true);toolbar.SetGamePaused(false);Editor::GameViewWindow::GetInstance().RequestFocus();}
+            else toolbar.SetGamePaused(!toolbar.IsGamePaused());
+        }
+        if(ImGui::IsKeyPressed(ImGuiKey_F8,false)){toolbar.SetGameRunning(false);toolbar.SetGamePaused(false);}
+    }
+
     if (!editorGameMode && !g_ProjectSelectionPending && ImGui::IsKeyPressed(ImGuiKey_F5, false)) {
         ReloadGamePluginAction();
     }

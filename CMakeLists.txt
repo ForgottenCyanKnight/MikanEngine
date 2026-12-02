@@ -309,6 +309,7 @@ set(GAME_SOURCES
     src/Rendering/WaterTargetRT.cpp
     src/Rendering/ParticleSystem.cpp
     src/Rendering/ParticleRenderer.cpp
+    src/Rendering/WorldEffectRenderer.cpp
     src/Rendering/CpuClothSimulation.cpp
     src/Rendering/CpuClothRenderer.cpp
     src/Rendering/GpuSphSimulation.cpp
@@ -368,6 +369,7 @@ set(GAME_SOURCES
     src/Rendering/Camera.cpp
     src/Core/AudioManager.cpp
     src/Rendering/ComputeShader.cpp
+    src/Rendering/GpuPowderSimulation.cpp
     src/Rendering/HiZComputeShader.cpp
     src/Rendering/AtmosphereRenderer.cpp
     src/Rendering/AtmosphereLUT.cpp
@@ -392,11 +394,13 @@ set(GAME_SOURCES
     # 2D 渲染核心与场景图（UI 与 2D 玩法共用）
     src/Rendering/Renderer2D.cpp
     src/Rendering/SpriteBloom2D.cpp
+    src/Rendering/SpriteCapture2D.cpp
     src/Rendering/WorldSpriteRenderer.cpp
     src/Rendering/FontAtlas.cpp
     src/Rendering/TextRenderer.cpp
     src/UI/Canvas2D.cpp
     src/UI/UiDocument.cpp
+    src/UI/CustomWidget.cpp
     src/UI/RuntimeSettingsOverlay.cpp
     src/UI/VoxelHotbar.cpp
     src/UI/TweenSystem.cpp
@@ -488,6 +492,22 @@ if(WIN32)
 endif()
 
 target_link_libraries(Game PRIVATE JoltPhysics msdfgen Box2D)
+include(cmake/AssetIO.cmake)
+if(WIN32)
+    mikan_add_asset_io("${CMAKE_SOURCE_DIR}" SDL3-shared)
+else()
+    mikan_add_asset_io("${CMAKE_SOURCE_DIR}" SDL3-static)
+endif()
+target_link_libraries(Game PRIVATE MikanAssetIO)
+include(cmake/ImageIO.cmake)
+if(WIN32)
+    mikan_add_image_io("${CMAKE_SOURCE_DIR}" SDL3-shared SDL3_image)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    mikan_add_image_io("${CMAKE_SOURCE_DIR}" SDL3-static SDL3_image::SDL3_image-static)
+else()
+    mikan_add_image_io("${CMAKE_SOURCE_DIR}" SDL3 SDL3_image)
+endif()
+target_link_libraries(Game PRIVATE MikanImageIO)
 if(WIN32)
     target_link_libraries(Game PRIVATE SDL3::SDL3-shared SDL3_image vulkan-1 $<$<BOOL:${MIKAN_ASSIMP_ENABLED}>:assimp-vc143-mtd>)  # ktx 走运行时 LoadLibrary 动态加载
     target_sources(Game PRIVATE src/Platform/Windows/SystemFont.cpp)
@@ -603,6 +623,32 @@ target_link_libraries(MikanCamera2DSystemTests PRIVATE Game)
 set_target_properties(MikanCamera2DSystemTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
 add_test(NAME camera_2d_render_frame_contract COMMAND MikanCamera2DSystemTests)
 set_tests_properties(camera_2d_render_frame_contract PROPERTIES TIMEOUT 120)
+
+# Authoring data contracts use the real scene/UI implementation without a GPU.
+add_executable(MikanUiDocumentAuthoringTests tests/UiDocumentAuthoringTests.cpp)
+target_include_directories(MikanUiDocumentAuthoringTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MikanUiDocumentAuthoringTests PRIVATE MIKAN_USE_GAME ${JOLT_COMPILE_DEFINITIONS})
+target_link_libraries(MikanUiDocumentAuthoringTests PRIVATE Game)
+set_target_properties(MikanUiDocumentAuthoringTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
+add_test(NAME ui_document_authoring COMMAND MikanUiDocumentAuthoringTests "${CMAKE_CURRENT_BINARY_DIR}/ui-authoring-test")
+
+add_executable(MikanCustomWidgetTests tests/CustomWidgetTests.cpp)
+target_include_directories(MikanCustomWidgetTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MikanCustomWidgetTests PRIVATE MIKAN_USE_GAME ${JOLT_COMPILE_DEFINITIONS})
+target_link_libraries(MikanCustomWidgetTests PRIVATE Game)
+set_target_properties(MikanCustomWidgetTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
+add_test(NAME custom_widget_contracts COMMAND MikanCustomWidgetTests)
+add_executable(MikanLightField2DTests tests/LightField2DTests.cpp)
+target_include_directories(MikanLightField2DTests PRIVATE include dependencies/glm)
+add_test(NAME light_field_2d COMMAND MikanLightField2DTests)
+add_executable(MikanClipStack2DTests tests/ClipStack2DTests.cpp)
+target_include_directories(MikanClipStack2DTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+add_test(NAME clip_stack_2d COMMAND MikanClipStack2DTests)
+add_library(MikanCustomUiFixture MODULE EXCLUDE_FROM_ALL tests/fixtures/custom-ui/games/custom-ui-test/CustomUiGame.cpp)
+set_target_properties(MikanCustomUiFixture PROPERTIES OUTPUT_NAME "Gamecustom-ui-test" BUILD_RPATH_USE_ORIGIN ON)
+target_include_directories(MikanCustomUiFixture PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MikanCustomUiFixture PRIVATE MIKAN_USE_GAME)
+target_link_libraries(MikanCustomUiFixture PRIVATE Game)
 
 # Headless vox reconstruction: existing runtime geometry/AS modules, no raster pipeline.
 target_sources(Game PRIVATE
@@ -722,3 +768,39 @@ if(MSVC AND MIKAN_MMD_ASAN)
     target_compile_options(MikanMmdTests PRIVATE /fsanitize=address)
     target_link_options(MikanMmdTests PRIVATE /INCREMENTAL:NO)
 endif()
+
+if(MIKAN_ASSIMP_ENABLED)
+    add_executable(MikanModelAssetIOTests tests/ModelAssetIOTests.cpp)
+    target_include_directories(MikanModelAssetIOTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/dependencies/assimp/include" $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(MikanModelAssetIOTests PRIVATE MIKAN_USE_GAME MIKAN_GLTF_SKIN_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gltf-skin/triangle.gltf")
+    if(WIN32)
+        target_link_directories(MikanModelAssetIOTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lib/x64")
+        target_link_libraries(MikanModelAssetIOTests PRIVATE Game assimp-vc143-mtd SDL3::SDL3-shared)
+    else()
+        target_link_libraries(MikanModelAssetIOTests PRIVATE Game "${MIKAN_ASSIMP_LIBRARY}")
+    endif()
+    add_test(NAME model_asset_io COMMAND MikanModelAssetIOTests)
+    set_tests_properties(model_asset_io PROPERTIES TIMEOUT 15)
+    add_executable(MikanGltfSkinImportTests tests/GltfSkinImportTests.cpp)
+    target_include_directories(MikanGltfSkinImportTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(MikanGltfSkinImportTests PRIVATE MIKAN_USE_GAME
+        MIKAN_GLTF_SKIN_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gltf-skin/triangle.gltf")
+    target_link_libraries(MikanGltfSkinImportTests PRIVATE Game)
+    set_target_properties(MikanGltfSkinImportTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
+    add_test(NAME gltf_skin_import COMMAND MikanGltfSkinImportTests)
+    set_tests_properties(gltf_skin_import PROPERTIES TIMEOUT 15)
+endif()
+
+# Inspect the actual SPIR-V interface so desktop-only limits cannot silently
+# become requirements of the mobile model pipeline again.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME model_mobile_shader_contract
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ModelMobileShaderTests.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engine/shaders/spv")
+endif()
+
+# Importing a changed glTF at the same path must invalidate its culling tree.
+add_executable(MikanModelTlasValidationTests tests/ModelTlasValidationTests.cpp)
+target_include_directories(MikanModelTlasValidationTests PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/dependencies/glm")
+add_test(NAME model_tlas_validation COMMAND MikanModelTlasValidationTests)

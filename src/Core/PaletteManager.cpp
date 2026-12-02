@@ -1,3 +1,4 @@
+#include "Core/ImageIO.h"
 // PaletteManager.cpp - 调色板交换(Palette Swap)
 // 像素替换 + 临时 PNG + 现有 LoadTexture2D 上传; 变体纹理与原图同翻转语义。
 #include "Core/Log.h"
@@ -72,7 +73,7 @@ bool PaletteManager::ApplyPalette(const std::string& srcTexturePath, const std::
 
     // 2. 加载源图
     const std::string srcPath = ProjectManager::GetInstance().ResolveAssetPath(srcTexturePath);
-    SDL_Surface* surface = IMG_Load(srcPath.c_str());
+    SDL_Surface* surface = Core::ImageIO::Load(srcPath.c_str());
     if (!surface) {
         LOGSTREAM(Error) << "[Palette] cannot load source: " << srcPath << " (" << SDL_GetError() << ")";
         return false;

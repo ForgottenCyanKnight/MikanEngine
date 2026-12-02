@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedDate": "2026-10-15",
+  "generatedDate": "2026-11-30",
   "scope": "Vendored runtime/build code, SDKs and existing Enhanced notices; project models, music, fonts and other content assets are not relicensed.",
   "components": [
     {
@@ -194,6 +194,18 @@
       "versionEvidence": "9.0, commit 759aad033ff610fb0d82c74f7e0a508d0096d5f2",
       "scope": "rendering",
       "notes": "ReSTIR PT Enhanced algorithm/source adaptations and reciprocal neighbor data; original NVIDIA BSD-3-Clause notice retained. Engine light selection uses the pre-tree power/area CDF."
+    },
+    {
+      "name": "mbedtls",
+      "versionEvidence": "v3.6.4; c765c831e5c2a0971410692f92f7a81d6ec65ec2",
+      "scope": "runtime",
+      "notes": "Unmodified AES-GCM/HKDF/SHA256 subset; Apache-2.0 chosen from upstream dual license."
+    },
+    {
+      "name": "libwebp",
+      "versionEvidence": "upstream v1.6.0 / 4fa21912338357f89e4fd51cf2368325b59e9bd9",
+      "scope": "runtime",
+      "notes": "Decoder-only static linkage; encoder tools are not shipped."
     }
   ],
   "files": [
@@ -1127,6 +1139,54 @@
         "kind": "retained-original-notice",
         "url": "https://github.com/NVIDIAGameWorks/Falcor/blob/759aad033ff610fb0d82c74f7e0a508d0096d5f2/Source/Modules/ReSTIRPathTracing/PathReservoir.slang",
         "note": "Unmodified NVIDIA BSD-3-Clause notice previously retained with the Enhanced integration."
+      }
+    },
+    {
+      "component": "mbedtls",
+      "path": "mbedtls/LICENSE",
+      "sourcePath": "dependencies/mbedtls/LICENSE",
+      "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b",
+      "size": 29852,
+      "origin": {
+        "repo": "Mbed-TLS/mbedtls",
+        "ref": "v3.6.4",
+        "commit": "c765c831e5c2a0971410692f92f7a81d6ec65ec2",
+        "url": "https://raw.githubusercontent.com/Mbed-TLS/mbedtls/c765c831e5c2a0971410692f92f7a81d6ec65ec2/LICENSE",
+        "upstream_path": "LICENSE",
+        "identity": "Pinned upstream commit and retained SHA-256",
+        "kind": "official-upstream"
+      }
+    },
+    {
+      "component": "libwebp",
+      "path": "libwebp/COPYING",
+      "sourcePath": "dependencies/libwebp/COPYING",
+      "sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+      "size": 1496,
+      "origin": {
+        "repo": "webmproject/libwebp",
+        "ref": "v1.6.0",
+        "commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
+        "url": "https://raw.githubusercontent.com/webmproject/libwebp/4fa21912338357f89e4fd51cf2368325b59e9bd9/COPYING",
+        "upstream_path": "COPYING",
+        "identity": "Pinned upstream commit and retained SHA-256",
+        "kind": "official-upstream"
+      }
+    },
+    {
+      "component": "libwebp",
+      "path": "libwebp/PATENTS",
+      "sourcePath": "dependencies/libwebp/PATENTS",
+      "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+      "size": 1436,
+      "origin": {
+        "repo": "webmproject/libwebp",
+        "ref": "v1.6.0",
+        "commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
+        "url": "https://raw.githubusercontent.com/webmproject/libwebp/4fa21912338357f89e4fd51cf2368325b59e9bd9/PATENTS",
+        "upstream_path": "PATENTS",
+        "identity": "Pinned upstream commit and retained SHA-256",
+        "kind": "official-upstream"
       }
     }
   ]

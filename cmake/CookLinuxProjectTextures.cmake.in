@@ -1,0 +1,11 @@
+execute_process(COMMAND [==[@Python3_EXECUTABLE@]==]
+    [==[@CMAKE_SOURCE_DIR@/tools/cook_textures.py]==]
+    --manifest [==[@project_manifest@]==]
+    --root "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/projects/game/@texture_resource_root@"
+    --platform linux
+    --cache-dir [==[@CMAKE_CURRENT_BINARY_DIR@/mikan-texture-cache]==]
+    --report "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/texture-compression-report.json"
+    RESULT_VARIABLE texture_result)
+if(NOT texture_result EQUAL 0)
+    message(FATAL_ERROR "Project texture cooking failed; see the encoder error above")
+endif()
