@@ -13,6 +13,11 @@ on:
         required: true
         type: number
         default: 1
+      publish_release:
+        description: Publish a GitHub Release after the verified APK is uploaded
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -172,12 +177,13 @@ jobs:
             --ndk "$ANDROID_HOME/ndk/28.2.13676358" --api 24
           output="$PWD/out/ci/ohos-3d-android"
           mkdir -p "$output"
-          cp "$apk" "$output/Mikan-3D-Prototype-Android.apk"
+          example_apk="Mikan-3D-Prototype-Android-v${MIKAN_EXAMPLE_VERSION_NAME}.apk"
+          cp "$apk" "$output/$example_apk"
           cp -R projects/ohos-3d-prototype/licenses "$output/licenses"
           cp android/app/build/outputs/apk/release/*.json "$output/"
           (
             cd "$output"
-            sha256sum Mikan-3D-Prototype-Android.apk > SHA256SUMS
+            sha256sum "$example_apk" > SHA256SUMS
           )
           cat > "$output/CI-SIGNING.txt" <<'EOF'
           This example APK uses a new disposable signing identity for each workflow run.
@@ -200,3 +206,135 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/mikan-ohos-example-signing"
           rm -f "$GITHUB_WORKSPACE/out/asset-pack.key"
+
+  publish:
+    name: Publish verified example release
+    needs: android
+    if: ${{ inputs.publish_release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: ohos-3d-release-${{ inputs.version_name }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MIKAN_EXAMPLE_VERSION_NAME: ${{ inputs.version_name }}
+    steps:
+      - name: Download APK from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: ohos-3d-prototype-android-arm64-${{ github.run_number }}
+          path: release-files
+
+      - name: Verify artifact and prepare notices
+        run: |
+          python - <<'PY'
+          import hashlib, os, re, zipfile
+          from pathlib import Path
+          version = os.environ['MIKAN_EXAMPLE_VERSION_NAME']
+          if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}', version):
+              raise SystemExit('Invalid example release version')
+          root = Path('release-files')
+          apk = root / f'Mikan-3D-Prototype-Android-v{version}.apk'
+          checksum = root / 'SHA256SUMS'
+          actual = hashlib.sha256(apk.read_bytes()).hexdigest()
+          if checksum.read_text().strip() != f'{actual}  {apk.name}':
+              raise SystemExit('Downloaded APK does not match its build checksum')
+          if not (root / 'licenses').is_dir() or not (root / 'CI-SIGNING.txt').is_file():
+              raise SystemExit('Missing asset notices or CI signing information')
+          archive = root / 'Asset-Notices.zip'
+          notices = sorted(path for path in (root / 'licenses').rglob('*') if path.is_file())
+          notices += [root / 'CI-SIGNING.txt'] + sorted(root.glob('*.json'))
+          if not notices:
+              raise SystemExit('No notices to publish')
+          with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as target:
+              for path in notices:
+                  if path.suffix.lower() in {'.key', '.p12', '.pfx', '.jks', '.keystore'} or path.name.endswith('.signing.json'):
+                      raise SystemExit('Private build input must never be published')
+                  target.write(path, path.relative_to(root))
+          checksum.write_text(f'{actual}  {apk.name}\n' +
+              f'{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n')
+          notes = f'''## MikanEngine OHOS 3D 原型示例
+
+          - 构建源码：`{os.environ['GITHUB_SHA']}`。
+          - ARM64 / Android 7.0（API 24）起 / Vulkan 1.0；实际驱动兼容性仍需设备验证。
+          - APK 使用加密资源包、APK 签名和强制启动完整性校验。
+          - 原型保留源界面布局、液态玻璃、角色动画、战斗、跑酷与存档流程。
+          - 本 Release 来自干净的 GitHub Actions 构建；Android 真机画面、触控、音频及后台恢复尚未验收。
+
+          本次 CI 使用临时签名身份，与此前云端下载版及其他 CI 运行的签名不同，不能直接覆盖安装这些版本。安装前需要卸载不同签名的旧包；持续发布应使用自己的稳定签名身份重新构建。私钥、签名配置和资源密钥均不作为附件上传。
+
+          `SHA256SUMS` 覆盖本次 APK 与 `Asset-Notices.zip`。后者包含素材来源、许可、临时签名说明及构建元数据。
+
+          [示例源码与构建说明]({os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/tree/{os.environ['GITHUB_SHA']}/projects/ohos-3d-prototype)
+          '''
+          # Strip the YAML block indentation from Markdown prose.
+          Path('release-notes.md').write_text('\n'.join(line[10:] if line.startswith('          ') else line for line in notes.splitlines()) + '\n')
+          PY
+          (
+            cd release-files
+            sha256sum --check SHA256SUMS
+          )
+
+      - name: Upload to draft and publish only after verification
+        run: |
+          tag="ohos-3d-prototype-v${MIKAN_EXAMPLE_VERSION_NAME}"
+          apk="release-files/Mikan-3D-Prototype-Android-v${MIKAN_EXAMPLE_VERSION_NAME}.apk"
+          title="Mikan 3D Prototype ${MIKAN_EXAMPLE_VERSION_NAME}"
+          release_state="$RUNNER_TEMP/ohos-example-release.json"
+          # Include drafts in lookup; never replace an already published version.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | {id, draft}" > "$release_state"
+          if test -s "$release_state"; then
+            python - "$release_state" <<'PY'
+          import json, sys
+          release = json.load(open(sys.argv[1]))
+          if release.get('draft') is not True:
+              raise SystemExit('This version is already published; choose a new version instead of overwriting it')
+          PY
+            gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file release-notes.md
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "$title" --notes-file release-notes.md
+          fi
+          # gh release view's id is GraphQL-opaque; REST requires the numeric id.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | {id, draft}" > "$release_state"
+          release_id="$(python - "$release_state" <<'PY'
+          import json, sys
+          release = json.load(open(sys.argv[1]))
+          if release.get('draft') is not True or not isinstance(release.get('id'), int):
+              raise SystemExit('Expected a draft with a numeric REST release ID')
+          print(release['id'])
+          PY
+          )"
+          if test "$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .draft)" != true; then
+            echo 'Refusing to upload assets to a published release' >&2
+            exit 1
+          fi
+          gh release upload "$tag" "$apk" release-files/SHA256SUMS release-files/Asset-Notices.zip --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$release_state"
+          python - "$release_state" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          release = json.load(open(sys.argv[1]))
+          if release.get('draft') is not True:
+              raise SystemExit('Release state changed before publication')
+          if release.get('target_commitish') != os.environ['GITHUB_SHA']:
+              raise SystemExit('Release target does not match the APK source commit')
+          assets = {asset['name']: asset for asset in release['assets']}
+          root = Path('release-files')
+          names = [f"Mikan-3D-Prototype-Android-v{os.environ['MIKAN_EXAMPLE_VERSION_NAME']}.apk", 'SHA256SUMS', 'Asset-Notices.zip']
+          for name in names:
+              asset = assets.get(name, {})
+              if asset.get('size') != (root / name).stat().st_size:
+                  raise SystemExit(f'Release asset is missing or has the wrong size: {name}')
+              digest = 'sha256:' + hashlib.sha256((root / name).read_bytes()).hexdigest()
+              if asset.get('digest') != digest:
+                  raise SystemExit(f'Server SHA-256 does not match the build artifact: {name}')
+          PY
+          gh release edit "$tag" --draft=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq .html_url >> "$GITHUB_STEP_SUMMARY"

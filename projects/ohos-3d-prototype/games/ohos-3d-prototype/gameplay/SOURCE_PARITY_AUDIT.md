@@ -50,8 +50,10 @@ facilities are distinguished from mechanics used by the reachable scenes.
 ## Integration and verification snapshot — 2026-12-03
 
 Repackaged on 2026-12-03 with the retained helmet attribution; gameplay and UI code are unchanged.
-The published APK is 74,921,618 bytes (71.45 MiB), SHA-256
+The cloud baseline APK is 74,921,618 bytes (71.45 MiB), SHA-256
 `8a6945f3ca4cff42d6ae67a7f559227c6018f48a1993e663efc404569370dbdd`.
+Release/CI rebuilds use their own signing identity and encryption salt; their accompanying
+SHA256SUMS, rather than the baseline hash, identifies those artifacts.
 Android package construction and static integrity checks do not establish device
 rendering, touch behavior, thermal performance or background-resume correctness.
 Android device acceptance is still outstanding.

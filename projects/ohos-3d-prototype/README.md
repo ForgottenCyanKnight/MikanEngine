@@ -87,7 +87,7 @@ python3 projects/ohos-3d-prototype/tools/import_reference.py \
 
 另一次 `editor=on` 的真实编辑器宿主 smoke 已加载项目和 `libEditor.so`，渲染 14 帧后正常退出，并在第 12 帧生成 1920×1040 截图；截图元数据为 `scene-and-game-ready`。记录见 `/workspace/ohos-editor-final.log`。这一检查确认项目能由编辑器宿主载入和绘制，未扩展为属性编辑、保存重开或所有编辑器交互的完整验收。
 
-公共示例 APK 为 **74,921,618 字节（71.45 MiB）**，SHA-256 为 `8a6945f3ca4cff42d6ae67a7f559227c6018f48a1993e663efc404569370dbdd`。构建与静态包体检查不等同于 Android 真机验证；当前尚未完成 Android 真机验收，也不宣称 100% 像素或逐帧行为相同。源行为与当前宿主映射详见 [SOURCE_PARITY_AUDIT](games/ohos-3d-prototype/gameplay/SOURCE_PARITY_AUDIT.md)。
+云端基线 APK 为 **74,921,618 字节（71.45 MiB）**，SHA-256 为 `8a6945f3ca4cff42d6ae67a7f559227c6018f48a1993e663efc404569370dbdd`。Release／CI 重新构建的校验值见其 `SHA256SUMS`，不要求与此基线逐字节相同。构建与静态包体检查不等同于 Android 真机验证；当前尚未完成 Android 真机验收，也不宣称 100% 像素或逐帧行为相同。源行为与当前宿主映射详见 [SOURCE_PARITY_AUDIT](games/ohos-3d-prototype/gameplay/SOURCE_PARITY_AUDIT.md)。
 
 ## 资源来源
 

@@ -11,7 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned CPU dependencies
-        run: git submodule update --init --depth 1 dependencies/JoltPhysics dependencies/glm dependencies/box2d dependencies/SDL3 dependencies/vulkan
+        run: |
+          git submodule update --init --depth 1 \
+            dependencies/JoltPhysics dependencies/glm dependencies/box2d \
+            dependencies/SDL3 dependencies/SDL3_image dependencies/vulkan \
+            dependencies/zlib
       - name: Fetch reciprocal lookup-table fixture
         run: git lfs pull --include='engine/textures/restir/paired-neighbors-3-16.u32.bin' --exclude=''
       - name: Configure

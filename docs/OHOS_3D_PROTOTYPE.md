@@ -125,7 +125,7 @@ adb install -r "$ohos_apk"
 
 ### GitHub Actions 手动构建
 
-仓库提供 [OHOS 3D example Android APK](../.github/workflows/ohos-3d-android.yml) 工作流。在 GitHub 的 **Actions → OHOS 3D example Android APK → Run workflow** 中选择分支、版本名和递增版本号即可构建；完成后在该次运行的 Artifacts 下载 ARM64 APK、SHA256 和许可证。
+仓库提供 [OHOS 3D example Android APK](../.github/workflows/ohos-3d-android.yml) 工作流。在 GitHub 的 **Actions → OHOS 3D example Android APK → Run workflow** 中选择分支、版本名和递增版本号即可构建；完成后在该次运行的 Artifacts 下载 ARM64 APK、SHA256 和许可证。需要同时发布到 GitHub Release 时，勾选 `publish_release`；独立发布任务仅在此选项开启时取得发布权限，上传并核对附件后才公开草稿，已有公开版本不会被覆盖。
 
 工作流只构建 Android，自动生成引擎与项目 shader，并检查所有资源不是 LFS 指针。每次运行使用临时签名证书和资源密钥，完整性校验仍然开启；私钥不会上传。不同运行的包不能互相覆盖安装，需要保留更新链时应按上述本地步骤使用自己的稳定签名。已发布的示例 APK 从 [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases/tag/ohos-3d-prototype-v0.1.0) 下载。
 
@@ -148,13 +148,13 @@ UI 的位置由源布局函数按 drawable 宽高同步，图形和命中共享�
 
 ## 6. 已记录的验收与边界
 
-2026-12-03 发布的示例 APK 为 **74,921,618 字节（71.45 MiB）**，SHA-256 为：
+2026-12-03 云端构建基线 APK 为 **74,921,618 字节（71.45 MiB）**，SHA-256 为：
 
 ```text
 8a6945f3ca4cff42d6ae67a7f559227c6018f48a1993e663efc404569370dbdd
 ```
 
-该包 ARM64/API 24 原生依赖检查、APK v2/v3 签名、完整性签名与 18 项载荷哈希通过；329 个资源索引、1269 个 AES-GCM 块认证通过。包内包含原型所需玻璃与 AO 路径、源资源和 14 个离线 HTML 文件。
+该包 ARM64/API 24 原生依赖检查、APK v2/v3 签名、完整性签名与 18 项载荷哈希通过；329 个资源索引、1269 个 AES-GCM 块认证通过。包内包含原型所需玻璃与 AO 路径、源资源和 14 个离线 HTML 文件。GitHub Actions 使用独立构建身份和随机资源盐，Release／CI 包的大小及哈希以该次产物的 `SHA256SUMS` 为准。
 
 宿主端的 59 项运行检查全部通过，21 次真实 Canvas 点击、2 次滚动拖动、无 fallback；覆盖菜单／新建存档、装备、成长页、单次射击、原点位存档、设置应用、暂停、竞技场传送／首波敌人、跑酷掉落复位。六项基础 CTest、三种画幅的 UI 探针以及 IBL／BRDF GPU 读回通过。真实编辑器宿主已载入并渲染 14 帧后正常退出。
 
