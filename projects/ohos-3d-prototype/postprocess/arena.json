@@ -1,4 +1,6 @@
 {
+  "nativeLighting": false,
+  "workingResolution": "render",
   "passes": [
     {
       "name": "source_lighting",
@@ -133,7 +135,7 @@
         {
           "slot": 3,
           "source": "texture:assets/water/source-normal-atlas.png",
-          "filter": "Nearest",
+          "filter": "Linear",
           "wrap": "Clamp"
         }
       ]
@@ -355,6 +357,27 @@
         {
           "slot": 1,
           "source": "pass:bloom_up_0",
+          "filter": "Linear",
+          "wrap": "Clamp"
+        }
+      ]
+    },
+    {
+      "name": "fxaa",
+      "shader": "project:shaders/spv/source_fxaa.frag.spv",
+      "format": "rgba8",
+      "parameters": [
+        [
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      "inputs": [
+        {
+          "slot": 0,
+          "source": "pass:tonemap",
           "filter": "Linear",
           "wrap": "Clamp"
         }

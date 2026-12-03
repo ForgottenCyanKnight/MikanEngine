@@ -12,11 +12,25 @@
 #include "Core/Utf8Path.h"
 #include "Rendering/PostProcessChain.h"
 #include "Rendering/RenderWorld.h"
+#include "Rendering/RenderTarget.h"
 #include "SceneRenderer.h"
 
 #include <filesystem>
 
 namespace {
+bool BuildForView(PostProcessChain& chain, uint32_t width, uint32_t height, VkRenderPass renderPass)
+{
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    // Keep the final swapchain/UI at output resolution; only intermediate
+    // images opt into the same resolution as the geometry they consume.
+    if (&chain == &g_SwapChain && chain.UsesRenderResolution()) {
+        width = g_GameRenderTarget.GetWidth();
+        height = g_GameRenderTarget.GetHeight();
+    }
+#endif
+    return chain.Build(width, height, renderPass);
+}
+
 void ApplyPipelinePreferences(PostProcessChain& chain)
 {
     PipelineSettings::GetInstance().ApplyToChain(chain);
@@ -198,7 +212,7 @@ bool LoadAndBuildPostProcessChain(PostProcessChain& chain,
     // Build 按 enabled 决定中间附件是否创建；Build 之后再翻转会导致
     // 新启用 pass 无附件（rp/fb 为空被跳过、新禁用 pass 白白占内存）。
     ApplyPipelinePreferences(chain);
-    return chain.Build(workingWidth, workingHeight, finalRenderPass);
+    return BuildForView(chain, workingWidth, workingHeight, finalRenderPass);
 }
 
 bool BuildPostProcessChainWithFallback(PostProcessChain& chain,
@@ -250,7 +264,7 @@ void RebuildSelectedPostProcessChain(PostProcessChain& chain,
     // 同路径重建（分辨率变化等）：重应用用户偏好——幂等（组开关/AA 状态未变
     // 则无操作），保证外部修改 pipeline_settings.json 后触发重建即可生效。
     ApplyPipelinePreferences(chain);
-    if (!chain.Build(workingWidth, workingHeight, finalRenderPass)) {
+    if (!BuildForView(chain, workingWidth, workingHeight, finalRenderPass)) {
         BuildPostProcessChainWithFallback(chain, activePath, target, fallbackPath,
                                           workingWidth, workingHeight, finalRenderPass, label, false);
     }

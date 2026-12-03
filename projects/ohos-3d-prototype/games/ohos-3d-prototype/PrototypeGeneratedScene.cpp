@@ -156,13 +156,14 @@ void PrototypeGeneratedScene::Update(float dt) {
         // loaded forest or physics course.
         chain->SetPassParameter("source_scene", 2, {sourceSceneIndex, 0, 0, 0});
         const auto& graphics = GetGameGraphicsOverrides();
-        // FXAA is fused into the source AgX resolve. Disabling that pass would
-        // bypass tonemapping; its independent parameter keeps AgX active.
+        // Resolve AgX only once per pixel, then sample that LDR result in the
+        // separate FXAA pass. Tonemapping remains active when FXAA is disabled.
         // A disabled bloom chain resolves pass references to source_scene, so
         // explicitly set strength zero rather than adding the scene twice.
         chain->SetPassParameter("tonemap", 0,
-            {graphics.fxaa.value_or(true) ? 1.f : 0.f,
-             graphics.bloom.value_or(true) ? .1f : 0.f, 0, 0});
+            {0, graphics.bloom.value_or(true) ? .1f : 0.f, 0, 0});
+        chain->SetPassParameter("fxaa", 0,
+            {graphics.fxaa.value_or(true) ? 1.f : 0.f, 0, 0, 0});
     }
     for (const auto& helmet : helmets) {
         if (!ecs.IsAlive(helmet.entity)) continue;

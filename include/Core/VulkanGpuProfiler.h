@@ -14,10 +14,13 @@ namespace Core {
 // Enable it with MIKAN_GPU_PROFILE=1 and optionally set MIKAN_GPU_PROFILE_CSV to
 // a file path for per-frame results, or the runtime diagnostics switch. Readback
 // uses the renderer's existing fences and never waits for query availability.
+// Interactive diagnostics sample one frame in 30 to limit timestamp overhead
+// on tile-based GPUs; the explicit environment/CSV workflow samples every frame.
 class VulkanGpuProfiler {
 public:
     using ScopeId = uint32_t;
     static constexpr ScopeId InvalidScope = UINT32_MAX;
+    static constexpr uint32_t RuntimeSampleIntervalFrames = 30;
 
     static bool IsRequested();
 
@@ -41,6 +44,7 @@ public:
     void EndFrame(VkCommandBuffer commandBuffer);
 
     bool IsInitialized() const { return m_Initialized; }
+    bool IsRecordingFrame() const { return m_ActiveFrame != nullptr; }
 
 private:
     static constexpr uint32_t kMaxQueriesPerFrame = 128;
@@ -85,6 +89,7 @@ private:
     std::ofstream m_Csv;
     uint64_t m_CompletedFrames = 0;
     uint64_t m_LastReportedFrames = 0;
+    uint64_t m_NextRuntimeSampleSerial = 0;
     bool m_Initialized = false;
     bool m_Disabled = false;
 };

@@ -24,17 +24,13 @@ layout(location = 0) out vec4 outColor;
 #define WATER_UV vTexCoord
 #define DEPTH_NDC depth
 #define WATER_LDR false
-// Lossless atlas of all nine original source mip levels. The source's
-// repeating trilinear sampler is evaluated explicitly so no loader changes
-// or driver-generated non-periodic mip filters alter the authored gradients.
+// All nine source mip levels are lossless. A one-texel periodic gutter makes
+// hardware bilinear filtering identical across tile seams; only the mip-level
+// blend remains explicit. The atlas itself is always sampled at level zero.
 vec4 WaterMip(vec2 uv, int level) {
- int size=256>>level, top=512-(512>>level);
- vec2 xy=fract(uv)*float(size)-.5;ivec2 base=ivec2(floor(xy));vec2 f=fract(xy);
- ivec2 a=(base%size+size)%size,b=(a+1)%size;
- return mix(mix(texelFetch(waterNormalAtlas,ivec2(a.x,top+a.y),0),
-                texelFetch(waterNormalAtlas,ivec2(b.x,top+a.y),0),f.x),
-            mix(texelFetch(waterNormalAtlas,ivec2(a.x,top+b.y),0),
-                texelFetch(waterNormalAtlas,ivec2(b.x,top+b.y),0),f.x),f.y);
+ int size=256>>level, top=512-(512>>level)+level*2+1;
+ vec2 atlasUV=(vec2(1.,float(top))+fract(uv)*float(size))/vec2(textureSize(waterNormalAtlas,0));
+ return textureLod(waterNormalAtlas,atlasUV,0.);
 }
 vec4 SampleWaterNormal(vec2 uv,vec2 dx,vec2 dy) {
  dx*=256.;dy*=256.;float lod=clamp(.5*log2(max(max(dot(dx,dx),dot(dy,dy)),1.e-12)),0.,8.);
@@ -76,7 +72,9 @@ vec3 WaterNormal(vec3 worldPosition, float time, vec2 positionDx, vec2 positionD
 
 vec3 ReconstructWorld(vec2 uv, float depth)
 {
-    vec4 h = WATER_INV * vec4(uv * 2.0 - 1.0, DEPTH_NDC, 1.0);
+    // Apply two matrix-vector transforms instead of rebuilding invViewProj
+    // with a matrix-matrix product in each fragment reconstruction.
+    vec4 h = cam.invView * (cam.invProj * vec4(uv * 2.0 - 1.0, DEPTH_NDC, 1.0));
     return h.xyz / h.w;
 }
 
@@ -152,19 +150,19 @@ float SaveCurtain(vec3 camera,vec3 ray,vec3 base,float limit) {
 vec4 FinishScene(vec3 color, vec3 camera, vec3 ray, float sceneDistance)
 {
     float nearest=sceneDistance;int selected=-1;vec2 selectedQ=vec2(0);
-    if(abs(ray.z)>.00001)for(int i=0;i<int(scene.portalInfo.x);++i) {
-        vec3 center=scene.portalPositions[i].xyz;float t=(center.z-camera.z)/ray.z;
+    if(abs(ray.z)>.00001)for(int i=0;i<SOURCE_PORTAL_COUNT;++i) {
+        vec3 center=SourcePortalPosition(i).xyz;float t=(center.z-camera.z)/ray.z;
         vec2 q=(camera.xy+ray.xy*t-center.xy)/vec2(.94,1.4);
-        if(t>0 && t<nearest && max(abs(q.x),abs(q.y))<1 && scene.portalColors[i].a>0) {nearest=t;selected=i;selectedQ=q;}
+        if(t>0 && t<nearest && max(abs(q.x),abs(q.y))<1 && SourcePortalColor(i).a>0) {nearest=t;selected=i;selectedQ=q;}
     }
     if(selected>=0) {
-        vec2 q=selectedQ;vec4 tint=scene.portalColors[selected];
+        vec2 q=selectedQ;vec4 tint=SourcePortalColor(selected);
         float edge=pow(max(abs(q.x),abs(q.y)),8);
         float ripple=.5+.5*sin(q.y*14+sin(q.x*8+pc.parameters[1].x*.9)*.6-pc.parameters[1].x*1.4);
         vec3 glow=tint.rgb/max(dot(tint.rgb,vec3(.2126,.7152,.0722)),.05)*(2.4+edge*.6+.15*pow(ripple,6));
         color=mix(color,glow,clamp(tint.a*(.75+ripple*.3+edge*.85),0,.8));
     }
-    for(int i=0;i<int(scene.portalInfo.z);++i)color=mix(color,vec3(.10,1.65,3.8),SaveCurtain(camera,ray,scene.savePositions[i].xyz,sceneDistance));
+    for(int i=0;i<SOURCE_SAVE_COUNT;++i)color=mix(color,vec3(.10,1.65,3.8),SaveCurtain(camera,ray,SourceSavePosition(i).xyz,sceneDistance));
     vec3 emitter = SceneLightBillboards(camera, ray, sceneDistance) + GunfireParticles(camera,ray,sceneDistance);
     if (max(max(emitter.r, emitter.g), emitter.b) > 0.0) color = emitter;
     if (WATER_LDR) {
@@ -191,11 +189,16 @@ void main()
     vec3 bottom = ReconstructWorld(uv, depth);
     vec3 ray = normalize(ReconstructWorld(uv, 1.0) - camera);
     float bottomDistance = depth >= 0.99999 ? 10000.0 : max(dot(bottom - camera, ray), 0.0);
+#if SOURCE_STATIC_WATER == 0
+    // This area's source definition disables water. Keep portals/save curtains
+    // and emission, without running plane intersections or water derivatives.
+    outColor = FinishScene(background, camera, ray, bottomDistance); return;
+#else
     float surfaceDistance = abs(ray.y) > 0.00001 ? (WATER_PARAMS.x - camera.y) / ray.y : -1.0;
     vec3 surface = camera + ray * max(surfaceDistance, 0.0);
-    bool insideSea = all(lessThanEqual(abs(surface.xz-scene.waterBounds.xy),scene.waterBounds.zw));
+    bool insideSea = all(lessThanEqual(abs(surface.xz-SOURCE_WATER_BOUNDS.xy),SOURCE_WATER_BOUNDS.zw));
     bool hitsWater = WATER_CAMERA.w < 1.5 && insideSea && surfaceDistance > 0.0 && surfaceDistance < bottomDistance - 0.001;
-    bool underwater = WATER_CAMERA.w < 1.5 && camera.y < WATER_PARAMS.x && all(lessThanEqual(abs(camera.xz-scene.waterBounds.xy),scene.waterBounds.zw));
+    bool underwater = WATER_CAMERA.w < 1.5 && camera.y < WATER_PARAMS.x && all(lessThanEqual(abs(camera.xz-SOURCE_WATER_BOUNDS.xy),SOURCE_WATER_BOUNDS.zw));
     vec2 surfaceDx = dFdx(surface.xz);
     vec2 surfaceDy = dFdy(surface.xz);
     if (!hitsWater && !underwater) {
@@ -225,4 +228,5 @@ void main()
     // A visible water surface also occludes submerged light markers.
     float visibleDistance = hitsWater ? min(surfaceDistance, bottomDistance) : bottomDistance;
     outColor = FinishScene(color, camera, ray, visibleDistance);
+#endif
 }

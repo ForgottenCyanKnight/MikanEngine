@@ -157,6 +157,7 @@ void VulkanGpuProfiler::Shutdown()
     m_Aggregates.clear();
     m_CompletedFrames = 0;
     m_LastReportedFrames = 0;
+    m_NextRuntimeSampleSerial = 0;
     m_Initialized = false;
 }
 
@@ -219,7 +220,8 @@ bool VulkanGpuProfiler::ReadFrame(FrameData& frame)
         aggregate.maxMs = std::max(aggregate.maxMs, milliseconds);
         ++aggregate.samples;
     }
-    if (runtimeRequested) PublishRuntimeGpuFrame(frame.serial, runtimeTimings.data(), runtimeCount, true);
+    if (runtimeRequested) PublishRuntimeGpuFrame(frame.serial, runtimeTimings.data(), runtimeCount, true,
+        EnvironmentProfileRequested() ? 1u : RuntimeSampleIntervalFrames);
 
     frame.hasSubmission = false;
     frame.queryCount = 0;
@@ -245,9 +247,19 @@ void VulkanGpuProfiler::BeginFrame(VkCommandBuffer commandBuffer,
     ReadFrame(frame);
     // Turning the panel off only drains retired submissions. Query pools stay
     // alive until the normal device-idle teardown; no new queries are recorded.
-    if (!IsRequested()) return;
+    if (!IsRequested()) {
+        m_NextRuntimeSampleSerial = 0;
+        return;
+    }
     if (frame.hasSubmission) {
         return;
+    }
+    if (!EnvironmentProfileRequested()) {
+        // Timestamp commands can perturb tiled rendering even without a CPU
+        // query wait. Record a full set intermittently, retaining the latest
+        // completed sample between updates. First enable samples immediately.
+        if (frameSerial < m_NextRuntimeSampleSerial) return;
+        m_NextRuntimeSampleSerial = frameSerial + RuntimeSampleIntervalFrames;
     }
     vkCmdResetQueryPool(commandBuffer, frame.queryPool, 0, kMaxQueriesPerFrame);
 

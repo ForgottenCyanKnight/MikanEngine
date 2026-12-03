@@ -139,11 +139,11 @@ void Hud::Build(const HudState& s,glm::vec2 viewport){
         std::snprintf(value,sizeof(value),"CPU PRESENT %.2f  FENCE %s  ACQ %s",d.presentMs,number(fence).c_str(),number(cpu("swapchain.acquire")).c_str());line(value,{1,.88f,.48f,.98f});
         std::snprintf(value,sizeof(value),"UI CPU COPY %s  DRAW %s",number(cpu("ui.capture.wall")).c_str(),number(cpu("ui.draw.wall")).c_str());line(value);
         if(d.gpuSupported&&d.gpuCount){
-            std::snprintf(value,sizeof(value),"GPU FRAME %s ms  ASYNC",number(gpu("frame")).c_str());line(value,{.55f,1,.78f,.98f});
+            std::snprintf(value,sizeof(value),"GPU FRAME %s ms  1/%u  AGE %.1fs",number(gpu("frame")).c_str(),d.gpuSampleIntervalFrames,d.gpuReadbackAgeMs*.001);line(value,{.55f,1,.78f,.98f});
             std::snprintf(value,sizeof(value),"GPU GEO %s  SHADOW %s  SKY %s",number(gpu("mobile.geometry")).c_str(),number(gpu("mobile.shadows")).c_str(),number(gpu("mobile.atmosphere")).c_str());line(value);
             std::snprintf(value,sizeof(value),"GPU BASE %s  SOURCE %s",number(gpu("mobile.native_lighting")).c_str(),number(gpu("pp.source_lighting")).c_str());line(value);
             double bloom=0;bool hasBloom=false;for(uint32_t i=0;i<d.gpuCount;++i)if(std::strncmp(d.gpu[i].name,"pp.bloom_",9)==0){bloom+=d.gpu[i].milliseconds;hasBloom=true;}
-            std::snprintf(value,sizeof(value),"GPU SCENE %s  BLOOM %s  TONE %s",number(gpu("pp.source_scene")).c_str(),number(hasBloom?bloom:-1).c_str(),number(gpu("pp.tonemap")).c_str());line(value);
+            std::snprintf(value,sizeof(value),"GPU SCENE %s  BLOOM %s  TONE %s  AA %s",number(gpu("pp.source_scene")).c_str(),number(hasBloom?bloom:-1).c_str(),number(gpu("pp.tonemap")).c_str(),number(gpu("pp.fxaa")).c_str());line(value);
             std::snprintf(value,sizeof(value),"GPU UI COPY %s  DRAW %s",number(gpu("ui.capture")).c_str(),number(gpu("ui.draw")).c_str());line(value);
         }else line("GPU TIMESTAMPS PENDING / UNAVAILABLE",{1,.88f,.48f,.98f});
         std::snprintf(value,sizeof(value),"SIZE G %ux%u  POST %ux%u",d.gameWidth,d.gameHeight,d.postWidth,d.postHeight);line(value);

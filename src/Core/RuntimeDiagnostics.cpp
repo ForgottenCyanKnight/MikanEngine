@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -14,6 +15,8 @@ std::mutex snapshotMutex;
 RuntimeDiagnosticsSnapshot snapshot;
 std::array<DiagnosticTiming, 32> workingCpu;
 uint32_t workingCpuCount = 0;
+using Clock=std::chrono::steady_clock;
+Clock::time_point gpuReadbackTime{};
 
 void CopyTiming(DiagnosticTiming& destination, const char* name, double milliseconds) {
     destination = {};
@@ -31,6 +34,7 @@ void SetRuntimeDiagnosticsEnabled(bool value) {
     snapshot = {};
     workingCpu = {};
     workingCpuCount = 0;
+    gpuReadbackTime = {};
     enabled.store(value, std::memory_order_release);
 }
 
@@ -44,6 +48,8 @@ RuntimeDiagnosticsSnapshot GetRuntimeDiagnosticsSnapshot() {
     result.enabled = enabled.load(std::memory_order_relaxed);
     result.deviceIdleCalls = deviceIdleCalls.load(std::memory_order_relaxed);
     result.swapchainRebuilds = swapchainRebuilds.load(std::memory_order_relaxed);
+    if (gpuReadbackTime != Clock::time_point{})
+        result.gpuReadbackAgeMs=std::chrono::duration<double,std::milli>(Clock::now()-gpuReadbackTime).count();
     return result;
 }
 
@@ -76,7 +82,8 @@ void PublishRuntimeCpuFrame(double frameMs, double updateMs, double renderWallMs
     workingCpuCount = 0;
 }
 
-void PublishRuntimeGpuFrame(uint64_t serial, const DiagnosticTiming* timings, size_t count, bool supported) {
+void PublishRuntimeGpuFrame(uint64_t serial, const DiagnosticTiming* timings, size_t count, bool supported,
+    uint32_t sampleIntervalFrames) {
     if (!RuntimeDiagnosticsEnabled()) return;
     std::lock_guard lock(snapshotMutex);
     if (!enabled.load(std::memory_order_relaxed)) return;
@@ -84,6 +91,8 @@ void PublishRuntimeGpuFrame(uint64_t serial, const DiagnosticTiming* timings, si
     // not clear it while waiting for the next asynchronous sample.
     snapshot.gpuSerial = serial;
     snapshot.gpuSupported = supported;
+    snapshot.gpuSampleIntervalFrames = sampleIntervalFrames;
+    gpuReadbackTime = supported && timings && count ? Clock::now() : Clock::time_point{};
     snapshot.gpu = {};
     snapshot.gpuCount = timings ? static_cast<uint32_t>(std::min(count, snapshot.gpu.size())) : 0;
     for (uint32_t i = 0; i < snapshot.gpuCount; ++i)

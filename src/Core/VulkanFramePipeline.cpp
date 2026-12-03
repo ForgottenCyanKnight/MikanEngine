@@ -501,6 +501,7 @@ void RenderSceneToTarget(const glm::mat4& view, const glm::mat4& proj, uint32_t 
                  ivp[0][0], ivp[1][1], ivp[2][2], ivp[2][3], ivp[3][2], ivp[3][3]);
         }
     }
+    if (g_ShowTriangleDebug || g_SceneChain.NeedsNativeLighting())
     g_SceneCompositeQuad.Render(commandBuffer, g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight(),
         glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view,
         glm::vec4(lightColor * lightIntensity, 1.0f));   // 场景平行光进合成：调强度/颜色立即生效
@@ -746,6 +747,7 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
                  ivp[0][0], ivp[1][1], ivp[2][2], ivp[2][3], ivp[3][2], ivp[3][3]);
         }
     }
+    if (g_ShowTriangleDebug || g_GameChain.NeedsNativeLighting())
     g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
         glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view,
         glm::vec4(lightColor * lightIntensity, 1.0f));   // 场景平行光进合成：调强度/颜色立即生效
@@ -1086,6 +1088,9 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         {
             Core::VulkanGpuScope gpuTiming(commandBuffer, "mobile.native_lighting");
             g_GameRenderTarget.BeginCompositeRender(commandBuffer);
+            // A project may supply all deferred lighting itself. The clear and
+            // layout transitions remain valid for forward/particle consumers.
+            if (g_ShowTriangleDebug || g_SwapChain.NeedsNativeLighting())
             g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
                 glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view, glm::vec4(lightColor * lightIntensity, 1.0f));
             g_GameRenderTarget.EndCompositeRender(commandBuffer);
@@ -1107,8 +1112,8 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         const bool mobileGtaoEnabled = g_SwapChain.IsPassEnabled("gtao");
         const bool mobileTaaEnabled = !g_ShowTriangleDebug && g_SwapChain.IsPassEnabled("taa");
         const bool mobileCloudEnabled = g_SwapChain.IsPassEnabled("cloud_view");
-        const uint32_t mobileAOHistoryW = std::max(1u, static_cast<uint32_t>(wd->Width) / 2);
-        const uint32_t mobileAOHistoryH = std::max(1u, static_cast<uint32_t>(wd->Height) / 2);
+        const uint32_t mobileAOHistoryW = std::max(1u, g_SwapChain.GetWorkingWidth() / 2);
+        const uint32_t mobileAOHistoryH = std::max(1u, g_SwapChain.GetWorkingHeight() / 2);
         bool mobileCloudHistoryValid = false;
         glm::vec3 mobileCloudWindOffset(0.0f);
         glm::vec3 mobileCloudHighWindOffset(0.0f);
@@ -1304,6 +1309,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
     {
         Core::VulkanGpuScope lightingTiming(commandBuffer, "raster.lighting");
         g_GameRenderTarget.BeginCompositeRender(commandBuffer);
+        if (g_ShowTriangleDebug || ((g_RunMode == RunMode::Game) || !g_EditorActive ? g_SwapChain : g_GameChain).NeedsNativeLighting())
         g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
             glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view,
             glm::vec4(lightColor * lightIntensity, 1.0f));

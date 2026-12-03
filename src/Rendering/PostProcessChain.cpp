@@ -395,6 +395,8 @@ bool PostProcessChain::LoadFromJson(const std::string& path, bool preserveRuntim
     }
     m_Passes.clear();
     m_DirectRayTracingLighting = false;
+    m_NativeLighting = true;
+    m_UseRenderResolution = false;
     LOGD("[PostProcessChain] loading config: %s", path.c_str());
 
     std::string text;
@@ -426,6 +428,9 @@ bool PostProcessChain::LoadFromJson(const std::string& path, bool preserveRuntim
         return false;
     }
     m_DirectRayTracingLighting = ExtractString(text, "hardwareRayTracingLighting") == "direct_sky";
+    const size_t nativeLighting = FindKeyValue(text, "nativeLighting");
+    m_NativeLighting = nativeLighting == std::string::npos || text.compare(nativeLighting, 5, "false") != 0;
+    m_UseRenderResolution = ExtractString(text, "workingResolution") == "render";
 
     // 顶层可选 "aaProfiles": { "名字": ["pass", ...], ... } —— AA 互斥槽位表。
     // 解析后仅存表；默认不应用（保持 JSON enable 状态），由设置层/运行时切换。
@@ -1217,7 +1222,7 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
         // Label only a pass that actually records GPU work. Avoid constructing
         // dynamic labels while diagnostics are disabled.
         std::optional<Core::VulkanGpuScope> gpuTiming;
-        if (Core::VulkanGpuProfiler::IsRequested())
+        if (Core::g_VulkanGpuProfiler.IsRecordingFrame())
             gpuTiming.emplace(cmd, std::string("pp.") + def.name);
 
         VkRenderPassBeginInfo rpBegin = {};

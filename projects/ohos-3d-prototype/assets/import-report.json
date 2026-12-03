@@ -4073,13 +4073,13 @@
   "derivedFiles": [
     {
       "path": "assets/water/source-normal-atlas.png",
-      "bytes": 292407,
-      "sha256": "79d3b873c6eae47391a48cfbdea4a8c0f5abfb195a4d54eee6ec60155526c1c0"
+      "bytes": 297024,
+      "sha256": "170a5b37e98589398af66e2dd05e2408efb17322c6cb723c2f6f820f2da51e9b"
     },
     {
       "path": "assets/water/source-normal-atlas.json",
-      "bytes": 1516,
-      "sha256": "4c09978201ac1a8cf0a3feffb589b164b274f82c5a3aa68677f3ba11fa1390a1"
+      "bytes": 1725,
+      "sha256": "d27b3b7076455604a7f0e1c6a67c22d5622694c3da1e4009e1457b0f6e451d1a"
     },
     {
       "path": "assets/skybox/ibl/source-ibl.json",
@@ -4098,38 +4098,38 @@
     },
     {
       "path": "postprocess/arena.json",
-      "bytes": 7783,
-      "sha256": "fa8578afef04a6c0baa0be914272d470478185715287caf950685ea3eec86194"
+      "bytes": 8223,
+      "sha256": "1d349108d0c9f28b398f7e612ead90e16dce363f5431b086cccaeeb8fbf4ff7a"
     },
     {
       "path": "postprocess/forest_test.json",
-      "bytes": 7789,
-      "sha256": "35094b9e71bb16a327a0f0d58fc24a5bb179953f855cae6e8d39759492384a69"
+      "bytes": 8229,
+      "sha256": "d3e213fb1d8ce7c554d3f07f07b845412d97902ec57fea75803ff6ffed9d58be"
     },
     {
       "path": "postprocess/main.json",
-      "bytes": 7782,
-      "sha256": "1747cfac0ec4654ab92b37d3c4f6f99d0fdf84c9ac699ba6e3c3348ebcab8c01"
+      "bytes": 8222,
+      "sha256": "55b87f554a72185174d02c0a5b5ee2dc87e3836f65c432c1e3a763fd3f44e770"
     },
     {
       "path": "postprocess/parkour.json",
-      "bytes": 7785,
-      "sha256": "66e22630c2fd05a64238517a515f14aa524e08ebb9cad20e09fcddeab1ab7d58"
+      "bytes": 8225,
+      "sha256": "ac481c941d58a42d089d11968636cf095b0d26db6976ffde311d0c14f703ddb8"
     },
     {
       "path": "postprocess/physics_parkour.json",
-      "bytes": 7793,
-      "sha256": "1b600701d07091912fc26961cb023641d87f38a441a2dfede8300305db174664"
+      "bytes": 8233,
+      "sha256": "5821c17caa03768990b6e85e5187cd620999fd3bee94593ad9369799417ff747"
     },
     {
       "path": "postprocess/terrain_demo.json",
-      "bytes": 7790,
-      "sha256": "e4ec1ddcb36f0448974486c43b6630e7faade5120aff70ddc7bfdd5fdcef0a95"
+      "bytes": 8230,
+      "sha256": "4e82924fcc538165e1bf86b89a29bc2e9d657b7f08eec789f2510b0a87219d78"
     },
     {
       "path": "postprocess/workshop.json",
-      "bytes": 7786,
-      "sha256": "b5352602462b8ddc7edd2f834b1c4a512d161952b63c857542426659c47b9d17"
+      "bytes": 8226,
+      "sha256": "0d9feb654e955c97b17c12c06d9315910a027fa6615390ba3b766a107b209be2"
     },
     {
       "path": "shaders/glsl/source_bloom_down.frag",
@@ -4147,57 +4147,67 @@
       "sha256": "7ea0fbfeebae8599f1f54c81e6ea7ce382b06becbbae23166eeeb51ca989c707"
     },
     {
+      "path": "shaders/glsl/source_fxaa.frag",
+      "bytes": 6764,
+      "sha256": "ed51e19abbe95e236b8af111b30cfb8ee14d22a8acb1431239bb166d27a8496d"
+    },
+    {
       "path": "shaders/glsl/source_lighting.frag",
       "bytes": 8091,
       "sha256": "77b4fdadc2c77136ca9ce327acd2039d73ac6d7297b2248afe3fdda495d751e9"
     },
     {
       "path": "shaders/glsl/source_post.frag",
-      "bytes": 9529,
-      "sha256": "95e63683b063a3534ccc900e4f579e5e8f927dacc91c7ec22a1259a4fcb70f5e"
+      "bytes": 3317,
+      "sha256": "855101c0dd44787a9c5188f3c2faf4986bfbc4e10c6dd3739fb6017d9a467284"
     },
     {
       "path": "shaders/glsl/source_scene.glsl",
-      "bytes": 11061,
-      "sha256": "033506e966892060d254453a81d483d9050e5460b99df08c7cc6ee92d00b2919"
+      "bytes": 11253,
+      "sha256": "ef24980c6eb29dcd03b1460b7b2284db0b8d8fde1eb1338732dc9bab6db1ff0d"
     },
     {
       "path": "shaders/glsl/source_scene_arena.frag",
-      "bytes": 6685,
-      "sha256": "09eb5b212318a56a04481b66cbc70d2aa52a349d6c0fc6cceafc447495a031ef"
+      "bytes": 1049,
+      "sha256": "f5ea5f8b7429c0ab5326c94fb1e4534ecb3c35e53fa9121daebe9b754f831ffa"
+    },
+    {
+      "path": "shaders/glsl/source_scene_editor.frag",
+      "bytes": 4034,
+      "sha256": "6a2cc5b642c87cea79db37e32ccd6a8b4eb2db7c10cc43afacac64852c9bafb9"
     },
     {
       "path": "shaders/glsl/source_scene_forest_test.frag",
-      "bytes": 6691,
-      "sha256": "0a946490b837784a5b2e6d3e8e389db3cf6e9a9484181a256196c5761609d1c2"
+      "bytes": 1098,
+      "sha256": "b0d97e251a6c4a02e1beb4c6eb3d1767dae3f4bb4b3732684938c86eaead838d"
     },
     {
       "path": "shaders/glsl/source_scene_main.frag",
-      "bytes": 6684,
-      "sha256": "4cea65967991acfcb34ce665e9163df35c53be3a27c493356369e46b9d30d233"
+      "bytes": 1244,
+      "sha256": "ce633a0a7cd65eff2405f1babe3838f274f24bc3b09fcc466ec6b164bc890245"
     },
     {
       "path": "shaders/glsl/source_scene_parkour.frag",
-      "bytes": 6687,
-      "sha256": "41d58b21ded312e2a4bfad3778f970b142132ddc2c4669d521b9e9d8bfed1420"
+      "bytes": 1131,
+      "sha256": "368ec7e0a74f2ccb2eb095754b58d82975f8267b2db0ed06e70524ba14ec03bf"
     },
     {
       "path": "shaders/glsl/source_scene_physics_parkour.frag",
-      "bytes": 6695,
-      "sha256": "c8d540af70f662536663193a44c7661fdb89559d15fc4756cc5b9e7686edbb5a"
+      "bytes": 1412,
+      "sha256": "ded4dc2bb059f7b59fb1d8e5122f263b8a2916bfddd1805be7727c2915e3aa35"
     },
     {
       "path": "shaders/glsl/source_scene_terrain_demo.frag",
-      "bytes": 6692,
-      "sha256": "7e32fe45816185f392b8199a88b42b2562675726ab9305ee2482660f564da33d"
+      "bytes": 981,
+      "sha256": "9a748ce1a268d1d6766fbe9c181779713d6c552df49a6c7c1dbf3a57a9e08b3f"
     },
     {
       "path": "shaders/glsl/source_scene_workshop.frag",
-      "bytes": 6688,
-      "sha256": "a95979e627a3ecacc7566493b43a6537099bef949e6e86e058e113e4e5bd75f5"
+      "bytes": 1132,
+      "sha256": "6d2cc2faf6bc70cccaef22ba414202fdb50698bf4a806302ca176c7731149a80"
     }
   ],
-  "derivedBytes": 1528792,
+  "derivedBytes": 1502701,
   "sourceScenesByteEquivalent": true,
   "staticCollision": "separate exact source world AABB/OBB bodies",
   "limits": [

@@ -143,6 +143,10 @@ public:
     bool UsesInput(std::string_view source) const;
     bool UsesHardwareRayTracing() const;
     bool UsesDirectRayTracingLighting() const { return m_DirectRayTracingLighting; }
+    // Project deferred lighting may explicitly replace the native lighting draw.
+    // Retain the native path until a valid replacement chain has been built.
+    bool NeedsNativeLighting() const { return !m_Built || m_Runtime.empty() || m_NativeLighting; }
+    bool UsesRenderResolution() const { return m_UseRenderResolution; }
     const std::vector<PassDef>& GetPasses() const { return m_Passes; }
     int GetPassCount() const { return (int)m_Runtime.size(); }
     int GetEnabledPassCount() const;
@@ -169,6 +173,8 @@ private:
 
     std::vector<PassDef> m_Passes;
     bool m_DirectRayTracingLighting = false;
+    bool m_NativeLighting = true;
+    bool m_UseRenderResolution = false;
     std::vector<PassRuntime> m_Runtime;
     PostProcessQuad m_TriangleDebugDisplay;
     // AA 互斥槽位（顶层 "aaProfiles": { name: [pass...] }）+ 当前选中项（空 = JSON 默认）

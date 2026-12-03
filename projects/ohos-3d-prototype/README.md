@@ -65,7 +65,7 @@
 
 `WaterNormalMip.bin` 的九级 RGBA8 梯度逐字节写入无损图集，项目 shader 重现 Repeat、双线性和三线性采样，避免运行时重新生成非周期 mip。本项目启用公共 `rgbEmissionBuffer` 渲染配置，在移动端四个 MRT 范围内用 RGBA16F 替代未使用的运动矢量附件，保留原发光 RGB 贴图及 HDR factor；这一配置使用 FXAA，不混用 TAA / motion。源照明以原 shader 的倍率 3 合成 RGB emission，诊断材质与消融边缘也保留其原生标签。
 
-HDR 后处理保留源阈值 1 / 软膝 .5、六级 downsample、五级 upsample，最终使用源 AgX（曝光 1.3、bloom 强度 .1）、抖动与 FXAA。泛光组及融合的 FXAA 参数独立遵从运行时设置。
+HDR 后处理保留源阈值 1 / 软膝 .5、六级 downsample、五级 upsample，最终使用源 AgX（曝光 1.3、bloom 强度 .1）、抖动与 FXAA。AgX / bloom 合成只执行一次，独立 FXAA 读取缓存的 LDR 结果；两者遵从运行时独立开关。项目显式替代引擎基础光照，移动端中间后处理跟随渲染比例，最终输出与 UI 保持屏幕尺寸。
 
 `assets/skybox/ibl/source-ibl.json` 索引离线烘焙的线性 RGBA16F irradiance 和 GGX prefilter：32² 六面 irradiance 使用源 .05 步长的 4032 个样本；128² 六级 prefilter 使用源 64 个 Hammersley 样本，roughness 为 level/5。原六面 JPEG、原 BRDF LUT 及源 CPU 后备的立方体双线性采样约定保持可追溯；SH9 从已卷积 irradiance 直接投影，避免重复 Lambert 卷积。原生 CSM 的级联划分、边界混合与原独立单阴影图仍存在滤波差异；离线 IBL 使用源 GPU 样本及源 CPU 后备的立方体采样约定，未据此宣称与不同 GPU 浮点运算逐位相同。
 
@@ -87,7 +87,7 @@ python3 projects/ohos-3d-prototype/tools/import_reference.py \
 
 ## 真机性能诊断
 
-玩法中的“设置 → 调试面板”可显示 CPU 阶段、同步等待、异步 GPU 时间戳、实际渲染尺寸、UI 提交、资源打开／解密和交换链重建统计。返回同一相机位置静置约 5 秒后记录，再切换渲染比例对比；`RENDER WALL` 包含等待，不能当作纯 CPU 计算量。当前移动端后处理仍使用窗口尺寸，渲染比例只缩小前面的 G-buffer。完整字段说明与测量限制见[真机性能诊断](../../docs/OHOS_3D_PROTOTYPE.md#6-真机性能诊断)。关闭调试面板后停止采样；桌面开发可用 `MIKAN_OHOS_DIAGNOSTICS=1` 临时开启。
+玩法中的“设置 → 调试面板”可显示 CPU 阶段、同步等待、异步 GPU 时间戳、实际渲染尺寸、UI 提交、资源打开／解密和交换链重建统计。返回同一相机位置静置约 5 秒后记录，再切换渲染比例对比；`RENDER WALL` 包含等待，不能当作纯 CPU 计算量。交互 GPU 采样为每 30 帧一次，保留最近结果并显示读回年龄，避免逐帧计时标记持续扰动移动端执行。完整字段说明与测量限制见[真机性能诊断](../../docs/OHOS_3D_PROTOTYPE.md#6-真机性能诊断)。关闭调试面板后停止采样；桌面开发可用 `MIKAN_OHOS_DIAGNOSTICS=1` 临时开启。
 
 ## 验证范围与当前边界
 

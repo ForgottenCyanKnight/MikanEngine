@@ -2,59 +2,71 @@
   "source": "WaterNormalMip.bin",
   "sourceSha256": "93c5869a2f3cb340e705f6df0d0bc6f4a7035821ed0871ac46ec992007766dc8",
   "lossless": true,
+  "periodicGutter": 1,
+  "width": 258,
+  "height": 530,
   "levels": [
     {
       "level": 0,
       "width": 256,
-      "top": 0,
+      "top": 1,
+      "left": 1,
       "sha256": "3e7804b4ab438c0f8f88199a5b6fb52c3cbe3e0454ae0fd0e6c11084fefbb240"
     },
     {
       "level": 1,
       "width": 128,
-      "top": 256,
+      "top": 259,
+      "left": 1,
       "sha256": "6ebbcab94b9ef46e02070a30f3eb216bdfda0054fe901a621e2eda8c99358232"
     },
     {
       "level": 2,
       "width": 64,
-      "top": 384,
+      "top": 389,
+      "left": 1,
       "sha256": "74490cc081fe487d7b38af90c9a31ef88f19c7e47eb079e9b29caffa3a9302a8"
     },
     {
       "level": 3,
       "width": 32,
-      "top": 448,
+      "top": 455,
+      "left": 1,
       "sha256": "f45f706f59c958bc4f664e1379ecad762c593a350b61829452f02db11d763d4d"
     },
     {
       "level": 4,
       "width": 16,
-      "top": 480,
+      "top": 489,
+      "left": 1,
       "sha256": "0989535965b45228be0d13a9aa770f2f1d0547843eb3594415a0da971fb67922"
     },
     {
       "level": 5,
       "width": 8,
-      "top": 496,
+      "top": 507,
+      "left": 1,
       "sha256": "2da4d5bb82c7c346831e54a698ab9ec8750eed915a754b1cbdd6a26892da7455"
     },
     {
       "level": 6,
       "width": 4,
-      "top": 504,
+      "top": 517,
+      "left": 1,
       "sha256": "bc5b020a4239cb35fa173d2eacf403320e26335582ea882c1cbafb3dd044e7fa"
     },
     {
       "level": 7,
       "width": 2,
-      "top": 508,
+      "top": 523,
+      "left": 1,
       "sha256": "ea4cf670dcb4609280cf6f7842336dad38aa7035c1694dcd897b801c51de2b2d"
     },
     {
       "level": 8,
       "width": 1,
-      "top": 510,
+      "top": 527,
+      "left": 1,
       "sha256": "e49dfc083942699951be77b4cf98d3be1044e33469c2aae6f45031f71c0fc233"
     }
   ]

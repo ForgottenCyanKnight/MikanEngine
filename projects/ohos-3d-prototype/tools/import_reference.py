@@ -232,6 +232,63 @@ def attach_irradiance_sh(metadata, project):
     info['shProjection']='irradiance already convolved; direct SH9 solid-angle projection, coefficient-major RGB'
 
 
+def split_source_post(text):
+    """Resolve AgX once per pixel, then run the source FXAA on cached LDR.
+
+    Display scale is stored in the first target so bypassing FXAA keeps the
+    original final brightness. Undo only that scale for FXAA's luma thresholds;
+    edge directions, search distances and subpixel weights remain unchanged.
+    """
+    fxaa_start = text.index('float FxaaLuma(')
+    main_start = text.index('void main()', fxaa_start)
+    tone = text[:fxaa_start]
+    old_comment = '''// Final GLES-equivalent resolve: the Vulkan bloom chain renders the six
+// downsample and five upsample targets before this pass, then this pass
+// combines the linear scene and the half-resolution bloom result, applies
+// AgX/sRGB and performs the final LDR neighbourhood resolve.'''
+    tone = tone.replace(old_comment, '''// Resolve the linear scene and bloom into dithered AgX/sRGB once per pixel.
+// FXAA is a separate LDR pass: neighbourhood taps never repeat tonemapping.''')
+    tone += '''void main()
+{
+    outColor = vec4(clamp(ResolveLdr(vTexCoord) * 0.98, vec3(0.0), vec3(1.0)), 1.0);
+}
+'''
+    fxaa_body = text[fxaa_start:main_start]
+    assert 'return FxaaLuma(ResolveLdr(uv));' in fxaa_body
+    assert 'return ResolveLdr(uv);' in fxaa_body
+    fxaa_body = fxaa_body.replace('return FxaaLuma(ResolveLdr(uv));',
+        'return FxaaLuma(SampleLdr(uv) * (1.0 / 0.98));')
+    fxaa_body = fxaa_body.replace('return ResolveLdr(uv);', 'return SampleLdr(uv);')
+    fxaa = '''// Source 26b899c FXAA 3.11; samples the cached AgX/sRGB target.
+#version 450
+precision highp float;
+precision highp int;
+layout(binding = 0) uniform sampler2D sceneTexture;
+layout(push_constant) uniform ProjectPush {
+ vec4 cameraPos;vec4 sunDir;vec4 lightColor;vec4 frameInfo;vec4 moonLight;
+ vec4 parameters[3];
+} pc;
+layout(location = 0) in vec2 vTexCoord;
+layout(location = 0) out vec4 outColor;
+
+vec3 SampleLdr(vec2 uv)
+{
+    return texture(sceneTexture, clamp(uv, vec2(0.0), vec2(1.0))).rgb;
+}
+
+'''+fxaa_body+'''void main()
+{
+    vec3 color = SampleLdr(vTexCoord);
+    if (int(pc.parameters[0].x) != 0) {
+        color = FXAA311(color, vTexCoord, 1.0 / vec2(textureSize(sceneTexture, 0)));
+    }
+    // The source final 0.98 display scale is already stored in tonemap.
+    outColor = vec4(clamp(color, vec3(0.0), vec3(1.0)), 1.0);
+}
+'''
+    return tone, fxaa
+
+
 def build_source_render(reference, project, scenes):
     """Bake source constants; the shared project GLSL retains source formulas."""
     app = reference / 'ohos-project/entry/src/main/cpp/application'
@@ -256,35 +313,40 @@ def build_source_render(reference, project, scenes):
             text = text.replace('post.params.z', '(1.0/float(textureSize(sceneTexture,0).x))')
             text = text.replace('post.params.w', '(1.0/float(textureSize(sceneTexture,0).y))')
             text = text.replace('post.fxaaEnabled', 'int(pc.parameters[0].x)')
-        (glsl/f'source_{name}.frag').write_text('// Source 26b899c; descriptor/push ABI adapted only.\n' + text)
-    # Preserve all nine authored periodic mip levels, avoiding a second GPU
-    # downsample and the compressed-block-only legacy KTX flip path.
+        text = '// Source 26b899c; descriptor/push ABI adapted only.\n' + text
+        if name == 'post':
+            text, fxaa = split_source_post(text)
+            (glsl/'source_fxaa.frag').write_text(fxaa)
+        (glsl/f'source_{name}.frag').write_text(text)
+    # Preserve all nine authored periodic mip levels. A wrapped one-texel gutter
+    # lets the hardware bilinear sampler reproduce each level, including seams,
+    # without four texelFetch calls and integer wrapping in every octave.
     normal = (raw/'WaterNormalMip.bin').read_bytes()
     assert normal[:4] == b'WNRM' and struct.unpack_from('<4I', normal, 4) == (1, 256, 32, 9)
-    atlas = np.zeros((512, 256, 4), dtype=np.uint8)
+    atlas = np.zeros((530, 258, 4), dtype=np.uint8)
     offset, top, levels = 20, 0, []
     for level in range(9):
         size = 256 >> level
         values = np.frombuffer(normal, dtype=np.uint8, count=size*size*4, offset=offset).reshape(size, size, 4)
-        atlas[top:top+size, :size] = values
-        assert atlas[top:top+size, :size].tobytes() == normal[offset:offset+size*size*4]
-        levels.append(dict(level=level, width=size, top=top, sha256=hashlib.sha256(values.tobytes()).hexdigest()))
+        atlas[top:top+size+2, :size+2] = np.pad(values, ((1,1),(1,1),(0,0)), mode='wrap')
+        assert atlas[top+1:top+size+1, 1:size+1].tobytes() == normal[offset:offset+size*size*4]
+        levels.append(dict(level=level, width=size, top=top+1, left=1,
+            sha256=hashlib.sha256(values.tobytes()).hexdigest()))
         offset += size*size*4
-        top += size
+        top += size+2
     assert offset == len(normal)
     # TexturePool's PNG uploader reverses row order. Pre-reverse the atlas so
     # GPU texel (x,top+y) matches the source raw mip byte order exactly.
     write_png_rgba(project/'assets/water/source-normal-atlas.png', atlas[::-1])
     write_json(project/'assets/water/source-normal-atlas.json', dict(source='WaterNormalMip.bin',
-        sourceSha256=sha(raw/'WaterNormalMip.bin'), lossless=True, levels=levels))
+        sourceSha256=sha(raw/'WaterNormalMip.bin'), lossless=True, periodicGutter=1,
+        width=258, height=530, levels=levels))
     def number(value):
         text = format(float(value), '.9g')
         return text if '.' in text or 'e' in text else text+'.0'
     def vec(values):
         return 'vec4('+','.join(number(v) for v in values)+')'
-    def array(values, count):
-        return 'vec4['+str(count)+']('+','.join(vec(v) for v in values + [[0,0,0,0]]*(count-len(values)))+')'
-    def scene_literal(scene):
+    def scene_constants(scene):
         game, water = scene.get('gameplay', {}), scene.get('water', {})
         portals = list(game.get('portals', []))
         if 'portal' in game:
@@ -298,19 +360,58 @@ def build_source_render(reference, project, scenes):
         bounds = [center[0],center[2],extents[0] if extents[0]>0 else size*.5,extents[2] if extents[2]>0 else size*.5]
         parameters = [water.get('height',-2.6),size*.5,water.get('roughness',.08),1 if water.get('enabled',False) else 2]
         color = water.get('color',[.035,.18,.22])+[1 if game.get('demoPropsEnabled',True) else 0]
-        return 'SourceScene('+vec(bounds)+','+array(positions,8)+','+array(colors,8)+','+vec([len(portals),0,len(saves),0])+','+array(saves,16)+','+vec(parameters)+','+vec(color)+')'
-    scene_table = ',\n'.join(scene_literal(scene) for scene in scenes.values())
-    for scene_index, (name, scene) in enumerate(scenes.items()):
+        return dict(bounds=bounds, parameters=parameters, color=color,
+            positions=positions, colors=colors, saves=saves)
+    constants = [scene_constants(scene) for scene in scenes.values()]
+    def source_wrapper(name, active=None):
+        # Dynamic indexing of a const array of large structs generated dozens
+        # of multi-KiB Function arrays per fragment. Game profiles already have
+        # one shader per area; specialize those constants and use immediate
+        # switch returns for the editor's area selection. No private arrays.
         wrapper = '#version 450\n#extension GL_GOOGLE_include_directive : require\n'
         wrapper += '// Generated from original '+name+'.source; do not hand edit scene constants.\n'
-        wrapper += 'struct SourceScene {vec4 waterBounds;vec4 portalPositions[8];vec4 portalColors[8];vec4 portalInfo;vec4 savePositions[16];vec4 waterParameters;vec4 waterColor;};\n'
-        wrapper += 'const SourceScene sourceScenes[7]=SourceScene[7]('+scene_table+');\n'
-        wrapper += '#define scene (sourceScenes[clamp(int(pc.parameters[2].x),0,6)])\n'
-        wrapper += '#define SOURCE_WATER_HEIGHT scene.waterParameters.x\n#define SOURCE_WATER_HALF_SIZE scene.waterParameters.y\n'
-        wrapper += '#define SOURCE_WATER_ROUGHNESS scene.waterParameters.z\n#define SOURCE_WATER_MODE scene.waterParameters.w\n'
-        wrapper += '#define SOURCE_WATER_COLOR scene.waterColor\n'
-        wrapper += '#include "source_scene.glsl"\n'
-        (glsl/f'source_scene_{name}.frag').write_text(wrapper)
+        functions = []
+        def switch(return_type, function, argument, expression, cases, fallback):
+            nonlocal wrapper
+            wrapper += return_type+' '+function+'('+argument+');\n'
+            functions.append(return_type+' '+function+'('+argument+'){switch('+expression+'){'+
+                ''.join('case '+str(key)+':return '+value+';' for key,value in cases)+
+                'default:return '+fallback+';}}\n')
+        selection = 'clamp(int(pc.parameters[2].x),0,6)'
+        for key, macro, function in (('bounds','SOURCE_WATER_BOUNDS','SourceWaterBounds'),
+                ('parameters','SOURCE_WATER_PARAMETERS','SourceWaterParameters'),
+                ('color','SOURCE_WATER_COLOR','SourceWaterColor')):
+            if active is not None:
+                wrapper += '#define '+macro+' '+vec(active[key])+'\n'
+            else:
+                switch('vec4',function,'',selection,
+                    [(i,vec(value[key])) for i,value in enumerate(constants)],vec(constants[-1][key]))
+                wrapper += '#define '+macro+' '+function+'()\n'
+        for key, macro, function in (('positions','SOURCE_PORTAL_COUNT','SourcePortalCount'),
+                ('saves','SOURCE_SAVE_COUNT','SourceSaveCount')):
+            if active is not None:
+                wrapper += '#define '+macro+' '+str(len(active[key]))+'\n'
+            else:
+                switch('int',function,'',selection,
+                    [(i,str(len(value[key]))) for i,value in enumerate(constants)],str(len(constants[-1][key])))
+                wrapper += '#define '+macro+' '+function+'()\n'
+        for key, function in (('positions','SourcePortalPosition'),('colors','SourcePortalColor'),
+                ('saves','SourceSavePosition')):
+            if active is not None:
+                cases = [(i,vec(value)) for i,value in enumerate(active[key])]
+                expression = 'index'
+            else:
+                cases = [(area*32+i,vec(value)) for area,data in enumerate(constants)
+                    for i,value in enumerate(data[key])]
+                expression = '('+selection+')*32+index'
+            switch('vec4',function,'int index',expression,cases,'vec4(0.)')
+        wrapper += '#define SOURCE_STATIC_WATER '+str(-1 if active is None else int(active['parameters'][3]<1.5))+'\n'
+        wrapper += '#define SOURCE_WATER_HEIGHT SOURCE_WATER_PARAMETERS.x\n#define SOURCE_WATER_HALF_SIZE SOURCE_WATER_PARAMETERS.y\n'
+        wrapper += '#define SOURCE_WATER_ROUGHNESS SOURCE_WATER_PARAMETERS.z\n#define SOURCE_WATER_MODE SOURCE_WATER_PARAMETERS.w\n'
+        return wrapper+'#include "source_scene.glsl"\n'+''.join(functions)
+    (glsl/'source_scene_editor.frag').write_text(source_wrapper('editor'))
+    for scene_index, (name, scene) in enumerate(scenes.items()):
+        (glsl/f'source_scene_{name}.frag').write_text(source_wrapper(name,constants[scene_index]))
         def inp(slot, source, filtering='Linear', wrap='Clamp'):
             return dict(slot=slot, source=source, filter=filtering, wrap=wrap)
         def shader(name):
@@ -322,7 +423,7 @@ def build_source_render(reference, project, scenes):
                 inp(7,'texture:assets/BrdfLut.png'),inp(8,'csm','Nearest'),inp(9,'emission','Nearest'),inp(10,'skybox')]),
             dict(name='source_scene', shader=shader('source_scene_'+name), format='rgba16f',
             parameters=[[0,0,0,-1],[0,1,0,0],[scene_index,0,0,0]], inputs=[inp(0,'composite'),inp(1,'depth','Nearest'),
-                inp(2,'skybox'),inp(3,'texture:assets/water/source-normal-atlas.png','Nearest')])]
+                inp(2,'skybox'),inp(3,'texture:assets/water/source-normal-atlas.png','Linear')])]
         passes[1]['inputs'][0]['source']='pass:source_lighting'
         for level in range(6):
             passes.append(dict(name='bloom_down_'+str(level),group='bloom',scale=2**(-level-1),format='rgba16f',
@@ -334,9 +435,14 @@ def build_source_render(reference, project, scenes):
                     inp(1,'pass:bloom_down_5' if level==4 else 'pass:bloom_up_'+str(level+1))]))
         passes.append(dict(name='tonemap',shader=shader('source_post'),format='rgba8',parameters=[[1,.1,0,0]],
             inputs=[inp(0,'pass:source_scene'),inp(1,'pass:bloom_up_0')]))
-        write_json(project/'postprocess'/f'{name}.json', dict(passes=passes))
+        passes.append(dict(name='fxaa',shader=shader('source_fxaa'),format='rgba8',parameters=[[1,0,0,0]],
+            inputs=[inp(0,'pass:tonemap')]))
+        chain = dict(nativeLighting=False, workingResolution='render', passes=passes)
+        write_json(project/'postprocess'/f'{name}.json', chain)
         if name == 'main':
-            write_json(project/'postprocess.json', dict(passes=passes))
+            editor_chain = copy.deepcopy(chain)
+            editor_chain['passes'][1]['shader'] = shader('source_scene_editor')
+            write_json(project/'postprocess.json', editor_chain)
 
 
 class Gltf:
