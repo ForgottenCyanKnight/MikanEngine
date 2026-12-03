@@ -7,12 +7,12 @@ on:
         description: APK version name
         required: true
         type: string
-        default: 0.1.0-ci
+        default: 0.1.1-ci
       version_code:
         description: APK version code (positive integer)
         required: true
         type: number
-        default: 1
+        default: 2
       publish_release:
         description: Publish a GitHub Release after the verified APK is uploaded
         required: true
@@ -300,9 +300,9 @@ jobs:
           if release.get('draft') is not True:
               raise SystemExit('This version is already published; choose a new version instead of overwriting it')
           PY
-            gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file release-notes.md
+            gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file release-notes.md --prerelease
           else
-            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+            gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
               --title "$title" --notes-file release-notes.md
           fi
           # gh release view's id is GraphQL-opaque; REST requires the numeric id.

@@ -826,3 +826,10 @@ endif()
 add_executable(MikanModelTlasValidationTests tests/ModelTlasValidationTests.cpp)
 target_include_directories(MikanModelTlasValidationTests PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/dependencies/glm")
 add_test(NAME model_tlas_validation COMMAND MikanModelTlasValidationTests)
+
+# A selected project may supply focused tests against the real runtime.
+if(MIKAN_PROJECT_PATH AND EXISTS "${MIKAN_PROJECT_PATH}/tests/CMakeLists.txt")
+    if(NOT DEFINED BUILD_TESTING OR BUILD_TESTING)
+        add_subdirectory("${MIKAN_PROJECT_PATH}/tests" "project-tests")
+    endif()
+endif()

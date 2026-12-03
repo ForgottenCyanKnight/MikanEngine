@@ -4,6 +4,12 @@
 
 本目录作为主引擎的 3D 示例随源码提供。先阅读 [示例构建与运行](../../docs/OHOS_3D_PROTOTYPE.md)：它给出 Android APK、编辑器开发模式、签名与加密密钥的本地配置，以及本次验收范围。示例依赖随项目提供的资源和许可证；不需要先克隆 OHOS 平台工程才能正常构建。默认交付 Android APK，不以生成 Linux 游戏发行包作为前置步骤。
 
+## 0.1.1：动态 UI 定位修复
+
+修复窗口／画幅变化或菜单切换后玻璃背景与图标仍停在旧位置的问题。布局更新现在通过 `SceneECS::SetPosition` 通知增量 RenderWorld 刷新，文字、图形与命中布局保持一致，原始位置公式和玻璃效果不变。
+
+项目的 `MikanOhosHudLayoutSnapshotTests` 使用真实 HUD 和连续复用的渲染快照，覆盖 1280×720、1280×856、2412×1084、菜单转玩法及稳定帧；在已选择本项目的桌面开发构建中构建此目标，再执行 `ctest --test-dir out/build/linux-runtime -R '^ohos_hud_layout_snapshot$' --output-on-failure`。旧实现能复现错位，新实现通过。这个检查不生成 Linux 游戏发行包。
+
 ## 场景与数据
 
 布局来自参考仓库 `ohos-project/entry/src/main/resources/rawfile/scenes/`，入口是这里的 `main.json`，不是旧的 `application/scene/default_main.json`。转换保留原模型、世界位置、旋转、比例、地形高度图与玩法扩展数据。

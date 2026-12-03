@@ -102,7 +102,7 @@ bash android/gradlew -p android :app:assembleRelease \
   -PmikanProjectPath="$PWD/projects/ohos-3d-prototype" \
   -PmikanIncludeOptional3DEngineAssets=false \
   -PmikanSigningConfig="$ohos_signing_dir/ohos.signing.json" \
-  -PmikanVersionName=0.1.0 -PmikanVersionCode=1 \
+  -PmikanVersionName=0.1.1 -PmikanVersionCode=2 \
   --max-workers=2 --console=plain
 ```
 
@@ -127,7 +127,7 @@ adb install -r "$ohos_apk"
 
 仓库提供 [OHOS 3D example Android APK](../.github/workflows/ohos-3d-android.yml) 工作流。在 GitHub 的 **Actions → OHOS 3D example Android APK → Run workflow** 中选择分支、版本名和递增版本号即可构建；完成后在该次运行的 Artifacts 下载 ARM64 APK、SHA256 和许可证。需要同时发布到 GitHub Release 时，勾选 `publish_release`；独立发布任务仅在此选项开启时取得发布权限，上传并核对附件后才公开草稿，已有公开版本不会被覆盖。
 
-工作流只构建 Android，自动生成引擎与项目 shader，并检查所有资源不是 LFS 指针。每次运行使用临时签名证书和资源密钥，完整性校验仍然开启；私钥不会上传。不同运行的包不能互相覆盖安装，需要保留更新链时应按上述本地步骤使用自己的稳定签名。已发布的示例 APK 从 [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases/tag/ohos-3d-prototype-v0.1.0) 下载。
+工作流只构建 Android，自动生成引擎与项目 shader，并检查所有资源不是 LFS 指针。每次运行使用临时签名证书和资源密钥，完整性校验仍然开启；私钥不会上传。不同运行的包不能互相覆盖安装，需要保留更新链时应按上述本地步骤使用自己的稳定签名。已发布的示例 APK 从 [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases/tag/ohos-3d-prototype-v0.1.1) 下载。
 
 ## 5. 在编辑器中打开
 

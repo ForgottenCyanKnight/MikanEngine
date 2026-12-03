@@ -121,7 +121,15 @@ void Hud::Build(const HudState& s,glm::vec2 viewport){
 void Hud::SyncLayout(const HudState& state){
     auto viewport=UI::Canvas2D::GetInstance().GetViewportSize();if(viewport.x<=0||viewport.y<=0)viewport={1280,720};Build(state,viewport);const auto root=UI::FindUiDocumentByPath("ui/hud.ui.json");if(root==ECS::INVALID_ENTITY)return;
     auto& ecs=ECS::Coordinator::GetInstance();if(!ecs.IsAlive(document)||document.entity!=root){authoredNodes.clear();document=ecs.GetEntityHandle(root);for(const auto entity:ECS::SceneECS::GetInstance().GetChildren(root))authoredNodes.emplace(UI::GetUiDocumentNodeId(entity),ecs.GetEntityHandle(entity));}
-    const auto update=[&](const std::string& id,glm::vec2 p,glm::vec2 size){const auto found=authoredNodes.find(id);if(found==authoredNodes.end()||!ecs.IsAlive(found->second))return;const auto entity=found->second.entity;auto& t=ecs.GetComponent<ECS::TransformComponent>(entity);t.position={p.x,p.y,0};auto& sprite=ecs.GetComponent<ECS::Sprite2DComponent>(entity);sprite.width=size.x;sprite.height=size.y;sprite.anchorMin=sprite.anchorMax={0,0};};
+    const auto update=[&](const std::string& id,glm::vec2 p,glm::vec2 size){
+        const auto found=authoredNodes.find(id);if(found==authoredNodes.end()||!ecs.IsAlive(found->second))return;
+        const auto entity=found->second.entity;const auto next=glm::vec3(p.x,p.y,0);
+        // Incremental RenderWorld capture keys transforms by their revision.
+        // Keep the Canvas snapshot and the live hit geometry in agreement.
+        if(ecs.GetComponent<ECS::TransformComponent>(entity).position!=next)
+            ECS::SceneECS::GetInstance().SetPosition(entity,next);
+        auto& sprite=ecs.GetComponent<ECS::Sprite2DComponent>(entity);sprite.width=size.x;sprite.height=size.y;sprite.anchorMin=sprite.anchorMax={0,0};
+    };
     for(size_t i=0;i<geometry.shapes.size()&&i<ShapeSlots;++i){const auto& b=geometry.shapes[i].box;update("shape"+std::to_string(i),{b.cx-b.hw,b.cy-b.hh},{b.hw*2,b.hh*2});}
     for(size_t i=0;i<geometry.texts.size()&&i<TextSlots;++i){const auto& t=geometry.texts[i];update("text"+std::to_string(i),TextOrigin(t),{std::max(1.f,TextWidth(t)),t.em});}
     for(size_t i=0;i<geometry.icons.size()&&i<IconSlots;++i){const auto& icon=geometry.icons[i];const auto half=glm::vec2(icon.radius*.39f);update("icon"+std::to_string(i),icon.position-half,half*2.f);}
