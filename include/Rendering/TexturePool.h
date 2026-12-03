@@ -6,6 +6,8 @@
 #include <functional>
 #include <unordered_map>
 #include <vector>
+#include <array>
+#include <span>
 #include <memory>
 #include <atomic>
 #include "Rendering/TextureAlphaClassification.h"
@@ -23,7 +25,9 @@ enum class SamplerType {
     LinearClamp,
     NearestClamp,
     LinearNoMip,   // 线性但禁用 mip（maxLod=0，强制 level0；模型 mip 开关 g_ModelMipmap=false 时用）
-    ShadowCompare
+    ShadowCompare,
+    LinearEnvironment, // Clamp/trilinear, zero LOD bias, no material anisotropy.
+    LinearEnvironmentNoMip // Clamp/linear LUT sampling, level zero only.
 };
 
 // VMA（vk_mem_alloc）句柄前置声明：TextureInfo 是跨 DLL 共享结构，
@@ -60,6 +64,16 @@ struct MIKAN_API TextureInfo {
     // Appended fields: shared across DLLs; keep the existing member prefix stable.
     bool alphaCutout = false;
     std::shared_ptr<const TextureAlphaClassification> alphaClassification;
+    bool shIrradianceAuthored = false; // Explicit irradiance projection, already convolved.
+    bool imageRowsFlipped = true; // Decoder-row convention, retained across hot reload.
+};
+
+// Uncompressed cubemap mip payload. Face order is Vulkan +X,-X,+Y,-Y,+Z,-Z.
+// Offsets address tightly packed rows in the caller-owned byte span; uploading
+// preserves every authored texel/mip, including its row orientation.
+struct CubemapMipLevel {
+    uint32_t width = 0, height = 0;
+    std::array<VkDeviceSize,6> faceOffsets{};
 };
 
 class MIKAN_API TexturePool {
@@ -70,11 +84,40 @@ public:
     // VMA 暂存缓冲 RAII 包装（定义在 TexturePool.cpp），需访问 private 创建/查询接口
     friend struct VmaStagingBuffer;
 
-    bool LoadCubemapFromFaces(const std::string& name, const std::string& basePath);
+    bool LoadCubemapFromFaces(const std::string& name, const std::string& basePath, bool srgb = false);
     bool LoadHDRCubemap(const std::string& name, const std::string& hdrPath, uint32_t faceSize = 512);
+    // Upload authored RGBA8 UNORM/SRGB, RGBA16F or RGBA32F faces/mips without
+    // filtering, conversion or libktx. Call on the frame/resource thread.
+    // shIrradiance optionally supplies 27 linear irradiance SH coefficients;
+    // otherwise level zero is projected for existing SH lighting consumers.
+    bool UploadCubemapMipChain(const std::string& name, VkFormat format,
+                              std::span<const uint8_t> bytes,
+                              std::span<const CubemapMipLevel> levels,
+                              const float* shIrradiance = nullptr);
     bool GenerateIrradianceMap(const std::string& name, VkImageView srcCubeView, VkSampler srcSampler, uint32_t size = 32);
     bool ProjectSHIrradiance(const std::string& srcName, float shOut[27]);
+    // Opt-in environment lighting. The selected cube owns diffuse irradiance
+    // and SH inputs for Scene/Game/probe/water; old projects retain sky_hdr.
+    // Selection is a frame-thread operation and waits for outstanding GPU work.
+    bool SetEnvironmentMap(const std::string& cubemapName, const std::string& irradianceName = {});
+    // Separate raw sky/water reflection from GGX-prefiltered material IBL.
+    bool SetEnvironmentMap(const std::string& cubemapName, const std::string& irradianceName,
+                           const std::string& reflectionCubemapName,
+                           float irradianceScale = 1.0f);
+    void RestoreDefaultEnvironment();
+    bool HasEnvironmentMapOverride() const { return !m_EnvironmentMap.empty(); }
+    const TextureInfo* GetEnvironmentMap() const;
+    const TextureInfo* GetEnvironmentIrradiance() const;
+    const TextureInfo* GetEnvironmentReflectionMap() const;
+    VkSampler GetEnvironmentSampler() const;
+    // Selected diffuse cubes store E by default. Use pi for E/pi assets.
+    float GetEnvironmentIrradianceScale() const { return m_EnvironmentIrradianceScale; }
+    bool ProjectEnvironmentSH(float shOut[27]) const;
+    bool SetEnvironmentBrdfTexture(const std::string& textureName);
+    const TextureInfo* GetEnvironmentBrdfTexture() const;
     bool LoadTexture2D(const std::string& name, const std::string& filePath, SamplerType samplerType = SamplerType::Linear);
+    bool LoadTexture2D(const std::string& name, const std::string& filePath,
+                       SamplerType samplerType, bool flipVertically);
     // 加载 16-bit 灰度 PNG 高度图，保持 R16_UNORM 精度，不走普通 RGBA8 图片路径。
     bool LoadHeightmap16(const std::string& name, const std::string& filePath, SamplerType samplerType = SamplerType::LinearClamp);
     // 用内存样本直接建一张 R16_UNORM 高度图（行主序、顶左原点）。供程序化地形
@@ -236,4 +279,9 @@ private:
     // 头文件内联访问器（GetTextureCount/AddReloadListener）的旧机器码保持有效，
     // 只需重编分配点（EngineMain）与本文件。
     VmaAllocator m_Vma = nullptr;
+    std::string m_EnvironmentMap;
+    std::string m_EnvironmentIrradiance;
+    std::string m_EnvironmentReflection;
+    std::string m_EnvironmentBrdf;
+    float m_EnvironmentIrradianceScale = 1.0f;
 };

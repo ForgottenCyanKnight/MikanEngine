@@ -103,6 +103,7 @@ void PhysicsManager::Initialize() {
 }
 
 void PhysicsManager::Shutdown() {
+    ShutdownCharacterMotors();
     m_timeAccumulator = 0.0f;
     {
         std::lock_guard<std::mutex> lock(m_collisionMutex);

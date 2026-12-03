@@ -128,6 +128,10 @@ uint64_t HashMaterial(const ECS::MaterialComponent& value)
     hash.AddScalar(value.useMetallicTexture);
     hash.AddScalar(value.useAOTexture);
     hash.AddScalar(value.useEmissiveTexture);
+    hash.AddScalar(value.overrideSurface);
+    hash.AddScalar(value.dissolve);
+    hash.AddVec4(value.instanceMarker);
+    hash.AddScalar(value.debugView);
     return hash.Finish();
 }
 
@@ -161,6 +165,17 @@ uint64_t HashAnimator(const ECS::AnimatorComponent& value)
     hash.AddScalar(value.loop);
     hash.AddScalar(value.playing);
     hash.AddScalar(value.time);
+    hash.AddScalar(value.transitionDuration);
+    hash.AddScalar(value.requestRevision);
+    hash.AddScalar(value.overlayClipIndex);
+    hash.AddScalar(value.overlayTime);
+    hash.AddScalar(value.overlayWeight);
+    hash.AddString(value.overlayRootBone);
+    hash.AddScalar(value.overlaySecondaryClipIndex);
+    hash.AddScalar(value.overlaySecondaryTime);
+    hash.AddScalar(value.overlaySecondaryWeight);
+    hash.AddScalar(value.overlayTransitionDuration);
+    hash.AddScalar(value.overlayRequestRevision);
     return hash.Finish();
 }
 
@@ -556,6 +571,10 @@ void CopyMaterial(const ECS::MaterialComponent& source, RenderMaterialData& targ
     target.useMetallicTexture = source.useMetallicTexture;
     target.useAOTexture = source.useAOTexture;
     target.useEmissiveTexture = source.useEmissiveTexture;
+    target.overrideSurface = source.overrideSurface;
+    target.dissolve = source.dissolve;
+    target.instanceMarker = source.instanceMarker;
+    target.debugView = source.debugView;
 }
 
 void CopyTerrain(const ECS::TerrainComponent& source, RenderTerrainData& target)
@@ -868,6 +887,17 @@ void SceneCollector::CaptureRenderWorldFromECS(RenderWorld& out)
             snapshot.animator.loop = animator.loop;
             snapshot.animator.playing = animator.playing;
             snapshot.animator.time = animator.time;
+            snapshot.animator.transitionDuration = animator.transitionDuration;
+            snapshot.animator.requestRevision = animator.requestRevision;
+            snapshot.animator.overlayClipIndex = animator.overlayClipIndex;
+            snapshot.animator.overlayTime = animator.overlayTime;
+            snapshot.animator.overlayWeight = animator.overlayWeight;
+            snapshot.animator.overlayRootBone = animator.overlayRootBone;
+            snapshot.animator.overlaySecondaryClipIndex = animator.overlaySecondaryClipIndex;
+            snapshot.animator.overlaySecondaryTime = animator.overlaySecondaryTime;
+            snapshot.animator.overlaySecondaryWeight = animator.overlaySecondaryWeight;
+            snapshot.animator.overlayTransitionDuration = animator.overlayTransitionDuration;
+            snapshot.animator.overlayRequestRevision = animator.overlayRequestRevision;
         }
 
         const bool hasVmdPlayer = HasCaptureComponent(signature, slots.vmd);

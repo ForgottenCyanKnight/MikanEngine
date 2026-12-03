@@ -25,6 +25,8 @@ layout(location = 5) in vec4 inBoneWeights;// 压缩：UNORM ×4 → 驱动自�
 // alpha test 需要：UV + textureFlags（model_zprepass.frag 采样 albedo 做 discard）
 layout(location = 0) out vec2 fragTexCoord;
 layout(location = 1) out vec4 fragTextureFlags;
+layout(location = 2) out vec3 fragWorldPosition;
+layout(location = 3) flat out float fragDissolve;
 
 // 骨骼蒙皮矩阵（与 model.vert 一致：UBO 固定 256）
 #define MAX_BONES 256
@@ -62,4 +64,6 @@ void main() {
     // alpha test 需要：UV + textureFlags（model_zprepass.frag 采样 albedo 做 discard）
     fragTexCoord = inTexCoord;
     fragTextureFlags = inTextureFlags;
+    fragWorldPosition = worldPos.xyz;
+    fragDissolve = uintBitsToFloat(inSkinData.z);
 }

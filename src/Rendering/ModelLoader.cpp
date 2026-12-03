@@ -4,6 +4,8 @@
 #else
 #include "ModelLoader.h"
 #include "Core/AssetRegistry.h"
+#include "Core/ImageIO.h"
+#include <sstream>
 #include "AssimpAssetIO.h"
 #include "Core/ProjectManager.h"
 #include "Core/Utf8Path.h"
@@ -193,6 +195,7 @@ std::uint64_t EstimateModelBytes(const ModelLoadResult& result)
         bytes += static_cast<std::uint64_t>(material.roughnessTexturePath.size());
         bytes += static_cast<std::uint64_t>(material.metallicTexturePath.size());
         bytes += static_cast<std::uint64_t>(material.emissiveTexturePath.size());
+        bytes += static_cast<std::uint64_t>(material.aoTexturePath.size());
     }
     return bytes;
 }
@@ -372,6 +375,7 @@ void AndroidIOSystem::Close(Assimp::IOStream* pFile) {
 
 void ModelLoader::ClearCache()
 {
+    Core::ImageIO::ClearMemoryImages();
     std::vector<std::string> cachedKeys;
     {
         std::lock_guard<std::mutex> lock(s_CacheMutex);
@@ -465,13 +469,16 @@ std::shared_ptr<const AnimationPose> ModelLoader::SampleAnimationPose(
     }
 
     // Sampling mutates Bone locals/globals, so it happens in a private
-    // scratch vector.  Only the final model-space matrices are retained.
+    // scratch vector. Retain immutable locals for entity-specific transitions
+    // alongside the shared final model-space palette.
     std::vector<Bone> bones = asset->bindBones;
     if (!SampleAnimation(asset->clips[static_cast<size_t>(clipIndex)], time, bones)) {
         return nullptr;
     }
 
     auto pose = std::make_shared<AnimationPose>();
+    pose->localTransforms.reserve(bones.size());
+    for(const auto& bone:bones)pose->localTransforms.push_back(bone.localTransform);
     pose->boneMatrices.assign(MAX_BONES, glm::mat4(1.0f));
     for (size_t i = 0; i < bones.size() && i < MAX_BONES; ++i) {
         pose->boneMatrices[i] = bones[i].globalTransform * bones[i].offsetMatrix;
@@ -1188,7 +1195,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
     // 基于实际加载成功的路径并绝对化（ProjectManager 按引擎根解析），
     // 避免场景序列化出的相对路径导致 modelDir/纹理解析依赖进程工作目录而失败（表现为模型变白）
     std::filesystem::path modelFilePath=Utf8Path(ProjectManager::GetInstance().ResolveAssetPath(loadedPath));
-    std::string modelDir = modelFilePath.parent_path().string();
+    std::string modelDir = GenericUtf8String(modelFilePath.parent_path());
     if (!modelDir.empty() && modelDir.back() != '/' && modelDir.back() != '\\') {
         modelDir += "/";
     }
@@ -1198,6 +1205,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
 #endif
 
     auto resolveTexturePath = [&](const std::string& texturePath) -> std::string {
+        auto exists=[](const std::string& path){SDL_PathInfo info{};return Core::AssetIO::GetPathInfo(path.c_str(),&info)&&info.type==SDL_PATHTYPE_FILE;};
         std::string resolvedPath;
         if (texturePath.find("textures/") == 0 || texturePath.find("textures\\") == 0) {
             resolvedPath = modelDir + texturePath;
@@ -1208,12 +1216,12 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             resolvedPath = modelDir + texturePath;
 #ifndef __ANDROID__
             std::filesystem::path checkPath(resolvedPath);
-            if (!std::filesystem::exists(checkPath)) {
+            if (!exists(GenericUtf8String(checkPath))) {
                 resolvedPath = modelDir + "textures/" + texturePath;
             }
-            if (!std::filesystem::exists(resolvedPath)) {
+            if (!exists(resolvedPath)) {
                 const std::string projTextures = ProjectManager::GetInstance().GetAssetsDir() + "textures/" + texturePath;
-                if (std::filesystem::exists(projTextures)) {
+                if (exists(projTextures)) {
                     resolvedPath = projTextures;
                 }
             }
@@ -1229,7 +1237,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
         return resolvedPath;
 #else
         std::filesystem::path finalPath(resolvedPath);
-        if (!std::filesystem::exists(finalPath)) {
+        if (!exists(GenericUtf8String(finalPath))) {
             // 最后一层回退：在引擎资源目录（<engineRoot>/assets/）里按文件名找。
             // 覆盖 FBX 相对路径指向引擎捆绑模型纹理目录（如 assets/Bistro_v5_2/Textures/）的情况。
             static EngineAssetTextureIndex engineAssetIndex;
@@ -1248,7 +1256,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
     };
 
     // glTF/glb 内嵌纹理（assimp: 材质纹理路径为 "*N"，数据在 scene->mTextures[N]）：
-    // 提取到 modelDir/textures/embedded_N.<ext> 文件后按普通纹理处理。
+    // 注册成内存图像的逻辑路径；不向项目目录或加密包旁写出明文文件。
     auto resolveEmbeddedTexture = [&](const std::string& rawPath) -> std::string {
         if (rawPath.empty() || rawPath[0] != '*') {
             return resolveTexturePath(rawPath);
@@ -1263,36 +1271,16 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
 
         // mHeight == 0: 压缩数据（mWidth 字节，achFormatHint 为扩展名）；mHeight > 0: 原始 RGBA
         const std::string ext = (tex->mHeight == 0) ? std::string(tex->achFormatHint) : "tga";
-        const std::string outPath = modelDir + "textures/embedded_" + std::to_string(idx) + "." + ext;
-        // UTF-8 → wide via Utf8Path: a narrow std::string path is interpreted as
-        // ACP (GBK on zh-CN Windows), which scattered extracted textures into a
-        // mojibake .meta directory that TexturePool (correct UTF-8) could not find.
-        const std::filesystem::path outFsPath = Utf8Path(outPath);
-        std::error_code ec;
-        std::filesystem::create_directories(outFsPath.parent_path(), ec);
-        std::ofstream ofs(outFsPath, std::ios::binary | std::ios::trunc);
-        if (!ofs.is_open()) {
-            LOGSTREAM(Error) << "[ModelLoader] FAILED to write embedded texture: " << outPath << std::endl;
-            return "";
+        const std::string outPath=modelDir+".embedded/"+GenericUtf8String(modelFilePath.filename())+"/"+std::to_string(idx)+"."+ext;
+        std::vector<uint8_t> encoded;
+        if(tex->mHeight==0){const auto* first=reinterpret_cast<const uint8_t*>(tex->pcData);encoded.assign(first,first+tex->mWidth);}
+        else {
+            encoded.resize(18+size_t(tex->mWidth)*tex->mHeight*4);
+            encoded[2]=2;encoded[12]=uint8_t(tex->mWidth);encoded[13]=uint8_t(tex->mWidth>>8);
+            encoded[14]=uint8_t(tex->mHeight);encoded[15]=uint8_t(tex->mHeight>>8);encoded[16]=32;encoded[17]=0x28;
+            std::memcpy(encoded.data()+18,tex->pcData,encoded.size()-18);
         }
-        if (tex->mHeight == 0) {
-            ofs.write((const char*)tex->pcData, tex->mWidth);
-        } else {
-            // 原始 RGBA → TGA 头 + 数据（uncompressed true-color, 32bpp, top-left）
-            unsigned char header[18] = {};
-            header[2] = 2;
-            header[12] = (unsigned char)(tex->mWidth & 0xFF);
-            header[13] = (unsigned char)((tex->mWidth >> 8) & 0xFF);
-            header[14] = (unsigned char)(tex->mHeight & 0xFF);
-            header[15] = (unsigned char)((tex->mHeight >> 8) & 0xFF);
-            header[16] = 32;
-            header[17] = 0x20;
-            ofs.write((const char*)header, 18);
-            ofs.write((const char*)tex->pcData, (std::streamsize)tex->mWidth * tex->mHeight * 4);
-        }
-        ofs.close();
-        LOGSTREAM(Info) << "[ModelLoader] Embedded texture " << rawPath << " -> " << outPath
-                  << " (" << tex->mWidth << "x" << tex->mHeight << ")" << std::endl;
+        Core::ImageIO::RegisterMemoryImage(outPath,std::move(encoded));
         return outPath;
     };
 
@@ -1313,7 +1301,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             LOGSTREAM(Warn) << "[ModelLoader] glb bufferView out of range: " << bvIdx << std::endl;
             return "";
         }
-        std::ifstream gfs(modelFilePath, std::ios::binary);
+        std::istringstream gfs(AssimpAssetIO::ReadText(GenericUtf8String(modelFilePath)), std::ios::in|std::ios::binary);
         if (!gfs) return "";
         char header[12]; gfs.read(header, 12);
         size_t binOff = 0, binLen = 0;
@@ -1346,24 +1334,12 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             else if (len > 3 && (unsigned char)data[0] == 0xFF && (unsigned char)data[1] == 0xD8 && (unsigned char)data[2] == 0xFF) ext = "jpg";
             else ext = "bin";
         }
-        const std::string outPath = modelDir + "textures/embedded_bv" + std::to_string(bvIdx) + "." + ext;
-        // Same ACP trap as resolveEmbeddedTexture: convert via Utf8Path.
-        const std::filesystem::path outFsPath = Utf8Path(outPath);
-        std::error_code ec;
-        std::filesystem::create_directories(outFsPath.parent_path(), ec);
-        std::ofstream ofs(outFsPath, std::ios::binary | std::ios::trunc);
-        if (!ofs.is_open()) {
-            LOGSTREAM(Error) << "[ModelLoader] FAILED to write glb bufferView texture: " << outPath << std::endl;
-            return "";
-        }
-        ofs.write(data.data(), (std::streamsize)data.size());
-        ofs.close();
-        LOGSTREAM(Info) << "[ModelLoader] glb bufferView " << bvIdx << " -> " << outPath
-                  << " (" << len << " bytes)" << std::endl;
+        const std::string outPath=modelDir+".embedded/"+GenericUtf8String(modelFilePath.filename())+"/bufferView_"+std::to_string(bvIdx)+"."+ext;
+        Core::ImageIO::RegisterMemoryImage(outPath,std::vector<uint8_t>(data.begin(),data.end()));
         return outPath;
     };
     std::vector<int> gltfTexWrap;                // texture index -> wrapMode（VkSamplerAddressMode；默认 REPEAT）
-    std::vector<glm::vec3> gltfMatEmissiveFactor; std::vector<int> gltfMatEmissive; std::vector<int> gltfMatBaseColor, gltfMatNormal, gltfMatMR;  // material index -> texture index（-1 无）
+    std::vector<glm::vec3> gltfMatEmissiveFactor; std::vector<int> gltfMatEmissive; std::vector<float> gltfMatAOStrength;std::vector<int> gltfMatAO;std::vector<int> gltfMatBaseColor, gltfMatNormal, gltfMatMR;  // material index -> texture index（-1 无）
     {
         std::string modelFileExt = modelFilePath.extension().string();
         for (auto& ch : modelFileExt) ch = (char)std::tolower((unsigned char)ch);
@@ -1373,7 +1349,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             gltfJsonText=AssimpAssetIO::ReadText(GenericUtf8String(modelFilePath));
         } else if (modelFileExt == ".glb") {
             isGltf = true;
-            std::ifstream gfs(modelFilePath, std::ios::binary);
+            std::istringstream gfs(AssimpAssetIO::ReadText(GenericUtf8String(modelFilePath)), std::ios::in|std::ios::binary);
             if (gfs) {
                 char header[12]; gfs.read(header, 12);
                 uint32_t chunkLen = 0; char chunkType[4] = {};
@@ -1440,7 +1416,20 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
                             }
                             gltfImageMime.push_back(mime);
                             if (uri && uri->type == JsonLite::Value::Type::String) {
-                                gltfImageUris.push_back(resolveTexturePath(uri->str));
+                                if(uri->str.starts_with("data:")){
+                                    const auto comma=uri->str.find(',');std::vector<uint8_t> encoded;bool valid=comma!=std::string::npos&&uri->str.substr(0,comma).find(";base64")!=std::string::npos;
+                                    uint32_t value=0;int bits=0;const std::string alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+                                    if(valid)for(size_t c=comma+1;c<uri->str.size();++c){
+                                        const auto ch=uri->str[c];if(ch=='=')break;if(std::isspace(static_cast<unsigned char>(ch)))continue;
+                                        const auto digit=alphabet.find(ch);if(digit==std::string::npos){valid=false;break;}
+                                        value=(value<<6)|uint32_t(digit);bits+=6;if(bits>=8){bits-=8;encoded.push_back(uint8_t(value>>bits));}
+                                        if(encoded.size()>32u*1024u*1024u){valid=false;break;}
+                                    }
+                                    const std::string ext=uri->str.find("image/jpeg")==5?"jpg":uri->str.find("image/webp")==5?"webp":"png";
+                                    const auto key=modelDir+".embedded/"+GenericUtf8String(modelFilePath.filename())+"/image_"+std::to_string(k)+"."+ext;
+                                    if(valid&&!encoded.empty()){Core::ImageIO::RegisterMemoryImage(key,std::move(encoded));gltfImageUris.push_back(key);}
+                                    else gltfImageUris.emplace_back();
+                                }else gltfImageUris.push_back(resolveTexturePath(uri->str));
                             } else if (img && img->Get("bufferView")) {
                                 // assimp 顺序 ≠ images 顺序（DamagedHelmet 实测 normal/emissive 互换）。
                                 // 记录 bufferView 索引，提取时从 glb 的 BIN chunk 按 bufferViews 直读。
@@ -1532,6 +1521,11 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
                             gltfMatBaseColor.push_back(readTexIndex(pbr, "baseColorTexture"));
                             gltfMatMR.push_back(readTexIndex(pbr, "metallicRoughnessTexture"));
                             gltfMatNormal.push_back(readTexIndex(mat, "normalTexture"));
+                            gltfMatAO.push_back(readTexIndex(mat,"occlusionTexture"));
+                            float aoStrength=1.0f;
+                            if(const auto* ao=mat?mat->Get("occlusionTexture"):nullptr)
+                                if(const auto* strength=ao->Get("strength");strength&&strength->type==JsonLite::Value::Type::Number)aoStrength=std::clamp(float(strength->num),0.f,1.f);
+                            gltfMatAOStrength.push_back(aoStrength);
                             glm::mat4 authored(0.0f);int surfaceTexture=-1;
                             if(const auto* extensions=mat?mat->Get("extensions"):nullptr)if(const auto* surface=extensions->Get("MIKAN_materials_rim_projection")){
                                 if(const auto* params=surface->Get("parameters"))for(size_t row=0;row<4;++row)if(const auto* values=params->At(row))for(size_t col=0;col<4;++col)if(const auto* v=values->At(col);v&&v->type==JsonLite::Value::Type::Number)authored[row][col]=float(v->num);
@@ -1746,20 +1740,22 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             foundMetallicTexture = true;
         }
         
-        // 某些模型使用 AMBIENT_OCCLUSION 作为金属度纹理
-        if (!foundMetallicTexture && material->GetTexture(aiTextureType_AMBIENT_OCCLUSION, 0, &metallicTexturePath) == AI_SUCCESS) {
-            std::string fullPath = metallicTexturePath.C_Str();
-            info.metallicTexturePath = resolveEmbeddedTexture(fullPath);
-            std::replace(info.metallicTexturePath.begin(), info.metallicTexturePath.end(), '\\', '/');
-            info.hasMetallicTexture = true;
-            foundMetallicTexture = true;
-        }
-        
         if (!foundMetallicTexture) {
             info.hasMetallicTexture = false;
             info.metallicTexturePath = "";
         }
         applyGltfTex(a2gIt != assimpToGltfMat.end() ? a2gIt->second : i, gltfMatMR, info.metallicTexturePath, info.hasMetallicTexture);
+
+        // Occlusion is independent of metallic/roughness; glTF uses the R
+        // channel even when all three happen to share one ORM image.
+        aiString occlusionPath;
+        if(material->GetTexture(aiTextureType_AMBIENT_OCCLUSION,0,&occlusionPath)==AI_SUCCESS||
+           (isGltf&&material->GetTexture(aiTextureType_LIGHTMAP,0,&occlusionPath)==AI_SUCCESS)){
+            info.aoTexturePath=resolveEmbeddedTexture(occlusionPath.C_Str());info.hasAOTexture=!info.aoTexturePath.empty();
+        }
+        const int aoMaterial=a2gIt!=assimpToGltfMat.end()?a2gIt->second:int(i);
+        applyGltfTex(aoMaterial,gltfMatAO,info.aoTexturePath,info.hasAOTexture);
+        if(isGltf&&aoMaterial>=0&&aoMaterial<int(gltfMatAOStrength.size()))info.aoStrength=gltfMatAOStrength[aoMaterial];
 
         if (info.roughnessTexturePath.empty() && info.metallicTexturePath.empty() &&
             info.hasSpecularTexture && isDeclaredPackedSpecular(info.specularTexturePath)) {
@@ -1767,6 +1763,7 @@ ModelLoadResult ModelLoader::LoadModelWithTextures(const std::string& path) {
             info.metallicTexturePath = info.specularTexturePath;
             info.hasRoughnessTexture = true;
             info.hasMetallicTexture = true;
+            info.aoTexturePath=info.specularTexturePath;info.hasAOTexture=true;
             ++packedSpecularMaterialCount;
         }
 

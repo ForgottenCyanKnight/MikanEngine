@@ -21,7 +21,7 @@ layout(location = 1) out vec4 outNormal;
 // 此前两者互换——体素世界把运动矢量写进材质附件、材质写进运动附件（vec4 写
 // RG16F 丢 GB 分量），管线预览的材质通道在体素场景下显示错误。
 layout(location = 2) out vec4 outMaterial;
-layout(location = 3) out vec2 outMotionVector;
+layout(location = 3) out vec4 outMotionVector;
 
 layout(binding = 0) uniform sampler2D textureAtlas;
 
@@ -77,7 +77,7 @@ void main() {
     // The deferred composite decodes albedo and applies scene lighting.
     outColor = vec4(albedo, 1.0);
     outNormal = vec4(OctahedronEncode(N), 0.0, 0.0);
-    outMotionVector = vec2(0.0);
+    outMotionVector = vec4(0.0);
     // G-buffer material: metallic, roughness, ambient occlusion, emissive strength.
     outMaterial = vec4(0.0, 0.9, 1.0, 0.0);
 }

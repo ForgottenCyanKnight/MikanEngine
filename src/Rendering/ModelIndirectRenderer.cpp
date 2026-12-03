@@ -6,6 +6,7 @@
 #include "Rendering/RenderTarget.h"
 #include "Rendering/RenderStats.h"
 #include "Rendering/ModelRendererInternals.h"
+#include "Rendering/ModelVisualEffects.h"
 #include "Core/EngineGlobal.h"
 #include "Core/EngineConfig.h"
 #include "Core/VulkanManager.h"
@@ -299,13 +300,15 @@ void ModelIndirectRenderer::Prepare(SceneRenderer& scene,VkCommandBuffer cmd,int
             const auto prev=scene.m_PrevModelMatrices.find(node.entity);source.instance.prevModel=prev==scene.m_PrevModelMatrices.end()?model:prev->second;
             const auto materialRevision=d->capturedComponentRevisions[static_cast<size_t>(RenderWorldCaptureComponent::Material)];
             if(resourceDirty || node.version==0 || node.materialRevision!=materialRevision || node.hasMaterial!=d->hasMaterial) {
-            if(d->hasMaterial) {
+            if(d->hasMaterial && d->material.overrideSurface) {
                 const auto& mat=d->material;source.instance.albedoColor=glm::vec4(mat.albedoColor,1);
                 source.instance.materialData=glm::vec4(mat.metallic,mat.roughness,mat.ao,mat.emissiveIntensity);
                 source.instance.textureFlags=glm::vec4(mat.useNormalTexture || r->HasNormalTexture(),(mat.useAlbedoTexture || mat.albedoPath.empty()) && r->HasAlbedoTexture(),mat.useEmissiveTexture || r->HasEmissiveTexture(),r->HasRoughnessTexture() || r->HasMetallicTexture());
             }else{source.instance.albedoColor=glm::vec4(1);source.instance.materialData=glm::vec4(-1,-1,-1,0);source.instance.textureFlags=glm::vec4(r->HasNormalTexture(),r->HasAlbedoTexture(),r->HasEmissiveTexture(),r->HasRoughnessTexture()||r->HasMetallicTexture());}
             node.materialRevision=materialRevision;node.hasMaterial=d->hasMaterial;
             }
+            Rendering::ApplyModelVisualEffects(source.instance, d->hasMaterial ? &d->material : nullptr);
+            Rendering::ConfigureModelEmissionBuffer(source.instance,IsRgbEmissionBufferActive());
             node.geometryRevision=resourceKeys[r];
             if(boundsDirty) {
                 const auto box=r->GetAABB().Transform(model);source.lo=glm::vec4(box.min,0);source.hi=glm::vec4(box.max,0);
@@ -404,7 +407,7 @@ void ModelIndirectRenderer::Prepare(SceneRenderer& scene,VkCommandBuffer cmd,int
            !shared.visibility.Create(ns*4,storage,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) ||
            !shared.results.Create(nr*4,storage,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) ||
            !shared.params.Create(sizeof(Params),VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {f.handled.clear();return;}
-        VkBufferViewCreateInfo vi{VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO};vi.buffer=shared.sources.GetBuffer();vi.format=VK_FORMAT_R32G32B32A32_SFLOAT;vi.range=shared.sources.GetSize();
+        VkBufferViewCreateInfo vi{VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO};vi.buffer=shared.sources.GetBuffer();vi.format=VK_FORMAT_R32G32B32A32_UINT;vi.range=shared.sources.GetSize();
         if(vkCreateBufferView(g_Device,&vi,g_Allocator,&shared.sourceView)!=VK_SUCCESS){f.handled.clear();return;}
         shared.sourceCapacity=ns;shared.requestCapacity=nr;shared.commandCapacity=nc;sharedDescriptorsDirty=true;
     }

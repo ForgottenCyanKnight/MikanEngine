@@ -1,0 +1,167 @@
+# OHOS 3D 原型示例
+
+[示例源码](../projects/ohos-3d-prototype/README.md) · [Android 环境](ANDROID.md) · [签名与完整性](ANDROID_INTEGRITY.md) · [资源包](ASSET_PACKS.md) · [Linux 编辑器环境](LINUX.md)
+
+`projects/ohos-3d-prototype` 将同作者 [MikanEngine-ohos](https://github.com/ForgottenCyanKnight/MikanEngine-ohos) 的原型接入主引擎。参考提交为 `26b899c040728b3ef3fc5af492f3d0b8d270b707`。示例包含七个转换场景、原版坐标公式与中文 SDF UI、液态玻璃、角色与武器动画、竞技场战斗、跑酷机关、商店、背包和多存档。
+
+主玩法和 UI 使用 C++ / Vulkan；原设置中的 HTML 实验入口单独调用 Android 系统 WebView。示例不要求安装 OHOS SDK，也不会再嵌入一套上游平台循环。构建与交付默认仅生成 Android APK；Linux 编辑器可作为开发工具使用，无需先生成 Linux 游戏发行目录或压缩包。
+
+## 1. 准备源码与依赖
+
+以下命令从 MikanEngine 仓库根目录执行，采用 Bash。先按 [Android 环境](ANDROID.md) 准备 JDK 17+、Android SDK 36、NDK `28.2.13676358`、CMake `3.22.1`、Git LFS、主机 CMake 和 `glslangValidator`。使用其他平台时设置各自的本机工具路径，不引用云端工作区中的 SDK 或私钥。
+
+```sh
+git lfs install --local
+git lfs pull
+git submodule update --init --depth 1 -- \
+  dependencies/JoltPhysics dependencies/glm dependencies/box2d \
+  dependencies/FastNoiseLite dependencies/SDL3 dependencies/SDL3_image \
+  dependencies/vulkan dependencies/meshoptimizer dependencies/zlib
+
+python3 -m venv out/ohos-build-venv
+. out/ohos-build-venv/bin/activate
+python3 -m pip install Pillow cryptography
+```
+
+Git LFS 下载必须得到实际文件，不能保留 `version https://git-lfs.github.com/spec/v1` 文本指针。本示例需要 Assimp：可使用仓库的 `android/app/libs/arm64-v8a/libassimp.so`，也可按 [Assimp 构建说明](ANDROID.md#assimp-动态库) 自行编译兼容 ARM64/API 24 的 6.0.4 动态库，并通过 `-PmikanAssimpLibrary=/absolute/path/libassimp.so` 指定。
+
+项目目录已经包含转换后的模型、IBL、场景、UI、来源和 shader 源码。普通构建不需要再次运行 `tools/import_reference.py`；需要重新生成时，使用项目 README 的固定上游提交导入命令。Python NumPy 只在重新烘焙 IBL／导入参考资源时需要。
+
+## 2. 编译引擎与项目 shader
+
+SPIR-V 是生成物，不作为源资源提交。先生成主引擎 shader 清单和二进制，再编译项目的片元 shader；项目的 `.glsl` 文件是 include，不能当独立入口编译。
+
+```sh
+cmake -DGLSL_DIR="$PWD/engine/shaders/glsl" \
+  -DSPV_DIR="$PWD/engine/shaders/spv" \
+  -DGLSLANG_VALIDATOR="$(command -v glslangValidator)" \
+  -P cmake/CompileShaders.cmake
+
+ohos_project="$PWD/projects/ohos-3d-prototype"
+mkdir -p "$ohos_project/shaders/spv"
+for shader in "$ohos_project"/shaders/glsl/*.frag; do
+  glslangValidator -V --target-env vulkan1.0 \
+    -I"$ohos_project/shaders/glsl" "$shader" \
+    -o "$ohos_project/shaders/spv/$(basename "$shader").spv"
+done
+```
+
+项目 shader 目标为 Vulkan 1.0 / SPIR-V 1.0。引擎共享配方同时生成其他可选后端的 shader；它们的存在不表示本原型开启光追或要求 Vulkan 1.2。Android 最低声明为 Vulkan 1.0.3，实际设备还必须支持本原型使用的颜色附件／深度采样与交换链，不能只依据 Android 系统版本判断可运行。
+
+## 3. 本地注入签名与加密配置
+
+示例的 `project.json` 启用 `assetPack.enabled=true` 和 `encrypted=true`。每位构建者使用自己的资源密钥与签名身份；仓库不提供发布私钥、密码或已有 APK 的资源密钥。
+
+首次构建生成密钥；后续增量构建保留同一文件，避免无必要地更换原生密钥策略：
+
+```sh
+python3 tools/asset_pack.py keygen --key-file out/asset-pack.key
+```
+
+`out/` 被 Git 忽略。资源写入器和原生编译读取同一 16 字节密钥，原生库嵌入读取策略。生成密钥本身不会构建任何安装包。更多格式说明见 [ASSET_PACKS](ASSET_PACKS.md)。
+
+在源码和项目资源之外建立签名目录，例如 `$HOME/.config/mikan-ohos-example`，用 `keytool` 交互创建自己的 PKCS12 证书：
+
+```sh
+ohos_signing_dir="$HOME/.config/mikan-ohos-example"
+mkdir -p "$ohos_signing_dir"
+keytool -genkeypair -storetype PKCS12 \
+  -keystore "$ohos_signing_dir/ohos-release.p12" \
+  -alias ohos-example -keyalg RSA -keysize 2048 -validity 3650
+```
+
+在这个签名目录新建 `ohos.signing.json`。`storeFile` 相对于配置文件解析：
+
+```json
+{
+  "storeFile": "ohos-release.p12",
+  "keyAlias": "ohos-example",
+  "storePasswordEnv": "MIKAN_SIGN_STORE_PASSWORD",
+  "keyPasswordEnv": "MIKAN_SIGN_KEY_PASSWORD"
+}
+```
+
+通过交互或 CI 密钥存储提供密码。以下 Bash 方式不会将密码写进命令历史：
+
+```sh
+read -r -s -p 'Keystore password: ' MIKAN_SIGN_STORE_PASSWORD
+printf '\n'
+read -r -s -p 'Key password: ' MIKAN_SIGN_KEY_PASSWORD
+printf '\n'
+export MIKAN_SIGN_STORE_PASSWORD MIKAN_SIGN_KEY_PASSWORD
+```
+
+PKCS12 常使用相同的库／私钥密码。配置文件、密钥和密码均不加入项目 `assets`、源码或 Release 附件。构建会先编入信任身份，再封装与签名最终 APK；不能在封装后换证书重签。自己重新构建的包通常不能覆盖安装已有不同证书的示例包；如需同时安装，可另设 `mikanApplicationIdSuffix`。具体行为与限制见 [ANDROID_INTEGRITY](ANDROID_INTEGRITY.md)。
+
+## 4. 构建 Android APK
+
+完成以上准备后，从仓库根目录执行：
+
+```sh
+bash android/gradlew -p android :app:assembleRelease \
+  -PmikanProjectPath="$PWD/projects/ohos-3d-prototype" \
+  -PmikanIncludeOptional3DEngineAssets=false \
+  -PmikanSigningConfig="$ohos_signing_dir/ohos.signing.json" \
+  -PmikanVersionName=0.1.0 -PmikanVersionCode=1 \
+  --max-workers=2 --console=plain
+```
+
+安装包位于 `android/app/build/outputs/apk/release/app-release.apk`。该最终 artifact 已经过资源封装、完整性清单生成、zipalign 和签名，勿使用 `intermediates/` 中间包代替。
+
+当前配置只构建 `arm64-v8a`，`minSdk=24`（Android 7.0），`targetSdk=34`。选定项目由 `mikanProjectPath` 决定，Gradle 将其 C++ 玩法编入 `libmikanengine.so`；运行资源按项目清单收集，编译缓存和 `games/` 源码不会作为松散玩法文件塞入 APK。`mikanIncludeOptional3DEngineAssets=false` 省去本示例不使用的引擎可选 3D 美术资源，保留基础 shader、UI 和项目自身资源。许可证和来源目录也在资源清单中。
+
+首次构建允许联网下载 Wrapper 和 Maven 依赖，缓存完整后可追加 `--offline`。更新安装应保留签名证书并增加 `mikanVersionCode`；不同构建身份、加密随机盐、工具链和构建时间会影响 APK 字节与 SHA-256，不要求自行构建包与已发布 APK 的哈希完全相同。
+
+可检查最终 artifact 并安装：
+
+```sh
+ohos_apk="$PWD/android/app/build/outputs/apk/release/app-release.apk"
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$ohos_apk"
+"$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$ohos_apk"
+python3 tools/check_android_native_api.py --apk "$ohos_apk" \
+  --ndk "$ANDROID_HOME/ndk/28.2.13676358" --api 24
+adb install -r "$ohos_apk"
+```
+
+### GitHub Actions 手动构建
+
+仓库提供 [OHOS 3D example Android APK](../.github/workflows/ohos-3d-android.yml) 工作流。在 GitHub 的 **Actions → OHOS 3D example Android APK → Run workflow** 中选择分支、版本名和递增版本号即可构建；完成后在该次运行的 Artifacts 下载 ARM64 APK、SHA256 和许可证。
+
+工作流只构建 Android，自动生成引擎与项目 shader，并检查所有资源不是 LFS 指针。每次运行使用临时签名证书和资源密钥，完整性校验仍然开启；私钥不会上传。不同运行的包不能互相覆盖安装，需要保留更新链时应按上述本地步骤使用自己的稳定签名。已发布的示例 APK 从 [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases/tag/ohos-3d-prototype-v0.1.0) 下载。
+
+## 5. 在编辑器中打开
+
+先按 [Linux 环境](LINUX.md) 准备宿主依赖。下列命令仅构建开发宿主与编辑器，不执行 `cmake --install`、不生成 Linux 游戏发行包：
+
+```sh
+cmake --preset linux-runtime \
+  -DMIKAN_PROJECT_PATH="$PWD/projects/ohos-3d-prototype" \
+  -DMIKAN_AUTHORING_ASSETS=ON -DSDL_AUDIO=ON
+cmake --build out/build/linux-runtime --target MikanEngine Editor --parallel 2
+out/build/linux-runtime/MikanEngine \
+  --project "$PWD/projects/ohos-3d-prototype"
+```
+
+`MIKAN_AUTHORING_ASSETS=ON` 让桌面开发宿主读取可编辑的松散资源，不改变项目的发布清单。Android 拒绝这一选项，仍使用构建时固定的加密／完整性策略。编辑器中播放运行玩法；停止后回到编辑状态。`scenes/` 保存主引擎场景，`ui/hud.ui.json` 包含独立 CustomWidget 节点，玩法模块实现 `IEditorGameModule`。
+
+UI 的位置由源布局函数按 drawable 宽高同步，图形和命中共享同一几何；要持久调整某个控件，应修改 `games/ohos-3d-prototype/ui_source/` 对应函数，而不是只拖动会被运行时覆盖的初始矩形。液态玻璃读取当前视图的真实背景。接口和限制分别见 [LIQUID_GLASS](LIQUID_GLASS.md)、[MODEL_VISUAL_EFFECTS](MODEL_VISUAL_EFFECTS.md) 与项目 README。
+
+## 6. 已记录的验收与边界
+
+2026-12-03 发布的示例 APK 为 **74,921,618 字节（71.45 MiB）**，SHA-256 为：
+
+```text
+8a6945f3ca4cff42d6ae67a7f559227c6018f48a1993e663efc404569370dbdd
+```
+
+该包 ARM64/API 24 原生依赖检查、APK v2/v3 签名、完整性签名与 18 项载荷哈希通过；329 个资源索引、1269 个 AES-GCM 块认证通过。包内包含原型所需玻璃与 AO 路径、源资源和 14 个离线 HTML 文件。
+
+宿主端的 59 项运行检查全部通过，21 次真实 Canvas 点击、2 次滚动拖动、无 fallback；覆盖菜单／新建存档、装备、成长页、单次射击、原点位存档、设置应用、暂停、竞技场传送／首波敌人、跑酷掉落复位。六项基础 CTest、三种画幅的 UI 探针以及 IBL／BRDF GPU 读回通过。真实编辑器宿主已载入并渲染 14 帧后正常退出。
+
+这些结果不代表四波战斗全通关、完整七检查点路线、全部编辑器保存重开操作或所有 Android 设备均已验收。Android 真机的画面、触摸、WebView 返回、后台恢复、热与性能仍需分别安装验证。源 CSM／玻璃的管线边界与主引擎存在已说明的区别，不宣称跨后端 100% 像素或逐帧一致。具体来源行为及当前宿主映射见 [SOURCE_PARITY_AUDIT](../projects/ohos-3d-prototype/games/ohos-3d-prototype/gameplay/SOURCE_PARITY_AUDIT.md)。
+
+## 7. 素材与许可证
+
+项目的 [REFERENCE_ASSETS](../projects/ohos-3d-prototype/licenses/REFERENCE_ASSETS.md) 与 `licenses/` 保留源代码、模型、纹理和音效的实际来源与许可证副本。固定参考提交和导入哈希保存在 `assets/import-report.json`；转换后的源场景快照使用 `.source` 扩展名，以免构建依赖扫描器将快照内的旧路径当成运行资源。
+
+Pistol／Sword 的 CC0、EZ-Tree 的许可证与纹理来源、Chest 的 Theo Kain / CC-BY-4.0 署名分别保留。不能把参考仓库的 SDL/Zlib 根许可证视作全部媒体素材的统一授权。已有中文 SDF 位图随 UI 使用，示例不包含或要求打包 `simhei.ttf`。复制示例时应保留这些来源文件；引擎代码许可证不替代第三方素材的实际条款。

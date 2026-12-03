@@ -10,7 +10,7 @@
 
 // 配置驱动的后处理链（参考 FMDS Shadercfg.json 的 pipline_sets / material 组合思想）：
 //  - 每个 pass 0-8 个纹理槽（binding 0..7），槽位可引用：
-    //      "composite"（合成中间附件）/ "pass:<name>"（前方任意 pass 输出）/ "gbuffer0"/"depth"/"skyrt"/"ibl"/"cloudrt"
+    //      "composite"（合成中间附件）/ "pass:<name>"（前方任意 pass 输出）/ "gbuffer0"/"depth"/"skyrt"/"ibl"/"irradiance"/"skybox"/"cloudrt"
 //  - 每输入槽独立 sampler 过滤配置（filter + wrap，类似 material samplerStates）
 //  - 链末 pass 输出到调用方提供的 final target（显示附件 / swapchain）
 //  - 数据流（跨 pass 引用）由 JSON 声明，代码不写死——前后 pass 任意指向
@@ -18,7 +18,7 @@ class MIKAN_API PostProcessChain {
 public:
     struct PassInput {
         int slot = 0;
-        std::string source;             // "composite" | "pass:<name>" | "gbuffer0" | "depth" | "skyrt" | "ibl" | "cloudrt"
+        std::string source;             // "composite" | "pass:<name>" | "gbuffer0" | "depth" | "skyrt" | "ibl" | "irradiance" | "skybox" | "cloudrt"
         std::string filter = "Linear";  // "Linear" | "Nearest"
         std::string wrap = "Clamp";     // "Clamp" | "Repeat" | "Mirrored"
     };
@@ -84,6 +84,8 @@ public:
         VkSampler historySampler = VK_NULL_HANDLE;
         VkImageView taaHistoryView = VK_NULL_HANDLE;
         VkSampler taaHistorySampler = VK_NULL_HANDLE;
+        // MRT3: RG16F motion normally, or RGBA16F raw linear RGB emission
+        // for the explicit rgbEmissionBuffer profile (input="emission").
         VkImageView gbufferMotionView = VK_NULL_HANDLE;
         VkImageView csmShadowView = VK_NULL_HANDLE;       // 2026-：CSM 阴影 2D array（gtao 半分辨率体积光采样）
         VkSampler csmShadowSampler = VK_NULL_HANDLE;     // 硬件 shadow sampler（compareOp=LESS）
@@ -98,6 +100,9 @@ public:
         // 场景反射探针（cubemap）：帧尾捕获、读上一帧；alpha = 场景覆盖掩码
         VkImageView sceneProbeView = VK_NULL_HANDLE;
         VkSampler sceneProbeSampler = VK_NULL_HANDLE;
+        // Unfiltered environment sky/reflection; separate from GGX IBL mips.
+        VkImageView skyboxView = VK_NULL_HANDLE;
+        VkSampler skyboxSampler = VK_NULL_HANDLE;
     };
 
     // 每帧执行链：逐 pass（输入 barrier → render pass → quad 绘制）。

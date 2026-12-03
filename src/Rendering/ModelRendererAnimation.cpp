@@ -11,6 +11,12 @@
 // ModelRenderer.cpp 提供，以保持动态 UBO 偏移与渲染绑定状态的单一实现。
 bool ModelRenderer::AdvanceAnimationState(float deltaTime) {
     auto& md = m_ModelData;
+    const bool blendWasActive=m_AnimationCrossFade.Active();
+    const bool layerWasActive=m_OverlayCrossFade.Active();
+    if(!m_AnimationBlendPaused)m_AnimationCrossFade.Advance(deltaTime);
+    if(!m_AnimationBlendPaused)m_OverlayCrossFade.Advance(deltaTime);
+    const bool blendAdvanced=blendWasActive&&!m_AnimationBlendPaused&&std::isfinite(deltaTime)&&deltaTime>0;
+    const bool layerAdvanced=layerWasActive&&!m_AnimationBlendPaused&&std::isfinite(deltaTime)&&deltaTime>0;
     const auto& clips = GetAnimationClips();
     if (!md.hasAnimation || clips.empty()) {
         m_AnimationPose.reset();
@@ -24,7 +30,7 @@ bool ModelRenderer::AdvanceAnimationState(float deltaTime) {
     if (!md.animPlaying) {
         // A paused/finished renderer still needs an initial pose if it has not
         // sampled one yet; otherwise its existing pose can be reused.
-        return m_AnimationPose == nullptr;
+        return m_AnimationPose == nullptr||blendAdvanced||layerAdvanced||m_AnimationOverlayDirty;
     }
 
     const AnimationClip& clip = clips[md.currentClip];
@@ -73,7 +79,35 @@ std::shared_ptr<const AnimationPose> ModelRenderer::SampleCurrentAnimationPose()
 bool ModelRenderer::ApplyAnimationPose(const std::shared_ptr<const AnimationPose>& pose)
 {
     if (!pose || pose->boneMatrices.empty()) return false;
+    const bool overlay=m_AnimationOverlayReady&&m_AnimationOverlayWeight>0;
+    if((m_AnimationCrossFade.Active()||m_OverlayCrossFade.Active()||overlay)&&!pose->localTransforms.empty()){
+        auto local=m_AnimationCrossFade.Apply(pose->localTransforms);
+        if(overlay){
+            const auto upper=ModelLoader::SampleAnimationPose(m_AnimationAsset,m_AnimationOverlayClip,m_AnimationOverlayTime);
+            const auto secondary=m_AnimationOverlaySecondaryClip>=0&&m_AnimationOverlaySecondaryWeight>0
+                ?ModelLoader::SampleAnimationPose(m_AnimationAsset,m_AnimationOverlaySecondaryClip,m_AnimationOverlaySecondaryTime):nullptr;
+            if(upper&&upper->localTransforms.size()==local.size()&&m_AnimationOverlayMask.size()==local.size())for(size_t i=0;i<local.size();++i)
+                if(m_AnimationOverlayMask[i]){
+                    const auto aim=secondary&&secondary->localTransforms.size()==local.size()
+                        ?Animation::PoseCrossFade::Blend(upper->localTransforms[i],secondary->localTransforms[i],m_AnimationOverlaySecondaryWeight):upper->localTransforms[i];
+                    local[i]=Animation::PoseCrossFade::Blend(local[i],aim,m_AnimationOverlayWeight);
+                }
+        }
+        if(m_OverlayCrossFade.Active()){
+            auto blended=m_OverlayCrossFade.Apply(local);
+            if(blended.size()==local.size()&&m_AnimationOverlayMask.size()==local.size())
+                for(size_t i=0;i<local.size();++i)if(m_AnimationOverlayMask[i])local[i]=blended[i];
+        }
+        // ApplyBoneLocalPose keeps ancestor corrections and offset matrices in
+        // the production hierarchy path. The resulting palette is private to
+        // this renderer; shared target samples remain immutable.
+        if(!ApplyBoneLocalPose(local))return false;
+        auto mixed=std::make_shared<AnimationPose>();mixed->localTransforms=std::move(local);
+        mixed->boneMatrices=m_ModelData.boneMatrices;m_AnimationPose=std::move(mixed);m_AnimationOverlayDirty=false;
+        return true;
+    }
     m_AnimationPose = pose;
+    m_AnimationOverlayDirty=false;
     RefreshBoneMatricesAndSkinning(&m_AnimationPose->boneMatrices);
     return true;
 }
@@ -88,8 +122,9 @@ void ModelRenderer::RefreshCurrentAnimationPose()
 void ModelRenderer::UpdateAnimation(float deltaTime) {
     const bool needsPose = AdvanceAnimationState(deltaTime);
     if (needsPose) {
-        m_AnimationPose = SampleCurrentAnimationPose();
-        if (!m_AnimationPose) {
+        const auto sampled=SampleCurrentAnimationPose();
+        if(sampled&&ApplyAnimationPose(sampled))return;
+        if (!sampled) {
             const auto& clips = GetAnimationClips();
             if (m_ModelData.currentClip >= 0 &&
                 m_ModelData.currentClip < static_cast<int>(clips.size())) {
@@ -157,11 +192,80 @@ bool ModelRenderer::ApplyBoneLocalPose(const std::vector<glm::mat4>& localTransf
 void ModelRenderer::PlayAnimation(int clipIndex, bool loop) {
     const auto& clips = GetAnimationClips();
     if (clips.empty()) return;
+    m_AnimationCrossFade.Reset();m_AnimationBlendPaused=false;
     m_AnimationPose.reset();
     m_ModelData.currentClip = glm::clamp(clipIndex, 0, (int)clips.size() - 1);
     m_ModelData.animLoop = loop;
     m_ModelData.animTime = 0.0f;
     m_ModelData.animPlaying = true;
+}
+
+void ModelRenderer::CrossFadeAnimation(int clipIndex,bool loop,float seconds){
+    const auto displayed=m_AnimationPose;
+    PlayAnimation(clipIndex,loop);
+    if(displayed&&!displayed->localTransforms.empty())
+        m_AnimationCrossFade.Start(displayed->localTransforms,seconds);
+}
+
+void ModelRenderer::RequestAnimation(int clipIndex,bool loop,float transitionSeconds,int requestRevision){
+    const auto& clips=GetAnimationClips();if(clips.empty())return;
+    const int valid=std::clamp(clipIndex,0,int(clips.size())-1);
+    if(valid!=m_ModelData.currentClip||requestRevision!=m_AnimationRequestRevision){
+        CrossFadeAnimation(valid,loop,transitionSeconds);m_AnimationRequestRevision=requestRevision;
+    }else SetAnimationLoop(loop);
+}
+
+bool ModelRenderer::SetAnimationOverlay(int clipIndex,float time,float weight,const std::string& rootBone){
+    return SetAnimationOverlayBlend(clipIndex,time,weight,rootBone,-1,0,0);
+}
+bool ModelRenderer::SetAnimationOverlayBlend(int clipIndex,float time,float weight,const std::string& rootBone,
+    int secondaryClipIndex,float secondaryTime,float secondaryWeight,float transitionSeconds,int requestRevision){
+    time=std::isfinite(time)?std::max(0.f,time):0;
+    weight=std::isfinite(weight)?std::clamp(weight,0.f,1.f):0;
+    secondaryTime=std::isfinite(secondaryTime)?std::max(0.f,secondaryTime):0;
+    secondaryWeight=std::isfinite(secondaryWeight)?std::clamp(secondaryWeight,0.f,1.f):0;
+    if(!m_AnimationAsset||secondaryClipIndex<0||secondaryClipIndex>=int(m_AnimationAsset->clips.size())){secondaryClipIndex=-1;secondaryWeight=0;}
+    const bool validRequested=m_AnimationAsset&&clipIndex>=0&&clipIndex<int(m_AnimationAsset->clips.size());
+    const bool maskChanged=rootBone!=m_AnimationOverlayRoot||
+        (validRequested&&m_AnimationOverlayMask.size()!=m_AnimationAsset->bindBones.size());
+    const bool layerChanged=clipIndex!=m_AnimationOverlayClip||maskChanged||requestRevision!=m_AnimationOverlayRevision;
+    if(layerChanged){
+        if(m_AnimationPose&&!m_AnimationPose->localTransforms.empty())m_OverlayCrossFade.Start(m_AnimationPose->localTransforms,transitionSeconds);
+        else {std::vector<glm::mat4> displayed;displayed.reserve(m_MeshData.bones.size());for(const auto& bone:m_MeshData.bones)displayed.push_back(bone.localTransform);m_OverlayCrossFade.Start(displayed,transitionSeconds);}
+    }
+    m_AnimationOverlayRevision=requestRevision;
+    m_AnimationOverlayDirty|=clipIndex!=m_AnimationOverlayClip||time!=m_AnimationOverlayTime||
+        weight!=m_AnimationOverlayWeight||maskChanged||secondaryClipIndex!=m_AnimationOverlaySecondaryClip||
+        secondaryTime!=m_AnimationOverlaySecondaryTime||secondaryWeight!=m_AnimationOverlaySecondaryWeight;
+    m_AnimationOverlayClip=clipIndex;m_AnimationOverlayTime=time;m_AnimationOverlayWeight=weight;
+    m_AnimationOverlayRoot=rootBone;
+    m_AnimationOverlaySecondaryClip=secondaryClipIndex;m_AnimationOverlaySecondaryTime=secondaryTime;m_AnimationOverlaySecondaryWeight=secondaryWeight;
+    if(!m_AnimationAsset||clipIndex<0||clipIndex>=int(m_AnimationAsset->clips.size())){
+        m_AnimationOverlayReady=false;return clipIndex<0;
+    }
+    const auto& bones=m_AnimationAsset->bindBones;
+    if(maskChanged||m_AnimationOverlayMask.empty()){
+        m_AnimationOverlayMask.assign(bones.size(),rootBone.empty()?1:0);
+        if(!rootBone.empty()){
+            int root=-1;for(size_t i=0;i<bones.size();++i)if(bones[i].name==rootBone){root=int(i);break;}
+            if(root>=0)for(size_t i=0;i<bones.size();++i){int current=int(i);
+                for(size_t guard=0;guard<bones.size()&&current>=0&&current<int(bones.size());++guard){
+                    if(current==root){m_AnimationOverlayMask[i]=1;break;}current=bones[current].parentIndex;}}
+        }
+    }
+    m_AnimationOverlayReady=std::any_of(m_AnimationOverlayMask.begin(),m_AnimationOverlayMask.end(),[](uint8_t value){return value!=0;});
+    return m_AnimationOverlayReady;
+}
+
+int ModelRenderer::FindAnimationClip(const std::string& name)const{
+    const auto& clips=GetAnimationClips();
+    for(size_t i=0;i<clips.size();++i)if(clips[i].name==name)return int(i);
+    return -1;
+}
+
+float ModelRenderer::GetAnimationDuration(int clipIndex)const{
+    const auto& clips=GetAnimationClips();
+    return clipIndex>=0&&clipIndex<int(clips.size())?clips[clipIndex].duration:0.f;
 }
 
 int ModelRenderer::GetAnimationCount() const {

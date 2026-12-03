@@ -3,6 +3,7 @@
 // Renderer2D.cpp - 2D 渲染核心实现（图元合批 + 纹理描述符管理）
 #include "Rendering/Renderer2D.h"
 #include "Rendering/SpriteBloom2D.h"
+#include "Rendering/UIBackdrop2D.h"
 #include "Core/EngineGlobal.h"
 #include "Core/EngineConfig.h"
 #include "Core/RuntimeCapabilities.h"
@@ -509,6 +510,7 @@ bool Renderer2D::InitPipelines(VkRenderPass offscreenPass, VkRenderPass overlayP
 }
 
 void Renderer2D::CleanupPipelines() {
+    for(auto& pass:m_GlassPipelines)for(auto& pipeline:pass)pipeline.Cleanup();
     for(auto& pipeline:g_ColorTargetPipelines)pipeline.Cleanup();
     g_ColorTargetPass=VK_NULL_HANDLE;g_ColorTargetActive=false;g_ColorTargetModes=0;
     for(auto& pass : m_MaterialPipelines) for(auto& pipeline : pass) pipeline.Cleanup();
@@ -525,12 +527,14 @@ void Renderer2D::CleanupPipelines() {
 }
 
 void Renderer2D::Cleanup() {
+    UIBackdrop2D::GetInstance().Cleanup();
     SpriteBloom2D::GetInstance().Cleanup();
     ReleaseLinearTarget();
     g_DebugLines.clear();g_DebugCapture=g_DebugBounds=g_DebugTriangles=false;g_Previous2DStatistics={};
     for(auto& modes:g_MaterialWarmupModes)modes=0;
     CleanupPipelines();
     m_Quads.clear();
+    m_GlassParameters.clear();
     m_Tris.clear();
     m_PrimitiveOrder.clear();
     for(auto& frame : m_VertexPages) for(auto& lane : frame) lane.clear();
@@ -552,6 +556,7 @@ void Renderer2D::BeginFrame(VkCommandBuffer cmd, const glm::mat4& viewProj, uint
     m_ViewProj = viewProj;
     m_PrimitiveVisibility.SetView(viewProj,width,height);
     m_Quads.clear();
+    m_GlassParameters.clear();
     m_Tris.clear();
     m_PrimitiveOrder.clear();
     // FrameRender 已等待当前 swapchain image 对应的 fence；轮换到该帧槽后，
@@ -600,6 +605,8 @@ void Renderer2D::DrawQuad(const Quad2D& quad) {
     q.color = m_DrawState.Color(q.color);
     if(!std::isfinite(q.color.a)){++m_FrameStatistics.invalidPrimitives;return;}
     if(q.color.a<=0){++m_FrameStatistics.transparentPrimitives;return;}
+    if(q.shaderMode==SHADER_MODE_LIQUID_GLASS&&(!std::isfinite(q.screenPxRange)||q.screenPxRange<0||
+            q.screenPxRange>=float(m_GlassParameters.size()))){++m_FrameStatistics.invalidPrimitives;return;}
     const glm::vec2 points[]={q.p0,q.p1,q.p2,q.p3};
     switch(m_PrimitiveVisibility.Classify(points,m_PrimitiveCullingEnabled)){
     case Rendering2D::PrimitiveVisibility::Outside:++m_FrameStatistics.culledQuads;return;
@@ -607,7 +614,11 @@ void Renderer2D::DrawQuad(const Quad2D& quad) {
     case Rendering2D::PrimitiveVisibility::Invalid:++m_FrameStatistics.invalidPrimitives;return;
     default:break;
     }
-    q.screenPxRange*=std::max(glm::length(glm::vec2(m_DrawState.Current().transform[0])),glm::length(glm::vec2(m_DrawState.Current().transform[1])));
+    if(q.shaderMode!=SHADER_MODE_LIQUID_GLASS)
+        q.screenPxRange*=std::max(glm::length(glm::vec2(m_DrawState.Current().transform[0])),glm::length(glm::vec2(m_DrawState.Current().transform[1])));
+    if(q.shaderMode==SHADER_MODE_GLASS_SDF&&!UIBackdrop2D::GetInstance().GetDescriptor()){
+        q.shaderMode=SHADER_MODE_SDF;q.screenPxRange=std::abs(q.screenPxRange);
+    }
     if(m_DrawState.Current().blend==BlendMode2D::Additive && q.shaderMode<=1) q.shaderMode+=2;
     else if(m_DrawState.Current().blend==BlendMode2D::Additive && q.shaderMode==SHADER_MODE_MASK) q.shaderMode=SHADER_MODE_MASK_ADDITIVE;
     CaptureDebugPrimitive(points,4,m_ViewProj);
@@ -617,6 +628,31 @@ void Renderer2D::DrawQuad(const Quad2D& quad) {
 
 void Renderer2D::DrawRect(glm::vec2 pos, glm::vec2 size, const glm::vec4& color, int layer) {
     DrawSprite(pos, size, m_WhiteDescriptor, glm::vec2(0.0f), glm::vec2(1.0f), color, layer);
+}
+
+void Renderer2D::SetBackdropEnabled(bool enabled){UIBackdrop2D::GetInstance().SetEnabled(enabled);}
+bool Renderer2D::IsBackdropEnabled()const{return UIBackdrop2D::GetInstance().IsEnabled();}
+
+void Renderer2D::DrawGlassRect(glm::vec2 pos,glm::vec2 size,float radius,const glm::vec4& tint,int layer){
+    if(size.x<=0||size.y<=0||!std::isfinite(radius))return;
+    const auto project=[&](glm::vec2 local){
+        const auto clip=m_ViewProj*glm::vec4(m_DrawState.Point(local),0,1);
+        return (glm::vec2(clip)/clip.w*.5f+.5f)*glm::vec2(m_TargetWidth,m_TargetHeight);
+    };
+    const auto p0=project(pos),p1=project(pos+glm::vec2(size.x,0)),p3=project(pos+glm::vec2(0,size.y));
+    const auto x=p1-p0,y=p3-p0;const float width=glm::length(x),height=glm::length(y);
+    if(!std::isfinite(width)||!std::isfinite(height)||width<=0||height<=0)return;
+    const auto backdrop=UIBackdrop2D::GetInstance().GetDescriptor();
+    const float pixelRadius=std::clamp(radius*std::min(width/size.x,height/size.y),0.f,std::min(width,height)*.5f);
+    const auto center=p0+(x+y)*.5f;
+    GlassParameters parameters{{center,width*.5f,height*.5f},
+        {float(m_TargetWidth),float(m_TargetHeight),pixelRadius,0},
+        {backdrop?1.f:0.f,x.x/width,x.y/width,0}};
+    const auto index=m_GlassParameters.size();m_GlassParameters.push_back(parameters);
+    Quad2D quad;quad.p0=pos;quad.p1=pos+glm::vec2(size.x,0);quad.p2=pos+size;quad.p3=pos+glm::vec2(0,size.y);
+    quad.uv0={0,0};quad.uv1={1,1};quad.color=tint;quad.layer=layer;
+    quad.shaderMode=SHADER_MODE_LIQUID_GLASS;quad.screenPxRange=float(index);
+    quad.texture=backdrop?backdrop:m_WhiteDescriptor;DrawQuad(quad);
 }
 
 void Renderer2D::DrawSprite(glm::vec2 pos, glm::vec2 size, VkDescriptorSet texture,
@@ -950,6 +986,10 @@ void Renderer2D::Flush() {
             layer = q.layer; mode = q.shaderMode; tex = q.texture;clip=q.clipKey;
         }
     };
+    const auto glassKeyOf=[&](const PrimitiveRef& r)->uint32_t{
+        return !r.isTri&&m_Quads[r.index].shaderMode==SHADER_MODE_LIQUID_GLASS
+            ? uint32_t(m_Quads[r.index].screenPxRange):0;
+    };
     const auto before=[&](const PrimitiveRef& a, const PrimitiveRef& b) {
         int la = 0, lb = 0, ma = 0, mb = 0;uint32_t ca=0,cb=0;
         VkDescriptorSet ta = VK_NULL_HANDLE, tb = VK_NULL_HANDLE;
@@ -960,6 +1000,7 @@ void Renderer2D::Flush() {
         // sorting may not move transparent primitives across these scopes.
         if(ca!=cb)return ca<cb;
         if (ma != mb) return ma < mb;
+        if(ma==SHADER_MODE_LIQUID_GLASS&&glassKeyOf(a)!=glassKeyOf(b))return glassKeyOf(a)<glassKeyOf(b);
         return ta < tb;
     };
     if(!std::is_sorted(order.begin(),order.end(),before)){
@@ -1035,6 +1076,8 @@ void Renderer2D::Flush() {
     VkPipeline boundPipeline=VK_NULL_HANDLE;
     VkPipelineLayout boundLayout=VK_NULL_HANDLE;
     VkDescriptorSet boundTexture=VK_NULL_HANDLE;
+    VkDescriptorSet boundBackdrop=VK_NULL_HANDLE;
+    uint32_t currentGlassKey=glassKeyOf(order[0]);
     {
         int layer = 0;
         keyOf(order[0], layer, currentMode, currentTex,currentClip);
@@ -1045,10 +1088,13 @@ void Renderer2D::Flush() {
             int layer = 0, mode = 0;uint32_t clip=0;
             VkDescriptorSet tex = VK_NULL_HANDLE;
             keyOf(order[i], layer, mode, tex,clip);
-            boundary = (mode != currentMode) || (tex != currentTex) || clip!=currentClip;
+            boundary = (mode != currentMode) || (tex != currentTex) || clip!=currentClip||
+                (mode==SHADER_MODE_LIQUID_GLASS&&glassKeyOf(order[i])!=currentGlassKey);
         }
         if (boundary) {
             const uint32_t groupVertices = primStart[i] - primStart[groupStart];
+            const bool glassPipeline=(currentMode==SHADER_MODE_LIQUID_GLASS||currentMode==SHADER_MODE_GLASS_SDF)&&
+                !g_LinearTargetActive&&!g_ColorTargetActive;
             VulkanPipeline* p = nullptr;
             if (m_IsSwapchainUI && m_SwapchainUIPass == m_OverlayPass) {
                 p = (currentMode == SHADER_MODE_SDF) ? &m_SdfOverlayPipeline : &m_OverlayPipeline;
@@ -1067,6 +1113,10 @@ void Renderer2D::Flush() {
                 const int pass=m_IsSwapchainUI ? (m_SwapchainUIPass==m_OverlayPass?1:3) : m_IsDisplayUI?2:m_IsOverlay?1:0;
                 p=GetMaterialPipeline(pass,currentMode);
             }
+            else if(glassPipeline){
+                const int pass=m_IsSwapchainUI?(m_SwapchainUIPass==m_OverlayPass?1:3):m_IsDisplayUI?2:m_IsOverlay?1:0;
+                p=GetGlassPipeline(pass,currentMode==SHADER_MODE_GLASS_SDF);
+            }
             // 防御：管线未创建（如 SDF shader 缺失）时跳过该组，避免 bind NULL 崩溃
             if (p==nullptr||p->GetPipeline() == VK_NULL_HANDLE) {
                 LOGW("[Renderer2D] Skipping group of %u vert(s): pipeline not created (mode=%d)",
@@ -1078,13 +1128,25 @@ void Renderer2D::Flush() {
                 }
                 const bool layoutChanged=boundLayout!=p->GetLayout();
                 if(layoutChanged){
-                    vkCmdPushConstants(m_Cmd,p->GetLayout(),VK_SHADER_STAGE_VERTEX_BIT,0,sizeof(glm::mat4),&m_ViewProj);
+                    const VkShaderStageFlags stages=glassPipeline?VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT:VK_SHADER_STAGE_VERTEX_BIT;
+                    vkCmdPushConstants(m_Cmd,p->GetLayout(),stages,0,sizeof(glm::mat4),&m_ViewProj);
                     boundLayout=p->GetLayout();
                 }
                 if(layoutChanged||boundTexture!=currentTex){
                     vkCmdBindDescriptorSets(m_Cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,
                         p->GetLayout(),0,1,&currentTex,0,nullptr);
                     boundTexture=currentTex;++m_FrameStatistics.textureBinds;
+                }
+                if(glassPipeline){
+                    const auto descriptor=UIBackdrop2D::GetInstance().GetDescriptor();
+                    const auto backdrop=descriptor?descriptor:m_WhiteDescriptor;
+                    if(layoutChanged||boundBackdrop!=backdrop){
+                        vkCmdBindDescriptorSets(m_Cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p->GetLayout(),1,1,&backdrop,0,nullptr);
+                        boundBackdrop=backdrop;++m_FrameStatistics.textureBinds;
+                    }
+                    GlassParameters parameters{{0,0,0,0},{float(m_TargetWidth),float(m_TargetHeight),0,0},{descriptor?1.f:0.f,1,0,0}};
+                    if(currentMode==SHADER_MODE_LIQUID_GLASS&&currentGlassKey<m_GlassParameters.size())parameters=m_GlassParameters[currentGlassKey];
+                    vkCmdPushConstants(m_Cmd,p->GetLayout(),VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT,sizeof(glm::mat4),sizeof(parameters),&parameters);
                 }
                 const auto clip=m_Clips.Region(currentClip).ToPixels(m_TargetWidth,m_TargetHeight);
                 VkRect2D scissor{{clip.x,clip.y},{clip.width,clip.height}};
@@ -1097,6 +1159,7 @@ void Renderer2D::Flush() {
                 groupStart = i;
                 int layer = 0;
                 keyOf(order[i], layer, currentMode, currentTex,currentClip);
+                currentGlassKey=glassKeyOf(order[i]);
             }
         }
     }
@@ -1106,6 +1169,23 @@ void Renderer2D::Flush() {
     ++m_FrameStatistics.flushes;
     VkRect2D fullScissor{{0,0},{m_TargetWidth,m_TargetHeight}};vkCmdSetScissor(m_Cmd,0,1,&fullScissor);
     m_Quads.clear();m_Tris.clear();m_PrimitiveOrder.clear();
+    m_GlassParameters.clear();
+}
+
+VulkanPipeline* Renderer2D::GetGlassPipeline(int pass,bool sdf){
+    if(pass<0||pass>=4)return nullptr;
+    auto& pipeline=m_GlassPipelines[pass][sdf?1:0];
+    if(pipeline.GetPipeline())return &pipeline;
+    const VkRenderPass passes[]={m_OffscreenPass,m_OverlayPass,m_DisplayUIPass,m_SwapchainUIPass};
+    if(!passes[pass])return nullptr;
+    auto config=pass==0?m_OffscreenBitmapConfig:m_BitmapConfig;
+    config.fragShader=sdf?"ui/ui2d_glass_sdf.frag.spv":"ui/ui2d_glass.frag.spv";
+    config.extraDescriptorLayouts={m_TextureLayout};
+    config.pushConstantRange.stageFlags=VK_SHADER_STAGE_VERTEX_BIT|VK_SHADER_STAGE_FRAGMENT_BIT;
+    config.pushConstantRange.size=sizeof(glm::mat4)+sizeof(GlassParameters);
+    static_assert(sizeof(glm::mat4)+sizeof(GlassParameters)<=128,"Glass UI must fit Vulkan 1.0 push constants");
+    pipeline.Create(passes[pass],m_TextureLayout,config);
+    return &pipeline;
 }
 
 bool Renderer2D::LoadTexture(const std::string& name, const std::string& filePath) {

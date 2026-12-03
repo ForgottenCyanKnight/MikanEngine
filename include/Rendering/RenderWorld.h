@@ -110,6 +110,17 @@ struct MIKAN_API RenderAnimatorData {
     bool loop = true;
     bool playing = true;
     float time = 0.0f;
+    float transitionDuration = 0.0f;
+    int requestRevision = 0;
+    int overlayClipIndex = -1;
+    float overlayTime = 0.0f;
+    float overlayWeight = 1.0f;
+    std::string overlayRootBone;
+    int overlaySecondaryClipIndex = -1;
+    float overlaySecondaryTime = 0.0f;
+    float overlaySecondaryWeight = 0.0f;
+    float overlayTransitionDuration = 0.0f;
+    int overlayRequestRevision = 0;
 };
 
 enum class RenderVmdTarget : uint8_t {

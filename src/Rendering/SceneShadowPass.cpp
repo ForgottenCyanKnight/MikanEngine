@@ -4,6 +4,7 @@
 #include "AABB.h"
 #include "Core/Log.h"
 #include "Rendering/ModelRendererInternals.h"
+#include "Rendering/ModelVisualEffects.h"
 #include "Rendering/VoxRenderer.h"
 
 #include <algorithm>
@@ -54,6 +55,8 @@ void SceneShadowPass::RenderPointShadowMaps(
                 ModelRendererDetail::ApplySharedBonePalette(
                     id, group.animationRenderers[entityIdx]);
             }
+            Rendering::ApplyModelVisualEffects(id,
+                entityData->hasMaterial ? &entityData->material : nullptr);
             instances.push_back(id);
         }
         if (instances.empty()) continue;
@@ -157,6 +160,8 @@ void SceneShadowPass::RenderCascadeShadowMaps(
                 ModelRendererDetail::ApplySharedBonePalette(
                     id, group.animationRenderers[entityIdx]);
             }
+            Rendering::ApplyModelVisualEffects(id,
+                entityData->hasMaterial ? &entityData->material : nullptr);
             // 场景哈希（worldMatrix 位级 FNV-1a）
             const float* f = &id.model[0][0];
             for (int k = 0; k < 16; k++) {
@@ -164,6 +169,8 @@ void SceneShadowPass::RenderCascadeShadowMaps(
                 std::memcpy(&u, &f[k], sizeof(u));
                 sceneHash = (sceneHash ^ u) * 1099511628211ull;
             }
+            // Static transforms can still change their visible silhouette.
+            sceneHash = (sceneHash ^ id.skinData.z) * 1099511628211ull;
             instances.push_back(id);
         }
         if (instances.empty()) continue;

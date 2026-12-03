@@ -10,6 +10,7 @@ precision highp int;
 layout(push_constant) uniform PushConstants {
     mat4 projView;
     vec4 lightPosRange;   // xyz = 光源世界位置，w = range
+    vec4 subMeshAlpha;    // Shared 96B layout; alpha masking is fragment-only.
 } pc;
 
 layout(location = 0) in vec3 inPosition;
@@ -23,6 +24,7 @@ layout(location = 5) in vec4 inBoneWeights;
 layout(location = 0) out vec3 vWorldPos;
 layout(location = 1) out vec2 vTexCoord;
 layout(location = 2) flat out vec4 vTextureFlags;
+layout(location = 3) flat out float vDissolve;
 
 // 骨骼蒙皮矩阵（与 model.vert 一致：UBO 固定 256）
 #define MAX_BONES 256
@@ -59,4 +61,5 @@ void main() {
     vWorldPos = worldPos.xyz;
     vTexCoord = inTexCoord;
     vTextureFlags = inTextureFlags;
+    vDissolve = uintBitsToFloat(inSkinData.z);
 }

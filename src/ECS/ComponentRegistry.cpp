@@ -366,6 +366,9 @@ static const FieldMeta s_RigidBodyFields[] = {
     FIELD(RigidBodyComponent, useGravity, Bool, "使用重力"),
     FIELD(RigidBodyComponent, isTrigger, Bool, "触发器"),
     FIELD(RigidBodyComponent, restitution, Float, "弹性"),
+    FIELD(RigidBodyComponent, friction, Float, "摩擦"),
+    FIELD(RigidBodyComponent, linearDamping, Float, "线性阻尼"),
+    FIELD(RigidBodyComponent, angularDamping, Float, "角阻尼"),
     ENUM_FIELD(RigidBodyComponent, shapeType, s_RBShapeNames, "碰撞体类型"),
     FIELD(RigidBodyComponent, size, Vec3, "尺寸"),
     FIELD(RigidBodyComponent, offset, Vec3, "偏移"),
@@ -421,7 +424,14 @@ void RegisterAllComponentMeta() {
     // ---- 渲染(可通用字段编辑 + 通用序列化) ----
     reg.RegisterComponent<MeshComponent>("网格", "渲染", true, true, s_MeshFields, CountOf(s_MeshFields), "mesh");
     reg.RegisterComponent<RenderComponent>("渲染", "渲染", true, true, s_RenderFields, CountOf(s_RenderFields), "render");
-    reg.RegisterComponent<MaterialComponent>("材质", "渲染", true, true, nullptr, 0, "material"); // 定制编辑器(纹理加载)
+    static const char* const s_MaterialDebugViews[]={"PBR","Albedo","World Normal","Metal / Rough / AO",nullptr};
+    static const FieldMeta s_MaterialVisualFields[] = {
+        FIELD(MaterialComponent, overrideSurface, Bool, "覆盖导入材质"),
+        FIELD(MaterialComponent, dissolve, Float, "溶解进度"),
+        FIELD(MaterialComponent, instanceMarker, Color4, "实例标记色/强度"),
+        ENUM_FIELD(MaterialComponent, debugView, s_MaterialDebugViews, "材质调试视图"),
+    };
+    reg.RegisterComponent<MaterialComponent>("材质", "渲染", true, true, s_MaterialVisualFields, CountOf(s_MaterialVisualFields), "material"); // 定制编辑器(纹理加载)
     reg.RegisterComponent<TerrainComponent>("高度图地形", "渲染", true, true, s_TerrainFields, CountOf(s_TerrainFields), "terrain");
     reg.RegisterComponent<WaterComponent>("水体", "渲染", true, true, s_WaterFields, CountOf(s_WaterFields), "water");
     reg.RegisterComponent<VoxModelComponent>("体素模型", "渲染", true, true, s_VoxModelFields, CountOf(s_VoxModelFields), "voxModel");
@@ -462,6 +472,17 @@ void RegisterAllComponentMeta() {
         FIELD(AnimatorComponent, loop, Bool, "循环"),
         FIELD(AnimatorComponent, playing, Bool, "播放"),
         FIELD(AnimatorComponent, time, Float, "当前时间"),
+        FIELD(AnimatorComponent, transitionDuration, Float, "过渡时长"),
+        FIELD(AnimatorComponent, requestRevision, Int, "播放请求"),
+        FIELD(AnimatorComponent, overlayClipIndex, Int, "叠加动画索引"),
+        FIELD(AnimatorComponent, overlayTime, Float, "叠加采样时间"),
+        FIELD(AnimatorComponent, overlayWeight, Float, "叠加权重"),
+        FIELD(AnimatorComponent, overlayRootBone, String, "叠加根骨骼"),
+    FIELD(AnimatorComponent, overlaySecondaryClipIndex, Int, "叠加混合片段"),
+    FIELD(AnimatorComponent, overlaySecondaryTime, Float, "叠加混合时间"),
+    FIELD(AnimatorComponent, overlaySecondaryWeight, Float, "叠加混合权重"),
+    FIELD(AnimatorComponent, overlayTransitionDuration, Float, "叠加过渡秒数"),
+    FIELD(AnimatorComponent, overlayRequestRevision, Int, "叠加请求版本"),
     };
     reg.RegisterComponent<AnimatorComponent>("动画控制器", "动画", true, true, s_AnimatorFields, CountOf(s_AnimatorFields), "animator");
 

@@ -141,6 +141,11 @@ const GameGraphicsOverrides& GetGameGraphicsOverrides()
     return g_GameGraphicsOverrides;
 }
 
+bool IsRgbEmissionBufferActive()
+{
+    return g_GameRenderTarget.GetMotionVectorFormat() == VK_FORMAT_R16G16B16A16_SFLOAT;
+}
+
 int ScaleGameRenderDimension(int size)
 {
     return std::max(1, static_cast<int>(size * g_GameGraphicsOverrides.renderScale + 0.5f));
@@ -154,13 +159,16 @@ void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides)
     g_GameGraphicsOverrides.directionalShadowSize =
         std::clamp(overrides.directionalShadowSize, 0, 4096);
     if (previous.renderScale != g_GameGraphicsOverrides.renderScale ||
-        previous.directionalShadowSize != g_GameGraphicsOverrides.directionalShadowSize) {
+        previous.directionalShadowSize != g_GameGraphicsOverrides.directionalShadowSize ||
+        previous.rgbEmissionBuffer != g_GameGraphicsOverrides.rgbEmissionBuffer) {
         MikanEngine_RequestViewportResolutionApply();
     }
-    if (previous.bloom != overrides.bloom || previous.fxaa != overrides.fxaa) {
+    if (previous.bloom != overrides.bloom || previous.fxaa != overrides.fxaa ||
+        previous.rgbEmissionBuffer != overrides.rgbEmissionBuffer) {
         // Reload only the game chains so a removed override restores asset/user defaults.
         s_ActiveGamePostProcessChainPath.clear();
         s_ActiveSwapPostProcessChainPath.clear();
+        if(previous.rgbEmissionBuffer != overrides.rgbEmissionBuffer)s_ActiveScenePostProcessChainPath.clear();
         RequestPostProcessRebuild();
     }
 }

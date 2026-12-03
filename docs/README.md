@@ -13,9 +13,12 @@
 | [资源包加密与性能对照](ASSET_PACKS.md) | AES-GCM 分块读取、索引认证、发布设置、篡改测试和启动/帧耗时对照 |
 | [游戏移植指南](PORTING.md) | 来源与许可、项目结构、跨平台 C++、输入和时间步、2D 画面与 UI、按需加载、行为对照及验收 |
 | [Pixel Hop Twins 示例说明](../templates/pixel-hop-twins/README.md) | 可直接构建的内置模板、操作方式、素材与许可证目录 |
+| [OHOS 3D 原型示例构建](OHOS_3D_PROTOTYPE.md) | 原版液态玻璃 UI、七个场景、编辑器打开、Android 加密 APK 与手动 CI 构建 |
 | [Angry Aliens 原生移植记录](ANGRY_ALIENS_PORT.md) | C++/Vulkan/Box2D 结构、Linux 与 Android 构建、资源优化、来源及分项验证状态 |
 | [HD-2D Forest 移植记录](HD2D_PORT.md) | 团结/Unity 工程转换、透视精灵和深度绘制、Jolt、原始 UI、Linux/Android 首版及剩余差异 |
 | [公共自绘 UI 接口](CUSTOM_UI.md) | 逐控件绘制、指针捕获、矩形裁剪、文档与生命周期 |
+| [自绘 UI 液态玻璃](LIQUID_GLASS.md) | 实际场景背景捕获、折射／色散／磨砂、玻璃 SDF 标题、按需资源与平台边界 |
+| [模型实例视觉效果](MODEL_VISUAL_EFFECTS.md) | 实例标记、世界溶解、材质诊断及移动端四附件内的 RGB 自发光 |
 | [按需 2D 精灵照明](2D_LIGHTING.md) | 局部光场、受光精灵细分、加法捕获与反射输入 |
 | [编辑器项目工作流](EDITOR_AUTHORING.md) | UI文档与属性编辑、预览/播放/停止、保存与重开、粉末项目接入范围 |
 | [GPU 粉末沙盒](GPU_POWDER.md) | Vulkan 计算模拟、GPU 常驻格点粒子、触摸画笔、计时、Android 构建与验证边界 |
@@ -50,6 +53,8 @@ Linux 的 `MIKAN_PROJECT_PATH` 和 Android 的 `mikanProjectPath` 都要指向�
 - [HDR 深度颜色雾](DEPTH_COLOR_FOG.md)：通用水下深度色阶、浸水射线距离与无泛光终端变体。
 
 - [移动端 3D 管线兼容](MOBILE_3D_COMPATIBILITY.md)：模型参数缓冲、实例数据、最低设备限制和 SPIR-V 接口验证。
+
+- [3D 角色控制与动画](3d_character_animation.md)：共享物理世界中的胶囊角色、台阶与相机碰撞，以及动画交叉淡化和骨骼子树叠加。
 
 - [轻量水面、贴图焦散和碰撞体局部变换](PROJECTED_WATER.md)
 

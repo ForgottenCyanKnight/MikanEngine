@@ -1,0 +1,67 @@
+// Standalone host rule regression; .cpp.in is excluded from game modules.
+#include "NativeCombat.h"
+#include <iostream>
+#include <stdexcept>
+#include <string>
+using namespace ohos_port;
+static void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+static bool Event(const NativeCombat& c,CombatEventKind kind){for(const auto& event:c.events)if(event.kind==kind)return true;return false;}
+static void Wait(NativeCombat& c,const CombatInput& input,float duration){for(float time=0;time<duration;time+=.05f)c.Tick(.05f,input);}
+static void Attack(NativeCombat& c,CombatInput input){input.attackPressed=true;c.Tick(.05f,input);}
+int main()try{
+ CombatInput input;input.playerCenter={0,0,0};
+ NativeCombat sword;sword.ResetEncounter(false,{},true,{0,0,2});
+ sword.inventory.EquipSword();sword.sword.drawn=true;
+ Attack(sword,input);Check(sword.enemies[0].health==60,"Equipped sword damage/reach differs from source");
+ Check(sword.attackAccepted&&std::string(sword.playerClip)=="Sword_Attack","Attack edge did not drive animation");
+ Attack(sword,input);Check(sword.enemies[0].health==60,"Repeated input bypassed attack cadence");
+ Wait(sword,input,1);Attack(sword,input);Wait(sword,input,1);Attack(sword,input);
+ Check(!sword.enemies[0].alive&&sword.enemies[0].visible&&sword.gold==125&&sword.inventory.growth.xp==50,"Kill reward or visible death state invalid");
+ Check(std::string(sword.enemies[0].clip)=="Death01","Death animation not selected");
+ Wait(sword,input,2);Check(sword.enemies[0].visible&&sword.enemies[0].dissolve==0,"Death pose was recycled early");
+ Wait(sword,input,1.5f);Check(!sword.enemies[0].visible&&sword.gold==125,"Dissolve/removal or reward duplication failed");
+
+ NativeCombat blocked;blocked.ResetEncounter(false,{},true,{0,0,1});
+ input.attackPressed=true;blocked.Tick(.05f,input,[](const Vec3&,const Vec3&){return .1f;});input.attackPressed=false;
+ Check(blocked.enemies[0].health==100,"Melee damaged an enemy through solid geometry");
+ input.playerCenter={0,2,0};Attack(blocked,input);Check(blocked.enemies[0].health==100,"Melee ignored the source vertical limit");
+
+ NativeCombat gun;gun.ResetEncounter(false,{},true,{0,0,-5});gun.inventory.EquipPistol();gun.pistol.equipped=true;
+ input.playerCenter={0,0,0};input.cameraEye={0,0,0};input.rayDirection={0,0,-2};
+ Attack(gun,input);Check(gun.pistol.hit&&gun.pistol.ammo==11&&gun.enemies[0].health==67.5f,"Normalized gun ray, capsule or ranged equipment damage failed");
+ Wait(gun,input,.4f);input.attackPressed=true;gun.Tick(.05f,input,[](const Vec3&,const Vec3&){return .01f;});input.attackPressed=false;
+ Check(!gun.pistol.hit&&gun.enemies[0].health==67.5f,"Hitscan passed through a nearer world obstruction");
+ Wait(gun,input,.4f);input.muzzleValid=true;input.muzzle={.2f,0,0};input.attackPressed=true;
+ gun.Tick(.05f,input,[](const Vec3& from,const Vec3&){return from.x>.1f?.1f:1.f;});input.attackPressed=false;
+ Check(!gun.pistol.hit&&gun.enemies[0].health==67.5f,"Muzzle obstruction was ignored");input.muzzleValid=false;
+ input.reloadPressed=true;gun.Tick(.05f,input);input.reloadPressed=false;Wait(gun,input,1.8f);
+ Check(gun.pistol.ammo==12&&gun.pistol.reserve==21,"Reload did not transfer exactly the missing rounds");
+
+ NativeCombat lethal;lethal.ResetEncounter(false,{},true,{0,0,1});lethal.health=8;
+ lethal.Tick(.05f,input);Check(lethal.PlayerDead()&&Event(lethal,CombatEventKind::PlayerDied)&&!lethal.PlayerCanMove(),"Lethal enemy hit did not stop the player");
+ Attack(lethal,input);Check(!lethal.attackAccepted&&!lethal.pistol.fired&&!Event(lethal,CombatEventKind::PlayerDied),"Dead player attacked or death event repeated");
+ NativeCombat lastShot;lastShot.ResetEncounter(false,{},true,{0,0,1});lastShot.health=8;lastShot.pistol.equipped=true;
+ Attack(lastShot,input);Check(lastShot.PlayerDead()&&lastShot.pistol.fired,"Simultaneous last shot/death fixture invalid");
+ Wait(lastShot,input,1);Check(!lastShot.pistol.fired&&lastShot.playerClipTime>.9f,"Last gunshot restarted the death animation indefinitely");
+ NativeCombat enemyPunch;enemyPunch.ResetEncounter(false,{},true,{0,0,1});enemyPunch.attackClipDuration=1.5333333f;
+ enemyPunch.Tick(.05f,input);const auto firstPunch=enemyPunch.enemies[0].clipRevision;
+ Wait(enemyPunch,input,.9f);Check(std::string(enemyPunch.enemies[0].clip)!="Punch_Jab","Enemy inherited the player's longer sword animation duration");
+ Wait(enemyPunch,input,.4f);Check(std::string(enemyPunch.enemies[0].clip)=="Punch_Jab"&&enemyPunch.enemies[0].clipRevision>firstPunch,"Repeated enemy attack did not restart animation");
+
+ NativeCombat home;home.ResetEncounter(false,{},true,{12,0,-12});home.Tick(.05f,input);
+ Check(home.enemies[0].desiredVelocity.x==0&&home.enemies[0].desiredVelocity.z==0,"Training enemy chased outside the original activity radius");
+ input.playerCenter={12,0,-15};home.Tick(.05f,input);Check(home.enemies[0].desiredVelocity.z==-.55f,"Training enemy lost source chase speed/detection");
+
+ NativeCombat arena;arena.ResetEncounter(true);input.playerCenter={100,0,100};
+ for(int count=1;count<=4;++count){
+  bool spawned=false;for(int i=0;i<80&&!spawned;++i){arena.Tick(.05f,input);spawned=!arena.spawnRequests.empty();}
+  Check(spawned&&arena.spawnRequests.size()==static_cast<unsigned>(count)&&arena.AliveCount()==count,"Finite arena wave did not spawn its expected actor count");
+  const auto gate=arena.spawnRequests.front().center;
+  Check((count==1&&gate.z==-8.2f)||(count==2&&gate.x==8.2f)||(count==3&&gate.z==8.2f)||(count==4&&gate.x==-8.2f),"Arena did not rotate source gates");
+  for(auto& enemy:arena.enemies)if(enemy.alive){enemy.alive=false;enemy.deathAge=0;}
+  Wait(arena,input,3);Check(arena.spawnRequests.empty()&&arena.waves.wave==count,"Wave started before corpses dissolved");
+ }
+ Wait(arena,input,1);Check(arena.waves.complete&&arena.waves.wave==4,"Arena continued past its fourth wave");
+ std::cout<<"PASS: native combat cadence, equipment damage, death/dissolve, rewards, gun/reload/LOS, player death, training leash and finite arena waves\n";
+ return 0;
+}catch(const std::exception& error){std::cerr<<"FAIL: "<<error.what()<<'\n';return 1;}

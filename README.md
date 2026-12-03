@@ -30,7 +30,7 @@ Linux 构建、Android APK 打包与游戏移植注意事项见[文档索引](do
 
 Windows 桌面端是编辑器与渲染开发的主要入口；仓库同时保留 Android arm64 运行时构建与 APK 资源打包路径。功能可用性取决于平台、GPU 扩展和构建选项。
 
-项目内容与引擎分离。`projects/` 中的本地项目暂不随仓库分发，使用项目管理器创建或导入自己的项目，再通过 `--project` 或 `-ProjectPath` 指定路径。
+项目内容与引擎分离。仓库包含 [OHOS 3D 原型示例](projects/ohos-3d-prototype/README.md)，其他本地项目默认不随仓库分发。使用项目管理器导入示例或创建自己的项目，再通过 `--project` 或 `-ProjectPath` 指定路径。
 
 ## 技术栈与模块
 
@@ -219,7 +219,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\publish.ps1 -Project
 | `templates/` | 可复制的内置示例项目及其独立素材、许可证 |
 | `lib/` | 当前构建所需的预编译链接/运行库 |
 
-本地项目和构建产物不属于源码分发内容。使用指南见[文档索引](docs/README.md)；Windows 工具入口见 [构建脚本](tools/build.ps1)、[依赖初始化](tools/initialize_submodules.ps1)、[测试脚本](tools/test.ps1) 和 [发布脚本](tools/publish.ps1)。
+除明确纳入的公共示例外，本地项目和构建产物不属于源码分发内容。OHOS 原型的 Android 构建方法和手动 CI 入口见[示例构建说明](docs/OHOS_3D_PROTOTYPE.md)，安装包在 [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases) 提供。使用指南见[文档索引](docs/README.md)；Windows 工具入口见 [构建脚本](tools/build.ps1)、[依赖初始化](tools/initialize_submodules.ps1)、[测试脚本](tools/test.ps1) 和 [发布脚本](tools/publish.ps1)。
 
 ### Blender 模型导入
 

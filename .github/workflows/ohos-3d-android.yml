@@ -1,0 +1,202 @@
+name: OHOS 3D example Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: APK version name
+        required: true
+        type: string
+        default: 0.1.0-ci
+      version_code:
+        description: APK version code (positive integer)
+        required: true
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build encrypted ARM64 example
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # This is a disposable example identity, never the repository owner's key.
+      # Each run creates a new private key and compiles that identity into the APK.
+      MIKAN_SIGN_STORE_PASSWORD: android
+      MIKAN_SIGN_KEY_PASSWORD: android
+      MIKAN_EXAMPLE_VERSION_NAME: ${{ inputs.version_name }}
+      MIKAN_EXAMPLE_VERSION_CODE: ${{ inputs.version_code }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          lfs: false
+
+      - name: Fetch pinned Android source dependencies
+        run: |
+          git submodule update --init --depth 1 -- \
+            dependencies/JoltPhysics dependencies/glm dependencies/box2d \
+            dependencies/FastNoiseLite dependencies/SDL3 dependencies/SDL3_image \
+            dependencies/vulkan dependencies/meshoptimizer dependencies/zlib
+
+      - name: Fetch example and required Android LFS resources
+        run: |
+          git lfs install --local
+          git lfs pull --include='projects/ohos-3d-prototype/**,android/app/libs/SDL3_image-3.4.0.aar,android/app/libs/arm64-v8a/libassimp.so,android/app/src/main/res/drawable-nodpi/mikan_engine_splash.png,engine/ui/mikan_engine_splash.png,engine/textures/end_sky.png,engine/textures/skybox/EnvironmentMap/snow_field_puresky_1k.hdr' --exclude=''
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cmake ninja-build glslang-tools
+          python -m pip install Pillow cryptography
+          sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compile engine and example shaders
+        run: |
+          cmake -DGLSL_DIR="$PWD/engine/shaders/glsl" \
+            -DSPV_DIR="$PWD/engine/shaders/spv" \
+            -DGLSLANG_VALIDATOR="$(command -v glslangValidator)" \
+            -P cmake/CompileShaders.cmake
+          project="$PWD/projects/ohos-3d-prototype"
+          mkdir -p "$project/shaders/spv"
+          for shader in "$project"/shaders/glsl/*.frag; do
+            glslangValidator -V --target-env vulkan1.0 \
+              -I"$project/shaders/glsl" "$shader" \
+              -o "$project/shaders/spv/$(basename "$shader").spv"
+          done
+
+      - name: Validate required runtime resource contents
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          root = Path.cwd()
+          required = set()
+          for name in ('android/mikan_runtime_engine_assets.list', 'engine/runtime_2d_assets.list'):
+              for line in (root / name).read_text().splitlines():
+                  entry = line.strip()
+                  if entry and not entry.startswith('#'):
+                      required.add(root / 'engine' / entry)
+          for name in (
+              'android/app/libs/SDL3_image-3.4.0.aar',
+              'android/app/libs/arm64-v8a/libassimp.so',
+              'android/app/src/main/res/drawable-nodpi/mikan_engine_splash.png',
+              'engine/textures/black.png', 'engine/textures/white.png',
+          ):
+              required.add(root / name)
+          required.update(path for path in (root / 'projects/ohos-3d-prototype').rglob('*') if path.is_file())
+          for path in sorted(required):
+              if not path.is_file() or not path.stat().st_size:
+                  raise SystemExit(f'Missing or empty runtime input: {path.relative_to(root)}')
+              with path.open('rb') as stream:
+                  if stream.read(128).startswith(b'version https://git-lfs.github.com/spec/v1'):
+                      raise SystemExit(f'Unresolved Git LFS pointer: {path.relative_to(root)}')
+          print(f'Validated {len(required)} nonempty, resolved runtime inputs')
+          PY
+
+      - name: Prepare disposable signing identity
+        run: |
+          umask 077
+          signing_root="$RUNNER_TEMP/mikan-ohos-example-signing"
+          mkdir -p "$signing_root"
+          keytool -genkeypair -noprompt -storetype PKCS12 \
+            -keystore "$signing_root/example.p12" -alias example-ci \
+            -keyalg RSA -keysize 2048 -validity 30 \
+            -dname 'CN=MikanEngine CI example,OU=Ephemeral CI,O=MikanEngine,C=CN' \
+            -storepass:env MIKAN_SIGN_STORE_PASSWORD \
+            -keypass:env MIKAN_SIGN_KEY_PASSWORD
+          export MIKAN_EXAMPLE_SIGNING_ROOT="$signing_root"
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          name = os.environ['MIKAN_EXAMPLE_VERSION_NAME']
+          code = os.environ['MIKAN_EXAMPLE_VERSION_CODE']
+          if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}', name):
+              raise SystemExit('Use a simple APK version name (1-64 letters, digits, . + _ -)')
+          if not code.isdecimal() or not 1 <= int(code) <= 2100000000:
+              raise SystemExit('Version code must be an integer from 1 to 2100000000')
+          root = Path(os.environ['MIKAN_EXAMPLE_SIGNING_ROOT'])
+          config = root / 'example.signing.json'
+          config.write_text(json.dumps({
+              'storeFile': str(root / 'example.p12'),
+              'keyAlias': 'example-ci',
+              'storePasswordEnv': 'MIKAN_SIGN_STORE_PASSWORD',
+              'keyPasswordEnv': 'MIKAN_SIGN_KEY_PASSWORD',
+          }, indent=2) + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as stream:
+              stream.write(f'MIKAN_EXAMPLE_SIGNING_CONFIG={config}\n')
+          PY
+
+      - name: Generate disposable resource encryption key
+        run: |
+          umask 077
+          python tools/asset_pack.py keygen --key-file out/asset-pack.key
+
+      - name: Build signed and integrity-sealed Android APK
+        run: |
+          gradle -p android :app:assembleRelease \
+            -PmikanProjectPath="$PWD/projects/ohos-3d-prototype" \
+            -PmikanIncludeOptional3DEngineAssets=false \
+            -PmikanSigningConfig="$MIKAN_EXAMPLE_SIGNING_CONFIG" \
+            -PmikanVersionName="$MIKAN_EXAMPLE_VERSION_NAME" \
+            -PmikanVersionCode="$MIKAN_EXAMPLE_VERSION_CODE" \
+            --max-workers=2 --console=plain
+
+      - name: Verify and collect APK
+        run: |
+          apk="$PWD/android/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          python tools/check_android_native_api.py --apk "$apk" \
+            --ndk "$ANDROID_HOME/ndk/28.2.13676358" --api 24
+          output="$PWD/out/ci/ohos-3d-android"
+          mkdir -p "$output"
+          cp "$apk" "$output/Mikan-3D-Prototype-Android.apk"
+          cp -R projects/ohos-3d-prototype/licenses "$output/licenses"
+          cp android/app/build/outputs/apk/release/*.json "$output/"
+          (
+            cd "$output"
+            sha256sum Mikan-3D-Prototype-Android.apk > SHA256SUMS
+          )
+          cat > "$output/CI-SIGNING.txt" <<'EOF'
+          This example APK uses a new disposable signing identity for each workflow run.
+          APK signatures and mandatory startup integrity checks remain enabled.
+          A new run cannot update an installation signed by an earlier run or another key.
+          For persistent updates, rebuild locally using your own stable signing identity.
+          No private key or signing configuration is included in this artifact.
+          EOF
+
+      - name: Upload Android example
+        uses: actions/upload-artifact@v4
+        with:
+          name: ohos-3d-prototype-android-arm64-${{ github.run_number }}
+          path: out/ci/ohos-3d-android/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove disposable signing and encryption files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/mikan-ohos-example-signing"
+          rm -f "$GITHUB_WORKSPACE/out/asset-pack.key"

@@ -28,6 +28,7 @@
 
 #include "ModelRenderer.h"
 #include "ModelRendererInternals.h"
+#include "Rendering/ModelVisualEffects.h"
 #include "ModelLoader.h"
 #include "VoxRenderer.h"
 #include "World/WorldGlobals.h"
@@ -431,6 +432,18 @@ void SceneRenderer::Cleanup()
     extern VkAllocationCallbacks* g_Allocator;
     bool deviceValid = (g_Device != VK_NULL_HANDLE);
 
+    // The explicit engine shutdown already emptied this renderer before the
+    // device was destroyed. Its global destructor can run after other TUs'
+    // render caches have been destructed; do not enter their Cleanup again.
+    // Keep pending/captured CPU work and nonempty renderers on the full path.
+    if (!deviceValid && m_RenderPass == VK_NULL_HANDLE &&
+        m_ModelRenderers.empty() && m_VoxRenderers.empty() &&
+        m_RenderWorld.entities.empty() && m_RenderWorldBuildBuffer.entities.empty() &&
+        !m_WorldRenderer && !m_VoxelMeshMultiDrawIndirect &&
+        !m_RayTracingViewport && !m_RayTracingScene) {
+        return;
+    }
+
     // The probe owns its cubemap, face framebuffers, resolve pipeline and
     // composite quad.  It must be torn down with the rest of the scene
     // renderer so a subsequent project can recreate descriptors against the
@@ -521,6 +534,7 @@ void SceneRenderer::Cleanup()
     m_CameraUniformBuffer.Cleanup();
     
     BaseRenderer::Cleanup();
+    m_RenderPass = VK_NULL_HANDLE;
 }
 
 void SceneRenderer::Init(VkRenderPass renderPass)
@@ -829,6 +843,8 @@ void SceneRenderer::RenderDepthPrepass(VkCommandBuffer commandBuffer, int width,
                 ModelRendererDetail::ApplySharedBonePalette(
                     id, group.animationRenderers[entityIdx]);
             }
+            Rendering::ApplyModelVisualEffects(id,
+                entityData->hasMaterial ? &entityData->material : nullptr);
             instances.push_back(id);
             // subMesh 视锥剔除（与几何 pass 同逻辑；多实体并集，保守）
             if (zpreUseSubMeshCulling) {
@@ -1466,11 +1482,12 @@ void SceneRenderer::UpdateModelAnimations(float deltaTime)
             }
             ModelRenderer* r = GetModelRendererForKey(rendererKey);
             if (r && r->HasAnimation()) {
-                if (entity.animator.clipIndex != r->GetCurrentClip()) {
-                    r->PlayAnimation(entity.animator.clipIndex, entity.animator.loop);
-                } else {
-                    r->SetAnimationLoop(entity.animator.loop);
-                }
+                r->RequestAnimation(entity.animator.clipIndex, entity.animator.loop,
+                    entity.animator.transitionDuration,entity.animator.requestRevision);
+                r->SetAnimationOverlayBlend(entity.animator.overlayClipIndex,entity.animator.overlayTime,
+                    entity.animator.overlayWeight,entity.animator.overlayRootBone,entity.animator.overlaySecondaryClipIndex,
+                    entity.animator.overlaySecondaryTime,entity.animator.overlaySecondaryWeight,
+                    entity.animator.overlayTransitionDuration,entity.animator.overlayRequestRevision);
                 r->SetAnimationSpeed(entity.animator.speed);
                 r->SetAnimationPlaying(entity.animator.playing);
             }

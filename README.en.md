@@ -30,7 +30,7 @@ See the [documentation index](docs/README.md) for Linux builds, Android APK pack
 
 Windows is the main platform for editor and rendering development. The repository also provides an Android arm64 runtime build and APK asset-packaging path. Feature availability depends on the platform, GPU extensions and build options.
 
-Project content is separate from the engine. Local projects under `projects/` are temporarily excluded from this repository. Create or import your own project, then select it with `--project` or `-ProjectPath`.
+Project content is separate from the engine. The repository includes the [OHOS 3D prototype sample](projects/ohos-3d-prototype/README.md); other local projects remain excluded by default. Import the sample or create your own project, then select it with `--project` or `-ProjectPath`.
 
 ## Technology and modules
 
@@ -213,7 +213,7 @@ Packaging includes the host, runtime DLLs, selected gameplay plugin, engine/proj
 | `templates/` | Copyable built-in samples with separate assets and licenses |
 | `lib/` | Prebuilt link/runtime libraries required by the current build |
 
-Local projects and generated build output are excluded from the source distribution. See the [documentation index](docs/README.md) for usage guides. Windows tools include the [build script](tools/build.ps1), [dependency initializer](tools/initialize_submodules.ps1), [test script](tools/test.ps1) and [packaging script](tools/publish.ps1).
+Local projects other than the explicitly included samples and generated build output are excluded from the source distribution. See the [OHOS sample build guide](docs/OHOS_3D_PROTOTYPE.md) for Android instructions and its manual CI workflow; APKs are published in [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases). See the [documentation index](docs/README.md) for usage guides. Windows tools include the [build script](tools/build.ps1), [dependency initializer](tools/initialize_submodules.ps1), [test script](tools/test.ps1) and [packaging script](tools/publish.ps1).
 
 ## License
 

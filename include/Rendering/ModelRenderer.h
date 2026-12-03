@@ -6,6 +6,7 @@
 #include "RendererBase.h"
 #include "ModelLoader.h"
 #include "Animation/MMD/Model/MMDMaterial.h"
+#include "Animation/PoseCrossFade.h"
 #include "TexturePool.h"
 #include "AABB.h"
 #include "ModelBVH.h"
@@ -55,7 +56,7 @@ struct MIKAN_API ModelInstanceData {
     glm::vec4 albedoColor;     // location 13 - offset 128, size 16
     glm::vec4 materialData;    // location 14 - offset 144, size 16 (metallic, roughness, ao, useAlbedoTexture)
     glm::vec4 textureFlags;    // location 15 - offset 160, size 16 (useNormalTexture, 0, 0, 0)
-    glm::uvec4 skinData = glm::uvec4(0); // location 18 - offset 176 (shared palette base, useSharedPalette, 0, 0)
+    glm::uvec4 skinData = glm::uvec4(0); // offset176: palette base/enabled, dissolve bits, packed marker/debug.
 };
 
 // 单个 submesh 的实例绘制批次（submesh 剔除模式下每个可见 submesh 一批，各自带实例列表）
@@ -111,6 +112,9 @@ struct MIKAN_API SubMeshRenderData {
     VulkanDescriptor descriptor;
     VkDescriptorSet descriptorSet = VK_NULL_HANDLE;           // 蒙皮材质 set（binding 0-4）
     AABB aabb;
+    std::string aoTexturePath;
+    float aoStrength = 1.0f;
+    bool aoTextureValid = false;
 };
 
 struct MIKAN_API ModelRenderData {
@@ -230,6 +234,20 @@ private:
     std::vector<glm::vec3> m_MmdTangents, m_MmdBitangents;
 public:
     void PlayAnimation(int clipIndex, bool loop); // 切换到指定 clip 并从 0 播放
+    // Blend from the pose last displayed by this entity; interruptions remain
+    // continuous. A zero duration retains the original immediate switch.
+    void CrossFadeAnimation(int clipIndex, bool loop, float seconds);
+    // Revision lets gameplay restart a repeated action without changing clips.
+    void RequestAnimation(int clipIndex, bool loop, float transitionSeconds, int requestRevision);
+    // Sample an optional layer at explicit gameplay time, restricted to one
+    // bone and its descendants. Empty root selects all bones; -1 disables it.
+    // Returns false for an invalid clip or a root absent from the bind skeleton.
+    bool SetAnimationOverlay(int clipIndex, float time, float weight, const std::string& rootBone = {});
+    bool SetAnimationOverlayBlend(int clipIndex, float time, float weight, const std::string& rootBone,
+        int secondaryClipIndex, float secondaryTime, float secondaryWeight,
+        float transitionSeconds = 0.0f, int requestRevision = 0);
+    int FindAnimationClip(const std::string& name) const;
+    float GetAnimationDuration(int clipIndex) const;
     bool HasAnimation() const { return m_ModelData.hasAnimation; }
     bool HasSkinning() const { return m_ModelData.hasSkinning; }
     const std::vector<glm::mat4>& GetBoneMatrices() const { return m_ModelData.boneMatrices; }
@@ -240,7 +258,7 @@ public:
     // Animator 组件同步接口
     void SetAnimationSpeed(float speed) { m_ModelData.animSpeed = speed; }
     void SetAnimationLoop(bool loop)   { m_ModelData.animLoop = loop; }
-    void SetAnimationPlaying(bool playing) { m_ModelData.animPlaying = playing; }
+    void SetAnimationPlaying(bool playing) { m_ModelData.animPlaying = playing; m_AnimationBlendPaused = !playing; }
     int  GetCurrentClip() const { return m_ModelData.currentClip; }
     float GetAnimationTime() const { return m_ModelData.animTime; }
     bool IsAnimationPlaying() const { return m_ModelData.animPlaying; }
@@ -359,6 +377,18 @@ protected:
     TexturePool* m_TexturePool;
     std::shared_ptr<const AnimationAsset> m_AnimationAsset;
     std::shared_ptr<const AnimationPose> m_AnimationPose;
+    Animation::PoseCrossFade m_AnimationCrossFade;
+    int m_AnimationRequestRevision = 0;
+    bool m_AnimationBlendPaused = false;
+    int m_AnimationOverlayClip = -1;
+    float m_AnimationOverlayTime = 0.0f, m_AnimationOverlayWeight = 1.0f;
+    int m_AnimationOverlaySecondaryClip = -1;
+    float m_AnimationOverlaySecondaryTime = 0.0f, m_AnimationOverlaySecondaryWeight = 0.0f;
+    Animation::PoseCrossFade m_OverlayCrossFade;
+    int m_AnimationOverlayRevision = 0;
+    std::string m_AnimationOverlayRoot;
+    std::vector<uint8_t> m_AnimationOverlayMask;
+    bool m_AnimationOverlayReady = false, m_AnimationOverlayDirty = false;
     bool m_AnimationOnly = false;
 };
 

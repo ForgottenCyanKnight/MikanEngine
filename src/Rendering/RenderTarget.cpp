@@ -1,6 +1,7 @@
 #include "RenderTarget.h"
 #include "EngineGlobal.h"
 #include "Core/Log.h"
+#include "Core/RenderGlobals.h"
 // 本文件 include 的三个 .inl 片段里有 LOGSTREAM 调用；.inl 自己不能插 include，
 // 必须由包含者提供（见 RenderTargetDisplayResources.inl）。
 #include "Core/LogStream.h"

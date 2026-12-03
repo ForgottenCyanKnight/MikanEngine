@@ -171,6 +171,7 @@ void ModelRenderer::CreateModelBuffers(const MeshData& meshData)
             renderData.roughnessTexturePath = material.roughnessTexturePath;
             renderData.metallicTexturePath = material.metallicTexturePath;
             renderData.emissiveTexturePath = material.emissiveTexturePath;
+            renderData.aoTexturePath=material.aoTexturePath;renderData.aoStrength=material.aoStrength;
             renderData.wrapMode = material.wrapMode;   // 纹理自身环绕（per-texture）
                 // subMesh 循环之后，subMesh 直接注入恒为空——此处是实际生效通道）
             if (renderData.alphaMode < 0) renderData.alphaMode = material.alphaMode;

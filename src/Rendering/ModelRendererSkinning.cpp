@@ -29,6 +29,10 @@ std::unordered_map<const void*, uint32_t> g_SharedBonePaletteBases;
 size_t g_SharedBonePaletteCursor = 0;
 uint64_t g_SharedBonePaletteFrameSerial = UINT64_MAX;
 bool g_SharedBonePaletteOverflowReported = false;
+// Trivial storage deliberately outlives the map's destructor. EngineGlobals
+// constructs the scene renderer before this TU's caches, so its final global
+// destructor can run after those caches have already been destroyed.
+bool g_SharedBonePaletteNeedsCleanup = false;
 
 } // namespace
 
@@ -36,14 +40,14 @@ namespace ModelRendererDetail {
 
 void EnsureSharedBonePalette()
 {
+    if (g_Device == VK_NULL_HANDLE) return;
+    g_SharedBonePaletteNeedsCleanup = true;
     if (g_SharedBonePalette.GetBuffer() != VK_NULL_HANDLE) {
         if (g_SharedBonePalette.GetMappedPtr() == nullptr) {
             g_SharedBonePalette.Map();
         }
         return;
     }
-    if (g_Device == VK_NULL_HANDLE) return;
-
     if (!g_SharedBonePalette.Create(
             kSharedBonePaletteSize,
             VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
@@ -69,6 +73,11 @@ void BeginSharedBonePaletteFrame()
 
 void ReleaseSharedBonePalette()
 {
+    // Explicit engine shutdown releases GPU resources before device teardown.
+    // A later SceneRenderer destructor must not clear a destroyed hash map:
+    // even clear() on an empty map can write to its freed bucket allocation.
+    if (!g_SharedBonePaletteNeedsCleanup) return;
+    g_SharedBonePaletteNeedsCleanup = false;
     ReleaseModelFrameUniforms();
     g_SharedBonePaletteBases.clear();
     g_SharedBonePaletteCursor = 0;
@@ -134,10 +143,10 @@ uint32_t GetSharedBonePaletteBase(const ModelRenderer* renderer)
 
 void ApplySharedBonePalette(ModelInstanceData& instance, const ModelRenderer* renderer)
 {
-    instance.skinData = glm::uvec4(0);
+    instance.skinData.x = instance.skinData.y = 0;
     const uint32_t paletteBase = GetSharedBonePaletteBase(renderer);
     if (paletteBase == kInvalidSharedBonePaletteBase) return;
-    instance.skinData = glm::uvec4(paletteBase, 1u, 0u, 0u);
+    instance.skinData.x = paletteBase;instance.skinData.y = 1u;
 }
 
 } // namespace ModelRendererDetail

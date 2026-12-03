@@ -396,6 +396,9 @@ struct MIKAN_API RigidBodyComponent {
     bool useGravity = true;
     bool isTrigger = false;
     float restitution = 0.5f; // 弹性系数（0-1，0=完全非弹性，1=完全弹性）
+    float friction = 0.5f;
+    float linearDamping = 0.05f;
+    float angularDamping = 0.05f;
     
     // 碰撞体类型
     enum class ShapeType {
@@ -470,6 +473,11 @@ struct MIKAN_API MaterialComponent {
     bool useMetallicTexture = false;
     bool useAOTexture = false;
     bool useEmissiveTexture = false;
+    // Presentation-only instances can retain their imported glTF surface.
+    bool overrideSurface = true;
+    float dissolve = 0.0f;
+    glm::vec4 instanceMarker = glm::vec4(0.0f); // RGB colour, A = replacement strength.
+    int debugView = 0; // 0=PBR, 1=albedo, 2=world normal, 3=metal/rough/AO.
 };
 
 // 高度图地形组件。
@@ -742,6 +750,17 @@ struct MIKAN_API AnimatorComponent {
     bool loop = true;        // 循环播放
     bool playing = true;     // 播放开关
     float time = 0.0f;       // 当前播放时间（秒；运行时由渲染器回写，用于查看）
+    float transitionDuration = 0.0f; // Local-TRS crossfade; zero preserves hard cuts.
+    int requestRevision = 0; // Increment to restart the same clip (for repeated actions).
+    int overlayClipIndex = -1; // Optional independently sampled upper-body layer.
+    float overlayTime = 0.0f; // Explicit sample seconds; controlled by the gameplay clock.
+    float overlayWeight = 1.0f;
+    std::string overlayRootBone; // This bone and descendants; empty means the full pose.
+    int overlaySecondaryClipIndex = -1;
+    float overlaySecondaryTime = 0.0f;
+    float overlaySecondaryWeight = 0.0f;
+    float overlayTransitionDuration = 0.0f;
+    int overlayRequestRevision = 0;
 };
 
 // ===== VMD 播放器组件 =====

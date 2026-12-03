@@ -21,6 +21,8 @@
 namespace Physics {
 
 class JoltCollisionListener;
+class CharacterMotor3D;
+struct CharacterMotorGroup;
 
 // 物理管理器类，封装JoltPhysics功能
 class MIKAN_API PhysicsManager {
@@ -57,6 +59,9 @@ public:
         float mass = 1.0f;
         bool isTrigger = false;
         float restitution = 0.5f; // 弹性系数
+        float friction = 0.5f;
+        float linearDamping = 0.05f;
+        float angularDamping = 0.05f;
         bool useGravity = true;   // 是否受重力影响
         std::optional<JPH::EAllowedDOFs> allowedDOFs;
         glm::vec3 angularVelocity = glm::vec3(0.0f); // 创建刚体时的初始角速度(rad/s)
@@ -166,6 +171,10 @@ public:
     // Returns the first solid hit fraction in [0, 1); 1 means no hit. Sensors are ignored.
     float CastSolidRay(const glm::vec3& from, const glm::vec3& to,
                        JPH::BodyID ignoreBodyID = JPH::BodyID()) const;
+    // Swept camera/shape query against actual Jolt colliders. Returns a segment
+    // fraction like CastSolidRay; sensor bodies are ignored.
+    float CastSolidSphere(const glm::vec3& from,const glm::vec3& to,float radius,
+                          JPH::BodyID ignoreBodyID=JPH::BodyID()) const;
     void MoveKinematic(JPH::BodyID bodyID, const glm::vec3& position, float dt);
 
     // 唤醒被移动/新建的静态体附近(与其形状 AABB 相交)的睡眠动态体。
@@ -195,6 +204,10 @@ public:
     
 private:
     friend class JoltCollisionListener;
+    friend class CharacterMotor3D;
+    void ShutdownCharacterMotors();
+    std::vector<CharacterMotor3D*> m_characterMotors;
+    std::shared_ptr<CharacterMotorGroup> m_characterGroup;
 
     enum class CollisionEventType {
         Enter,

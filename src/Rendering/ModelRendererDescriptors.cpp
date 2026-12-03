@@ -22,8 +22,8 @@ static SamplerType ModelTextureSampler(int wrapMode = 10497) {
 void ModelRenderer::WriteSubMeshMaterialDescriptors(SubMeshRenderData& subMesh, VkDescriptorSet descriptorSet)
 {
     ModelRendererDetail::InvalidateSamplerBindings(descriptorSet);
-    std::array<VkWriteDescriptorSet, 8> writes = {};
-    std::array<VkDescriptorImageInfo, 5> imageInfos = {};
+    std::array<VkWriteDescriptorSet, 9> writes = {};
+    std::array<VkDescriptorImageInfo, 6> imageInfos = {};
     VkDescriptorBufferInfo boneBufInfo = {};   // binding 4 骨骼矩阵 UBO（声明在函数体级：写入数组 pBufferInfo 指向它，必须在 vkUpdateDescriptorSets 前保持有效）
     VkDescriptorBufferInfo sharedBonePaletteInfo = {}; // binding 6 共享骨骼姿态 SSBO
     VkDescriptorBufferInfo frameInfo{};
@@ -271,6 +271,20 @@ void ModelRenderer::WriteSubMeshMaterialDescriptors(SubMeshRenderData& subMesh, 
         writeCount++;
     }
 
+    // Separate AO is optional; every layout still has a valid white fallback.
+    subMesh.aoTextureValid=false;
+    imageInfos[writeCount]=whiteInfo;
+    if(!subMesh.aoTexturePath.empty()&&m_TexturePool){
+        m_TexturePool->LoadTexture2D(subMesh.aoTexturePath,subMesh.aoTexturePath,ModelTextureSampler(subMesh.wrapMode));
+        if(const auto* ao=m_TexturePool->GetTexture(subMesh.aoTexturePath);ao&&ao->imageView){
+            imageInfos[writeCount]={m_TexturePool->GetSampler(subMesh.aoTexturePath),ao->imageView,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            subMesh.aoTextureValid=true;
+        }
+    }
+    auto& aoWrite=writes[writeCount];aoWrite.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    aoWrite.dstSet=descriptorSet;aoWrite.dstBinding=8;aoWrite.descriptorCount=1;
+    aoWrite.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;aoWrite.pImageInfo=&imageInfos[writeCount++];
+
     // binding 4: 骨骼蒙皮矩阵 UBO（固定 256）—— 全部模型统一蒙皮布局，无条件写入
     // 无纹理模型（如 glb 内嵌纹理加载失败）sampler 写入可能为 0，
     // 若也不写，descriptor set 缺 binding 4，蒙皮 shader 静态使用该绑定 → draw 无效 → 模型不可见。
@@ -349,12 +363,16 @@ void ModelRenderer::SetupDescriptorSets()
         materialHash.roughnessTexturePath = subMesh.roughnessTexturePath;
         materialHash.metallicTexturePath = subMesh.metallicTexturePath;
         materialHash.emissiveTexturePath = subMesh.emissiveTexturePath;
+        materialHash.aoTexturePath=subMesh.aoTexturePath;
 
         // 从缓存中获取或创建描述符集（静态模型 → 静态 layout 无 binding 4，shader 反射与 layout 严格匹配，RenderDoc 回放兼容）
         subMesh.descriptorSet = DescriptorSetCache::GetInstance().GetOrCreate(materialHash,
             [this, &subMesh](VkDescriptorSet descriptorSet) {
                 WriteSubMeshMaterialDescriptors(subMesh, descriptorSet);
             });
+        // A cache hit skips the writer; validity belongs to this submesh too.
+        const auto* ao=m_TexturePool?m_TexturePool->GetTexture(subMesh.aoTexturePath):nullptr;
+        subMesh.aoTextureValid=ao&&ao->imageView!=VK_NULL_HANDLE;
     }
 
     // 构建缓存的排序索引，按描述符集分组以减少渲染时的切换
@@ -380,7 +398,7 @@ void ModelRenderer::RefreshTextureDescriptors(const std::string& resolvedTexture
         const bool referenced =
             matches(subMesh.diffuseTexturePath) || matches(subMesh.normalTexturePath) ||
             matches(subMesh.roughnessTexturePath) || matches(subMesh.metallicTexturePath) ||
-            matches(subMesh.emissiveTexturePath);
+            matches(subMesh.emissiveTexturePath)||matches(subMesh.aoTexturePath);
         if (referenced && subMesh.descriptorSet != VK_NULL_HANDLE) {
             WriteSubMeshMaterialDescriptors(subMesh, subMesh.descriptorSet);
         }

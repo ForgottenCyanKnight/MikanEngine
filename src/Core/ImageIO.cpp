@@ -8,10 +8,23 @@
 #include <memory>
 #include <new>
 #include <vector>
+#include <mutex>
+#include <unordered_map>
 
 namespace Core::ImageIO {
+namespace {
+std::mutex memoryMutex;
+std::unordered_map<std::string,std::shared_ptr<const std::vector<uint8_t>>> memoryImages;
+}
+void RegisterMemoryImage(const std::string& path,std::vector<uint8_t> encoded){
+    std::lock_guard lock(memoryMutex);memoryImages[path]=std::make_shared<const std::vector<uint8_t>>(std::move(encoded));
+}
+void ClearMemoryImages(){std::lock_guard lock(memoryMutex);memoryImages.clear();}
 SDL_Surface* Load(const char* path) {
-    std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)> io(AssetIO::OpenFile(path, "rb"), SDL_CloseIO);
+    std::shared_ptr<const std::vector<uint8_t>> encodedImage;
+    {std::lock_guard lock(memoryMutex);auto found=memoryImages.find(path?path:"");if(found!=memoryImages.end())encodedImage=found->second;}
+    std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)> io(encodedImage?
+        SDL_IOFromConstMem(encodedImage->data(),encodedImage->size()):AssetIO::OpenFile(path, "rb"), SDL_CloseIO);
     if (!io) return nullptr;
     std::array<unsigned char, 12> header{};
     const auto count = SDL_ReadIO(io.get(), header.data(), header.size());

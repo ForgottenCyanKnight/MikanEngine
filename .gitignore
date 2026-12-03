@@ -234,6 +234,9 @@ projects/engine-samples/test/log/
 /projects/voxel-sandbox/scenes/*
 !/projects/voxel-sandbox/scenes/main.json
 
+# Public, self-contained OHOS 3D example; generated files remain ignored above.
+!/projects/ohos-3d-prototype/
+
 # Local project registry (machine-specific paths and recent projects).
 /projects.json
 
@@ -275,3 +278,8 @@ cache/
 
 !/docs/AUTHORED_MATERIALS.md
 !/docs/2D_LIGHTING.md
+
+!/docs/LIQUID_GLASS.md
+!/docs/MODEL_VISUAL_EFFECTS.md
+!/docs/3d_character_animation.md
+!/docs/OHOS_3D_PROTOTYPE.md

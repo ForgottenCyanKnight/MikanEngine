@@ -1,0 +1,66 @@
+// Standalone source behavior regression. Not compiled into game modules.
+#include "SourceSession.h"
+#include "SourceActions.h"
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+using namespace ohos_port;
+static void Check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+int main(int argc,char** argv)try{
+    Check(argc>1,"Pass a disposable writable test-save directory");
+    std::filesystem::create_directories(argv[1]);saves::Store store;store.Open(std::string(argv[1])+"/");
+    // The test owns its isolated fixture; clear existing records through Store.
+    while(!store.records.empty())Check(store.Remove(store.records.front().id),"Fixture reset failed");
+    SourceSession session;session.Open(store);
+    Check(session.selection&&session.PageCount(store)==1&&!session.SaveCurrent(store,{}),"Empty menu/session invariant failed");
+    for(int i=0;i<4;++i){const auto fresh=session.NewGame(store,100+i);Check(fresh&&fresh->gold==0&&fresh->z==3&&fresh->y==.02f,"New game differs from source defaults");}
+    session.Open(store);Check(session.PageCount(store)==2&&store.records.front().id==4,"Save sort or pagination failed");
+    session.NextPage(store);auto record=session.Select(store,0);Check(record&&record->id==1&&session.activeSaveId==1&&!session.selection,"Paged load selected a wrong record");
+    record->health=50;record->savedAt=200;CaptureSavePoint(*record,{2,.02f,3});
+    Check(session.SaveCurrent(store,*record)&&store.records.size()==4&&session.Current(store)->health==50,"Saving generated a new slot instead of replacing the active slot");
+    session.Open(store);session.ToggleDelete(store);Check(!session.Select(store,0)&&session.deleteId==1,"Delete mode loaded a slot instead of asking confirmation");
+    session.CancelDelete();Check(session.activeSaveId==1&&store.records.size()==4,"Cancel deletion changed the saved game");
+    session.Select(store,0);Check(session.ConfirmDelete(store)&&session.activeSaveId==0&&store.records.size()==3,"Confirmed deletion retained active ID or wrong slot count");
+    Check(NearSavePoint({0,.02f,0},100,true,{{0,.02f,1}})==0,"Grounded save point rejected");
+    Check(NearSavePoint({0,.5f,0},100,true,{{0,.02f,1}})==-1&&NearSavePoint({0,.02f,0},100,false,{{0,.02f,1}})==-1,"Save accepted another elevation or airborne player");
+    ParkourCourse course;course.enabled=true;course.revision=2;course.checkpoints={{{0,0,0},{1,1,1}},{{2,0,0},{1,1,1}}};
+    gameplay::ParkourProgress progress;saves::Record saved;saved.courseRevision=2;saved.checkpoint=1;saved.seconds=15;
+    Check(!RestoreCourse(saved,course,progress)&&progress.finished&&progress.rewardClaimed,"Finished save can claim course reward twice");
+    saved.courseRevision=1;Check(RestoreCourse(saved,course,progress)&&progress.checkpoint==0&&!progress.finished&&progress.seconds==0,"Revised course retained stale checkpoint");
+
+    SourcePlayerActions actions;PlayerActionInput input;input.jumpPressed=true;actions.Tick(.05f,input);
+    Check(actions.state==BodyAction::JumpStart&&!actions.Loop(),"Source jump start phase missing");input.jumpPressed=false;
+    for(int i=0;i<8;++i)actions.Tick(.05f,input);Check(actions.state==BodyAction::JumpLoop,"Source .35-second takeoff did not enter jump loop");
+    for(int i=0;i<11;++i)actions.Tick(.05f,input);Check(actions.state==BodyAction::JumpLand,"Source .5-second air phase did not enter landing");
+    for(int i=0;i<10;++i)actions.Tick(.05f,input);Check(actions.state==BodyAction::Idle,"Source landing did not release locomotion");
+    input.moving=true;input.sprinting=true;actions.Tick(.05f,input);Check(actions.state==BodyAction::Sprint&&actions.Transition()==.18f,"Locomotion state/transition differs from source");
+    input.hitLocked=true;actions.Tick(.05f,input);Check(actions.state==BodyAction::Hit&&actions.Transition()==.045f,"Hit state did not override locomotion");
+    input.alive=false;actions.Tick(.05f,input);const auto deathRevision=actions.revision;
+    actions.Tick(.05f,input);Check(actions.state==BodyAction::Death&&actions.revision==deathRevision&&actions.clipTime>.04f,"Death state restarted every frame");
+    input={};actions.Reset();actions.Tick(.05f,input);gameplay::PistolState pistol;pistol.equipped=pistol.aiming=true;gameplay::SwordState sword;
+    auto pose=SourceWeaponPose(actions,input,pistol,sword,-.6f);
+    Check(std::string(pose.primary)=="Pistol_Aim_Neutral"&&std::string(pose.secondary)=="Pistol_Aim_Up"&&pose.secondaryWeight==.6f&&pose.time==0,"Continuous aim pose blending differs from source");
+    pistol.shotAge=.31f;pose=SourceWeaponPose(actions,input,pistol,sword,0);Check(std::string(pose.primary)=="Pistol_Aim_Neutral","Gun shooting pose exceeded source .30-second window");
+    pistol.Holster();sword.drawn=true;pose=SourceWeaponPose(actions,input,pistol,sword,0);Check(std::string(pose.primary)=="Sword_Idle","Sword upper-body idle pose missing");
+    input.jumpPressed=true;actions.Tick(.05f,input);Check(SourceWeaponPose(actions,input,pistol,sword,0).primary==nullptr,"Sword idle overwrote the jump animation");
+    SourceSettings settings;Check(settings.UiOpacity()==.8f&&settings.RenderScale()==1&&settings.ShadowResolution()==2048&&!settings.debug,"Source settings defaults changed");
+    settings.Cycle(2);Check(settings.Sensitivity()==2,"Sensitivity cycle failed");settings.Cycle(2);Check(settings.Sensitivity()==.5f,"Sensitivity wrap failed");
+    Check(settings.Cycle(4)&&settings.RenderScale()==.75f,"Resolution change did not require target rebuild");
+    SourceWorldActions world;int gold=0;Check(!world.OpenChest({0,0,3},Vec3{},gold)&&gold==0,"Chest opened outside source 2.2m range");
+    Check(world.OpenChest({0,0,1},Vec3{},gold)&&gold==100&&!world.OpenChest({0,0,1},Vec3{},gold)&&gold==100,"Chest rewards can be duplicated");
+    Check(SourceWorldActions::PortalTriggered({0,1.4f,.5f},{0,0,0},.85f)&&!SourceWorldActions::PortalTriggered({0,1.6f,.5f},{0,0,0},.85f),"Portal source vertical/radial trigger changed");
+    auto particles=SourceGunfireParticles({1,2,3},0);Check(particles[0].visible&&particles[0].radius==.055f&&particles[6].position.x==1,"Gunfire burst initial state differs from shader");
+    particles=SourceGunfireParticles({1,2,3},.10f);Check(!particles[0].visible&&particles[1].visible&&particles[1].radiance.x>0,"Gun flash/particle lifetimes differ from shader");
+    Check(!SourceGunfireParticles({},.2f)[1].visible,"Gunfire particles outlived source .18 seconds");
+    SourceFollowCamera camera;camera.Reset({0,0,0});
+    const auto clear=[](float,float,float,float,float,float,float distance,float){return distance;};
+    auto placement=camera.Resolve({0,0,0},true,true,true,false,.05f,.1f,60,16.f/9,clear);
+    Check(placement.focus.x==.55f&&placement.focus.y==.97f&&placement.distance==2.8f,"Source aim changed camera distance or shoulder offsets");
+    camera.Reset({0,0,0});placement=camera.Resolve({10,0,0},true,false,true,false,.05f,.1f,60,16.f/9,clear);
+    Check(placement.focus.x==0&&camera.follow.x>3&&camera.follow.x<4,"Source delayed exponential follow was replaced by hard attachment");
+    camera.Look(0,0,250);Check(std::abs(camera.distance-1.8f)<.00001f,"Source pinch scaling differs from .004 world units per pixel");
+    const float previousYaw=camera.yaw;camera.Resolve({10,0,0},true,false,false,true,.1f,.1f,60,16.f/9,clear);
+    Check(std::abs(camera.yaw-previousYaw-.012f)<.00001f,"Menu backdrop stopped orbiting");
+    std::cout<<"PASS: source save slots/new/delete/overwrite, strict save points, course revision/reward, action phases, weapon layers/continuous aim, settings, chest/portal and muzzle burst\n";
+    return 0;
+}catch(const std::exception& error){std::cerr<<"FAIL: "<<error.what()<<'\n';return 1;}

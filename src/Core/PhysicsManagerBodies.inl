@@ -166,7 +166,9 @@ JPH::BodyID PhysicsManager::CreateRigidBody(const RigidBodyInfo& info) {
     }
     
     // 设置摩擦力和弹性
-    settings.mFriction = 0.5f; // 摩擦系数
+    settings.mFriction = std::isfinite(info.friction) ? std::max(0.f,info.friction) : .5f;
+    settings.mLinearDamping = std::isfinite(info.linearDamping) ? std::max(0.f,info.linearDamping) : .05f;
+    settings.mAngularDamping = std::isfinite(info.angularDamping) ? std::max(0.f,info.angularDamping) : .05f;
     settings.mRestitution = info.restitution; // 弹性系数
     settings.mAngularVelocity = JPH::Vec3(
         info.angularVelocity.x, info.angularVelocity.y, info.angularVelocity.z);

@@ -11,6 +11,8 @@
 #include <sstream>
 #include <iostream>
 #include <iomanip>
+#include <algorithm>
+#include <cmath>
 
 namespace ECS {
 
@@ -131,6 +133,10 @@ std::string SceneSerializer::SerializeMaterialComponent(Entity entity) {
     json << "        \"roughness\": " << component.roughness << "," << std::endl;
     json << "        \"ao\": " << component.ao << "," << std::endl;
     json << "        \"emissiveIntensity\": " << component.emissiveIntensity << "," << std::endl;
+    json << "        \"overrideSurface\": " << (component.overrideSurface ? "true" : "false") << "," << std::endl;
+    json << "        \"dissolve\": " << component.dissolve << "," << std::endl;
+    json << "        \"instanceMarker\": [" << component.instanceMarker.r << ", " << component.instanceMarker.g << ", " << component.instanceMarker.b << ", " << component.instanceMarker.a << "]," << std::endl;
+    json << "        \"debugView\": " << component.debugView << "," << std::endl;
     json << "        \"useAlbedoTexture\": " << (component.useAlbedoTexture ? "true" : "false") << "," << std::endl;
     json << "        \"useNormalTexture\": " << (component.useNormalTexture ? "true" : "false") << "," << std::endl;
     json << "        \"useRoughnessTexture\": " << (component.useRoughnessTexture ? "true" : "false") << "," << std::endl;
@@ -159,6 +165,9 @@ std::string SceneSerializer::SerializeRigidBodyComponent(Entity entity) {
     json << "        \"offset\": [" << component.offset.x << ", " << component.offset.y << ", " << component.offset.z << "]," << std::endl;
     json << "        \"mass\": " << component.mass << "," << std::endl;
     json << "        \"restitution\": " << component.restitution << "," << std::endl;
+    json << "        \"friction\": " << component.friction << "," << std::endl;
+    json << "        \"linearDamping\": " << component.linearDamping << "," << std::endl;
+    json << "        \"angularDamping\": " << component.angularDamping << "," << std::endl;
     json << "        \"angularVelocity\": [" << component.angularVelocity.x << ", "
          << component.angularVelocity.y << ", " << component.angularVelocity.z << "]," << std::endl;
     json << "        \"useGravity\": " << (component.useGravity ? "true" : "false") << "," << std::endl;
@@ -488,6 +497,11 @@ void SceneSerializer::DeserializeMaterialComponent(Entity entity, SceneJsonView 
     material.roughness = fields.Number("roughness", 0.5f);
     material.ao = fields.Number("ao", 1.0f);
     material.emissiveIntensity = fields.Number("emissiveIntensity", 0.0f);
+    if(!fields.Find("overrideSurface").value.is_null())material.overrideSurface=fields.Boolean("overrideSurface");
+    material.dissolve = fields.Number("dissolve", 0.0f);
+    const auto marker=fields.FloatArray("instanceMarker");
+    if(marker.size()==4)material.instanceMarker={marker[0],marker[1],marker[2],marker[3]};
+    material.debugView = fields.Number("debugView", 0);
     material.useAlbedoTexture = fields.Boolean("useAlbedoTexture");
     material.useNormalTexture = fields.Boolean("useNormalTexture");
     material.useRoughnessTexture = fields.Boolean("useRoughnessTexture");
@@ -600,6 +614,10 @@ void SceneSerializer::DeserializeRigidBodyComponent(Entity entity, SceneJsonView
     }
     rigidBody.mass = mass;
     rigidBody.restitution = restitution;
+    const auto physicsNumber=[&](const char* name,float fallback){try{const auto text=rigidBodyJson.Token(name);if(!text.empty()){const float value=std::stof(text);if(std::isfinite(value))return std::max(0.f,value);}}catch(...){}return fallback;};
+    rigidBody.friction = physicsNumber("friction",.5f);
+    rigidBody.linearDamping = physicsNumber("linearDamping",.05f);
+    rigidBody.angularDamping = physicsNumber("angularDamping",.05f);
     if (angularVelocity.size() == 3) {
         rigidBody.angularVelocity = glm::vec3(
             angularVelocity[0], angularVelocity[1], angularVelocity[2]);

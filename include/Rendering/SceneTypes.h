@@ -37,6 +37,10 @@ struct MIKAN_API RenderMaterialData {
     bool useMetallicTexture = false;
     bool useAOTexture = false;
     bool useEmissiveTexture = false;
+    bool overrideSurface = true;
+    float dissolve = 0.0f;
+    glm::vec4 instanceMarker = glm::vec4(0.0f);
+    int debugView = 0;
 };
 
 // A group of entities that share the same model path (rendered as one batch)

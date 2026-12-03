@@ -140,7 +140,7 @@ private:
     // MRT 格式选择 (Adreno GPU 兼容)
     VkFormat m_MainColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
     VkFormat m_NormalFormat = VK_FORMAT_R16G16_SNORM;   // 法线附件：R16G16_SNORM（4B，[-1,1] 直接存法线 x,y，z 光照重建）
-    VkFormat m_MotionVectorFormat = VK_FORMAT_R16G16_SFLOAT;  // 运动矢量格式（TAA 预留）
+    VkFormat m_MotionVectorFormat = VK_FORMAT_R16G16_SFLOAT;  // Or RGBA16F emission in an opted-in non-temporal profile.
     VkFormat m_MaterialFormat = VK_FORMAT_R8G8B8A8_UNORM;
     VkFormat m_DepthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
     VkFormat m_HiZOccluderFormat = VK_FORMAT_UNDEFINED;

@@ -38,6 +38,7 @@ void ModelRenderer::RenderInstancedBatches(VkCommandBuffer commandBuffer, int wi
             if (a[i].albedoColor != b[i].albedoColor) return false;
             if (a[i].materialData != b[i].materialData) return false;
             if (a[i].textureFlags != b[i].textureFlags) return false;
+            if (a[i].skinData != b[i].skinData) return false;
         }
         return true;
     };

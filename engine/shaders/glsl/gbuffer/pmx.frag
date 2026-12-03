@@ -15,7 +15,7 @@ layout(location=6) in vec3 worldPosition;
 layout(location=0) out vec4 outColor;
 layout(location=1) out vec4 outNormal;
 layout(location=2) out vec4 outMaterial;
-layout(location=3) out vec2 outMotion;
+layout(location=3) out vec4 outMotion;
 // Disabled on independentBlend devices; defined for the identical-state fallback.
 #ifdef MIKAN_MOBILE_MRT
 vec4 outHiZOccluder;
@@ -71,7 +71,7 @@ void main() {
         : sqrt(2.0/(max(pmx.specularPower.w,0.0)+2.0));
     outMaterial = vec4(clamp(pmx.pbrMaterial.x,0.0,1.0),clamp(roughness,0.04,1.0),
         clamp(pmx.pbrMaterial.z,0.0,1.0),clamp(pmx.pbrMaterial.w,0.0,1.0));
-    outMotion = motion;
+    outMotion = vec4(motion, 0.0, 0.0);
     outHiZOccluder = vec4(1.0);
     outUnusedComposite = vec4(0.0);
 }

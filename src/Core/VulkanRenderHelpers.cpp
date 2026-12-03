@@ -12,6 +12,8 @@
 #include "Rendering/RenderWorld.h"
 #include "Rendering/Renderer2D.h"
 #include "Rendering/SpriteBloom2D.h"
+#include "Rendering/UIBackdrop2D.h"
+#include "Rendering/RenderTarget.h"
 #include "Rendering/TextRenderer.h"
 #include "SceneRenderer.h"
 #include "AtmosphereRenderer.h"
@@ -299,6 +301,37 @@ void RenderUIOverlay(VkCommandBuffer commandBuffer, uint32_t width, uint32_t hei
         spriteRenderer.SetSwapchainUI(true);spriteRenderer.ResetFrame();
         bloomed=bloom.RecordWorld(commandBuffer,width,height,spriteRenderer,g_SceneRenderer.GetRenderWorld());
         spriteRenderer.SetSwapchainUI(false);
+    }
+    // Capture the completed 3D/postprocess image before any Canvas, debug or
+    // UI draw. Every glass control reads this same UI-free snapshot, including
+    // controls layered over another panel; never sample the active attachment.
+    auto& backdrop = UIBackdrop2D::GetInstance();
+    backdrop.ResetActive();
+    if (backdrop.IsEnabled() && clearValue == nullptr) {
+        if (!swapchainMode) {
+            RenderTarget* target = fb == g_SceneRenderTarget.GetFinalFramebuffer() ? &g_SceneRenderTarget :
+                fb == g_GameRenderTarget.GetFinalFramebuffer() ? &g_GameRenderTarget : nullptr;
+            if (target) backdrop.Capture(commandBuffer, target->GetDisplayImage(), target->GetDisplayFormat(),
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                width, height, target == &g_SceneRenderTarget ? 0u : 1u, spriteRenderer.GetTextureLayout());
+        } else if (g_MainWindowData.FrameIndex < uint32_t(g_MainWindowData.Frames.Size)) {
+            // Swapchain creation already requests TRANSFER_SRC whenever this
+            // surface supports it. Cache that capability per swapchain; do not
+            // issue an illegal image copy on surfaces restricted to rendering.
+            static VkSwapchainKHR checkedSwapchain = VK_NULL_HANDLE;
+            static bool transferSupported = false;
+            if (checkedSwapchain != g_MainWindowData.Swapchain) {
+                checkedSwapchain = g_MainWindowData.Swapchain;
+                VkSurfaceCapabilitiesKHR capabilities{};
+                transferSupported = g_PhysicalDevice && g_MainWindowData.Surface &&
+                    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &capabilities) == VK_SUCCESS &&
+                    (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+            }
+            if (transferSupported) backdrop.Capture(commandBuffer,
+                g_MainWindowData.Frames[g_MainWindowData.FrameIndex].Backbuffer, g_MainWindowData.SurfaceFormat.format,
+                VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                width, height, 2, spriteRenderer.GetTextureLayout());
+        }
     }
     VkRenderPassBeginInfo rp = {};
     rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;

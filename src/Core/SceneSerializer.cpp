@@ -293,7 +293,7 @@ void ValidateComponent(const Json& component, const ComponentMeta& meta)
         for (auto* field : {"albedoPath", "normalPath", "roughnessPath", "metallicPath", "aoPath", "emissivePath"}) {
             ValidateField(component, field, FieldType::Path);
         }
-        for (auto* field : {"metallic", "roughness", "ao", "emissiveIntensity"}) {
+        for (auto* field : {"metallic", "roughness", "ao", "emissiveIntensity", "dissolve"}) {
             ValidateField(component, field, FieldType::Float);
         }
         for (auto* field : {"useAlbedoTexture", "useNormalTexture", "useRoughnessTexture",
@@ -305,6 +305,9 @@ void ValidateComponent(const Json& component, const ComponentMeta& meta)
             ValidateField(component, field, FieldType::Int);
         }
         ValidateField(component, "albedoColor", FieldType::Vec3);
+        ValidateField(component, "instanceMarker", FieldType::Vec4);
+        ValidateField(component, "overrideSurface", FieldType::Bool);
+        ValidateField(component, "debugView", FieldType::Int);
     }
 }
 

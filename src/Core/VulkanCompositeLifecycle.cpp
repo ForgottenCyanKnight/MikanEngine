@@ -109,6 +109,25 @@ void InitCompositeResources()
     UpdateFullscreenQuadDescriptors();
 }
 
+static bool UseAtmosphereEnvironment()
+{
+    return g_AtmosphereRenderer.IsInitialized() &&
+           !(g_TexturePool && g_TexturePool->HasEnvironmentMapOverride());
+}
+
+// Authored BRDF LUTs share the engine's linear RG split-sum contract. Their
+// coordinate domain is clamped and level zero is used, without material bias.
+static VkImageView EnvironmentBrdfView()
+{
+    const auto* texture=g_TexturePool?g_TexturePool->GetEnvironmentBrdfTexture():nullptr;
+    return texture?texture->imageView:(g_AtmosphereRenderer.IsInitialized()?g_AtmosphereRenderer.GetBRDFLutView():VK_NULL_HANDLE);
+}
+static VkSampler EnvironmentBrdfSampler()
+{
+    if(g_TexturePool&&g_TexturePool->GetEnvironmentBrdfTexture())return g_TexturePool->GetSamplerByType(SamplerType::LinearEnvironmentNoMip);
+    return g_AtmosphereRenderer.IsInitialized()?g_AtmosphereRenderer.GetBRDFLutSampler():VK_NULL_HANDLE;
+}
+
 void UpdateFullscreenQuadDescriptors()
 {
     // 银河全景（end_sky.png——LogLuv32 编码——4096x2048；合成 pass sky 分支采样叠加；幂等加载）
@@ -119,15 +138,15 @@ void UpdateFullscreenQuadDescriptors()
     }
     const TextureInfo* galaxy = g_TexturePool->GetTexture("end_sky");
     VkImageView galaxyView = galaxy ? galaxy->imageView : VK_NULL_HANDLE;
-    if (!g_TexturePool->GetTexture("sky_hdr")) {
+    if (!g_TexturePool->GetEnvironmentMap()) {
         g_TexturePool->LoadHDRCubemap("sky_hdr", EngineConfig::GetEngineTexturePath("skybox") + "/EnvironmentMap/snow_field_puresky_1k.hdr");
     }
-    const TextureInfo* skyHDR = g_TexturePool->GetTexture("sky_hdr");
-    VkImageView skyCubeView = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeView() : (skyHDR ? skyHDR->imageView : VK_NULL_HANDLE);
-    VkSampler skyCubeSampler = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeSampler() : g_TexturePool->GetSamplerByType(SamplerType::Linear);
-    const TextureInfo* skyIrr = g_TexturePool->GetTexture("sky_hdr_irr");
+    const TextureInfo* skyHDR = g_TexturePool->GetEnvironmentMap();
+    VkImageView skyCubeView = UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeView() : (skyHDR ? skyHDR->imageView : VK_NULL_HANDLE);
+    VkSampler skyCubeSampler = UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeSampler() : g_TexturePool->GetEnvironmentSampler();
+    const TextureInfo* skyIrr = g_TexturePool->GetEnvironmentIrradiance();
     VkImageView skyIrrView = skyIrr ? skyIrr->imageView : (skyHDR ? skyHDR->imageView : VK_NULL_HANDLE);
-    VkSampler skyIrrSampler = g_TexturePool->GetSamplerByType(SamplerType::Linear);
+    VkSampler skyIrrSampler = g_TexturePool->GetEnvironmentSampler();
     // 合成 quad：G-Buffer 颜色0/深度 + skyRT（独立 descriptor set，勿与其他视口共用）
     CascadeShadowRenderer* csmSceneInit = g_SceneRenderer.EnsureCascadeShadows();
     CascadeShadowRenderer* csmGameInit = g_SceneRenderer.EnsureCascadeShadows();
@@ -138,8 +157,8 @@ void UpdateFullscreenQuadDescriptors()
         (csmSceneInit && csmSceneInit->IsInitialized()) ? csmSceneInit->GetArrayView(0) : VK_NULL_HANDLE,
         g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
         (csmSceneInit && csmSceneInit->IsInitialized()) ? csmSceneInit->GetCascadeBuffer(0, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-        g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+        EnvironmentBrdfView(),
+         EnvironmentBrdfSampler(),
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
 #endif
@@ -148,8 +167,8 @@ void UpdateFullscreenQuadDescriptors()
         (csmGameInit && csmGameInit->IsInitialized()) ? csmGameInit->GetArrayView(kGameCsmSlot) : VK_NULL_HANDLE,
         g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
         (csmGameInit && csmGameInit->IsInitialized()) ? csmGameInit->GetCascadeBuffer(kGameCsmSlot, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-        g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+        EnvironmentBrdfView(),
+         EnvironmentBrdfSampler(),
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
 }

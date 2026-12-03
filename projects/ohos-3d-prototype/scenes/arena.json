@@ -1,0 +1,1988 @@
+{
+  "formatVersion": 1,
+  "game": "ohos-3d-prototype",
+  "water": {
+    "enabled": false
+  },
+  "gameplay": {
+    "playerSpawn": [
+      0,
+      0.02,
+      0
+    ],
+    "enemyEnabled": false,
+    "demoPropsEnabled": false,
+    "groundEnabled": false,
+    "arena": {
+      "spawnGates": [
+        [
+          0,
+          0.02,
+          -8.2
+        ],
+        [
+          8.2,
+          0.02,
+          0
+        ],
+        [
+          0,
+          0.02,
+          8.2
+        ],
+        [
+          -8.2,
+          0.02,
+          0
+        ]
+      ]
+    },
+    "portals": [
+      {
+        "target": "scenes/main.json",
+        "label": "RETURN TO HUB",
+        "position": [
+          -8,
+          0.02,
+          8
+        ],
+        "radius": 0.85,
+        "color": [
+          0.7,
+          0.3,
+          1
+        ],
+        "opacity": 0.32
+      }
+    ]
+  },
+  "entities": [
+    {
+      "id": 0,
+      "name": {
+        "name": "Main Camera [0]"
+      },
+      "transform": {
+        "position": [
+          -5.13074e-07,
+          2.19747,
+          -5.86889
+        ],
+        "rotation": [
+          4.34719e-08,
+          -4.56909e-09,
+          -0.994522,
+          -0.104528
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "camera": {
+        "fov": 60,
+        "nearPlane": 0.1,
+        "farPlane": 600,
+        "isMainCamera": true,
+        "isOrthographic": false,
+        "orthographicSize": 5,
+        "postProcessChain": "postprocess/arena.json",
+        "enableFrustumCulling": true,
+        "showFrustumWireframe": false,
+        "useSubMeshCulling": false,
+        "showBVHWireframe": false,
+        "showCollisionWireframe": false,
+        "useBVHCulling": false,
+        "thirdPersonEnabled": true,
+        "thirdPersonTargetName": "AnimationPlayer",
+        "thirdPersonTargetOffset": [
+          0,
+          0.95,
+          0
+        ],
+        "thirdPersonDistance": 6,
+        "thirdPersonMinDistance": 2,
+        "thirdPersonMaxDistance": 12,
+        "thirdPersonYaw": 180,
+        "thirdPersonPitch": 12,
+        "thirdPersonMinPitch": -25,
+        "thirdPersonMaxPitch": 70,
+        "thirdPersonOrbitSensitivity": 0.12,
+        "thirdPersonZoomSensitivity": 1,
+        "thirdPersonPositionDamping": 12,
+        "thirdPersonRotationDamping": 16,
+        "thirdPersonCaptureMouse": false,
+        "thirdPersonPreserveDistanceWhenOccluded": true,
+        "thirdPersonCollisionEnabled": true,
+        "thirdPersonCollisionRadius": 0.22,
+        "thirdPersonCollisionBuffer": 0.08,
+        "thirdPersonCollisionMinDistance": 0.75,
+        "thirdPersonCollisionDampingIn": 24,
+        "thirdPersonCollisionDampingOut": 6,
+        "thirdPersonCollisionSmoothingTime": 0.12,
+        "thirdPersonAimEnabled": true,
+        "thirdPersonAimShoulderOffset": 0.75,
+        "thirdPersonAimFov": 50,
+        "thirdPersonAimSensitivity": 0.08,
+        "thirdPersonAimPositionDamping": 18,
+        "thirdPersonAimRotationDamping": 20,
+        "thirdPersonLockOnEnabled": true,
+        "thirdPersonLockTargetName": "",
+        "thirdPersonLockOnMaxDistance": 25,
+        "thirdPersonLockOnLookAtBlend": 0.5
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 1,
+      "name": {
+        "name": "Directional Light [1]"
+      },
+      "transform": {
+        "position": [
+          0,
+          12,
+          10
+        ],
+        "rotation": [
+          0.5252016135416131,
+          0.7760249825228659,
+          -0.34921124213528965,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "light": {
+        "type": 0,
+        "color": [
+          1,
+          0.97,
+          0.92
+        ],
+        "intensity": 3,
+        "range": 10,
+        "spotAngle": 45,
+        "castShadow": true
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 2,
+      "name": {
+        "name": "Skybox [2]"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "skybox": {
+        "enabled": true,
+        "textureName": "ohos-prototype-skybox",
+        "tint": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 14000,
+      "name": {
+        "name": "Arena floor [14000]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          -1.44,
+          0.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          12.0,
+          0.5,
+          12.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14001,
+      "name": {
+        "name": "Arena north wall [14001]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.56,
+          -12.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          12.0,
+          1.5,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14002,
+      "name": {
+        "name": "Arena south wall [14002]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.56,
+          12.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          12.0,
+          1.5,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14003,
+      "name": {
+        "name": "Arena west wall [14003]"
+      },
+      "transform": {
+        "position": [
+          -12.0,
+          0.56,
+          0.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.25,
+          1.5,
+          12.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14004,
+      "name": {
+        "name": "Arena east wall [14004]"
+      },
+      "transform": {
+        "position": [
+          12.0,
+          0.56,
+          0.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.25,
+          1.5,
+          12.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14100,
+      "name": {
+        "name": "Spawn door 1 frame 0 [14100]"
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          0.46,
+          -9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14101,
+      "name": {
+        "name": "Spawn door 1 frame 1 [14101]"
+      },
+      "transform": {
+        "position": [
+          1.2,
+          0.46,
+          -9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14102,
+      "name": {
+        "name": "Spawn door 1 frame 2 [14102]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          2.01,
+          -9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          1.38,
+          0.15,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14103,
+      "name": {
+        "name": "Spawn door 1 membrane [14103]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.46,
+          -9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.4,
+          0.025
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14110,
+      "name": {
+        "name": "Spawn door 2 frame 0 [14110]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          0.46,
+          1.2
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14111,
+      "name": {
+        "name": "Spawn door 2 frame 1 [14111]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          0.46,
+          -1.2
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14112,
+      "name": {
+        "name": "Spawn door 2 frame 2 [14112]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          2.01,
+          0.0
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          1.38,
+          0.15,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14113,
+      "name": {
+        "name": "Spawn door 2 membrane [14113]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          0.46,
+          0.0
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.4,
+          0.025
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14120,
+      "name": {
+        "name": "Spawn door 3 frame 0 [14120]"
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          0.46,
+          9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14121,
+      "name": {
+        "name": "Spawn door 3 frame 1 [14121]"
+      },
+      "transform": {
+        "position": [
+          1.2,
+          0.46,
+          9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14122,
+      "name": {
+        "name": "Spawn door 3 frame 2 [14122]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          2.01,
+          9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          1.38,
+          0.15,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14123,
+      "name": {
+        "name": "Spawn door 3 membrane [14123]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.46,
+          9.5
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.4,
+          0.025
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14130,
+      "name": {
+        "name": "Spawn door 4 frame 0 [14130]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          0.46,
+          1.2
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14131,
+      "name": {
+        "name": "Spawn door 4 frame 1 [14131]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          0.46,
+          -1.2
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          0.18,
+          1.4,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14132,
+      "name": {
+        "name": "Spawn door 4 frame 2 [14132]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          2.01,
+          0.0
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          1.38,
+          0.15,
+          0.25
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14133,
+      "name": {
+        "name": "Spawn door 4 membrane [14133]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          0.46,
+          0.0
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0,
+          0.7071067811865476,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.4,
+          0.025
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14200,
+      "name": {
+        "name": "Arena return gate [14200]"
+      },
+      "transform": {
+        "position": [
+          -9.1,
+          0.46,
+          8.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14201,
+      "name": {
+        "name": "Arena return gate [14201]"
+      },
+      "transform": {
+        "position": [
+          -6.9,
+          0.46,
+          8.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 14202,
+      "name": {
+        "name": "Arena return gate [14202]"
+      },
+      "transform": {
+        "position": [
+          -8.0,
+          2.01,
+          8.0
+        ],
+        "rotation": [
+          1.0,
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 60000,
+      "name": {
+        "name": "Arena floor collision [14000]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          -1.44,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          24.0,
+          1.0,
+          24.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60001,
+      "name": {
+        "name": "Arena north wall collision [14001]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.56,
+          -12.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          24.0,
+          3.0,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60002,
+      "name": {
+        "name": "Arena south wall collision [14002]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.56,
+          12.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          24.0,
+          3.0,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60003,
+      "name": {
+        "name": "Arena west wall collision [14003]"
+      },
+      "transform": {
+        "position": [
+          -12.0,
+          0.56,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5,
+          3.0,
+          24.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60004,
+      "name": {
+        "name": "Arena east wall collision [14004]"
+      },
+      "transform": {
+        "position": [
+          12.0,
+          0.56,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5,
+          3.0,
+          24.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60005,
+      "name": {
+        "name": "Spawn door 1 frame 0 collision [14100]"
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          0.46,
+          -9.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.36,
+          2.8,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60006,
+      "name": {
+        "name": "Spawn door 1 frame 1 collision [14101]"
+      },
+      "transform": {
+        "position": [
+          1.2,
+          0.46,
+          -9.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.36,
+          2.8,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60007,
+      "name": {
+        "name": "Spawn door 1 frame 2 collision [14102]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          2.01,
+          -9.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.76,
+          0.3,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60008,
+      "name": {
+        "name": "Spawn door 2 frame 0 collision [14110]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          0.46,
+          1.2
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5000000000000002,
+          2.8,
+          0.36000000000000015
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60009,
+      "name": {
+        "name": "Spawn door 2 frame 1 collision [14111]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          0.46,
+          -1.2
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5000000000000002,
+          2.8,
+          0.36000000000000015
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60010,
+      "name": {
+        "name": "Spawn door 2 frame 2 collision [14112]"
+      },
+      "transform": {
+        "position": [
+          9.5,
+          2.01,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5000000000000008,
+          0.3,
+          2.7600000000000002
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60011,
+      "name": {
+        "name": "Spawn door 3 frame 0 collision [14120]"
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          0.46,
+          9.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.36,
+          2.8,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60012,
+      "name": {
+        "name": "Spawn door 3 frame 1 collision [14121]"
+      },
+      "transform": {
+        "position": [
+          1.2,
+          0.46,
+          9.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.36,
+          2.8,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60013,
+      "name": {
+        "name": "Spawn door 3 frame 2 collision [14122]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          2.01,
+          9.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.76,
+          0.3,
+          0.5
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60014,
+      "name": {
+        "name": "Spawn door 4 frame 0 collision [14130]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          0.46,
+          1.2
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5000000000000002,
+          2.8,
+          0.36000000000000015
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60015,
+      "name": {
+        "name": "Spawn door 4 frame 1 collision [14131]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          0.46,
+          -1.2
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5000000000000002,
+          2.8,
+          0.36000000000000015
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60016,
+      "name": {
+        "name": "Spawn door 4 frame 2 collision [14132]"
+      },
+      "transform": {
+        "position": [
+          -9.5,
+          2.01,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.5000000000000008,
+          0.3,
+          2.7600000000000002
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60017,
+      "name": {
+        "name": "Arena return gate collision [14200]"
+      },
+      "transform": {
+        "position": [
+          -9.1,
+          0.46,
+          8.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60018,
+      "name": {
+        "name": "Arena return gate collision [14201]"
+      },
+      "transform": {
+        "position": [
+          -6.9,
+          0.46,
+          8.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60019,
+      "name": {
+        "name": "Arena return gate collision [14202]"
+      },
+      "transform": {
+        "position": [
+          -8.0,
+          2.01,
+          8.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.52,
+          0.3,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    }
+  ],
+  "uiDocuments": [
+    "ui/hud.ui.json"
+  ],
+  "sourceReference": {
+    "repository": "ForgottenCyanKnight/MikanEngine-ohos",
+    "commit": "26b899c040728b3ef3fc5af492f3d0b8d270b707",
+    "scene": "scenes/arena.json"
+  }
+}

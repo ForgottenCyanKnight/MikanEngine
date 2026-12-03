@@ -6,6 +6,8 @@
 #include "Rendering/SceneDebugPass.h"
 #include "Rendering/SceneEnvironmentPass.h"
 #include "Rendering/ModelRendererInternals.h"
+#include "Rendering/ModelVisualEffects.h"
+#include "Core/RenderGlobals.h"
 #include "Rendering/RenderStats.h"
 #include "Core/Log.h"
 #include "Core/LogStream.h"
@@ -170,7 +172,7 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
                 auto prevModelIt = sceneRenderer.m_PrevModelMatrices.find(entity);
                 ved.instanceData.prevModel = (prevModelIt != sceneRenderer.m_PrevModelMatrices.end()) ? prevModelIt->second : modelMatrix;
                 
-                if (entityData->hasMaterial) {
+                if (entityData->hasMaterial && entityData->material.overrideSurface) {
                     const auto& material = entityData->material;
                     ved.instanceData.albedoColor = glm::vec4(material.albedoColor, 1.0f);
                     ved.instanceData.materialData = glm::vec4(
@@ -196,6 +198,9 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
                     ModelRendererDetail::ApplySharedBonePalette(
                         ved.instanceData, group.animationRenderers[entityIdx]);
                 }
+                Rendering::ApplyModelVisualEffects(ved.instanceData,
+                    entityData->hasMaterial ? &entityData->material : nullptr);
+                Rendering::ConfigureModelEmissionBuffer(ved.instanceData,IsRgbEmissionBufferActive());
                 
                 visibleEntities.push_back(std::move(ved));
             }
@@ -280,7 +285,7 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
                 auto prevModelIt = sceneRenderer.m_PrevModelMatrices.find(entity);
                 data.prevModel = (prevModelIt != sceneRenderer.m_PrevModelMatrices.end()) ? prevModelIt->second : modelMatrix;
                 
-                if (entityData->hasMaterial) {
+                if (entityData->hasMaterial && entityData->material.overrideSurface) {
                     const auto& material = entityData->material;
                     data.albedoColor = glm::vec4(material.albedoColor, 1.0f);
                     data.materialData = glm::vec4(
@@ -306,6 +311,9 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
                     ModelRendererDetail::ApplySharedBonePalette(
                         data, group.animationRenderers[entityIdx]);
                 }
+                Rendering::ApplyModelVisualEffects(data,
+                    entityData->hasMaterial ? &entityData->material : nullptr);
+                Rendering::ConfigureModelEmissionBuffer(data,IsRgbEmissionBufferActive());
                 
                 instanceData.push_back(data);
             }

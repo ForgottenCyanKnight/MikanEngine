@@ -1,0 +1,3775 @@
+{
+  "main": {
+    "source": "assets/source-scenes/main.source",
+    "scene": "scenes/main.json",
+    "sourceEntities": 25,
+    "convertedEntities": 42,
+    "entities": [
+      {
+        "sourceId": 0,
+        "sourceName": "Main Camera",
+        "name": "Main Camera [0]",
+        "role": "source"
+      },
+      {
+        "sourceId": 1,
+        "sourceName": "Directional Light",
+        "name": "Directional Light [1]",
+        "role": "source"
+      },
+      {
+        "sourceId": 2,
+        "sourceName": "Skybox",
+        "name": "Skybox [2]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13000,
+        "sourceName": "Hub white platform",
+        "name": "Hub white platform [13000]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13000,
+        "name": "Hub white platform collision [13000]",
+        "entityId": 60000,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13001,
+        "sourceName": "Hub north wall",
+        "name": "Hub north wall [13001]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13001,
+        "name": "Hub north wall collision [13001]",
+        "entityId": 60001,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13002,
+        "sourceName": "Hub south wall",
+        "name": "Hub south wall [13002]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13002,
+        "name": "Hub south wall collision [13002]",
+        "entityId": 60002,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13003,
+        "sourceName": "Hub west wall",
+        "name": "Hub west wall [13003]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13003,
+        "name": "Hub west wall collision [13003]",
+        "entityId": 60003,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13004,
+        "sourceName": "Hub east wall",
+        "name": "Hub east wall [13004]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13004,
+        "name": "Hub east wall collision [13004]",
+        "entityId": 60004,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13200,
+        "sourceName": "Hub pushable cube 1",
+        "name": "Hub pushable cube 1 [13200]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 13201,
+        "sourceName": "Hub pushable cube 2",
+        "name": "Hub pushable cube 2 [13201]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 13202,
+        "sourceName": "Hub pushable cube 3",
+        "name": "Hub pushable cube 3 [13202]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 13203,
+        "sourceName": "Hub pushable cube 4",
+        "name": "Hub pushable cube 4 [13203]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 13204,
+        "sourceName": "Hub pushable cube 5",
+        "name": "Hub pushable cube 5 [13204]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 13100,
+        "sourceName": "Hub gate 1 left",
+        "name": "Hub gate 1 left [13100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13100,
+        "name": "Hub gate 1 left collision [13100]",
+        "entityId": 60005,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13101,
+        "sourceName": "Hub gate 1 right",
+        "name": "Hub gate 1 right [13101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13101,
+        "name": "Hub gate 1 right collision [13101]",
+        "entityId": 60006,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13102,
+        "sourceName": "Hub gate 1 lintel",
+        "name": "Hub gate 1 lintel [13102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13102,
+        "name": "Hub gate 1 lintel collision [13102]",
+        "entityId": 60007,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13103,
+        "sourceName": "Hub gate 1 pad",
+        "name": "Hub gate 1 pad [13103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13103,
+        "name": "Hub gate 1 pad collision [13103]",
+        "entityId": 60008,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13104,
+        "sourceName": "Hub gate 2 left",
+        "name": "Hub gate 2 left [13104]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13104,
+        "name": "Hub gate 2 left collision [13104]",
+        "entityId": 60009,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13105,
+        "sourceName": "Hub gate 2 right",
+        "name": "Hub gate 2 right [13105]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13105,
+        "name": "Hub gate 2 right collision [13105]",
+        "entityId": 60010,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13106,
+        "sourceName": "Hub gate 2 lintel",
+        "name": "Hub gate 2 lintel [13106]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13106,
+        "name": "Hub gate 2 lintel collision [13106]",
+        "entityId": 60011,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13107,
+        "sourceName": "Hub gate 2 pad",
+        "name": "Hub gate 2 pad [13107]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13107,
+        "name": "Hub gate 2 pad collision [13107]",
+        "entityId": 60012,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13108,
+        "sourceName": "Hub gate 3 left",
+        "name": "Hub gate 3 left [13108]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13108,
+        "name": "Hub gate 3 left collision [13108]",
+        "entityId": 60013,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13109,
+        "sourceName": "Hub gate 3 right",
+        "name": "Hub gate 3 right [13109]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13109,
+        "name": "Hub gate 3 right collision [13109]",
+        "entityId": 60014,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13110,
+        "sourceName": "Hub gate 3 lintel",
+        "name": "Hub gate 3 lintel [13110]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13110,
+        "name": "Hub gate 3 lintel collision [13110]",
+        "entityId": 60015,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 13111,
+        "sourceName": "Hub gate 3 pad",
+        "name": "Hub gate 3 pad [13111]",
+        "role": "source"
+      },
+      {
+        "sourceId": 13111,
+        "name": "Hub gate 3 pad collision [13111]",
+        "entityId": 60016,
+        "role": "source-static-box"
+      }
+    ]
+  },
+  "arena": {
+    "source": "assets/source-scenes/arena.source",
+    "scene": "scenes/arena.json",
+    "sourceEntities": 27,
+    "convertedEntities": 47,
+    "entities": [
+      {
+        "sourceId": 0,
+        "sourceName": "Main Camera",
+        "name": "Main Camera [0]",
+        "role": "source"
+      },
+      {
+        "sourceId": 1,
+        "sourceName": "Directional Light",
+        "name": "Directional Light [1]",
+        "role": "source"
+      },
+      {
+        "sourceId": 2,
+        "sourceName": "Skybox",
+        "name": "Skybox [2]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14000,
+        "sourceName": "Arena floor",
+        "name": "Arena floor [14000]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14000,
+        "name": "Arena floor collision [14000]",
+        "entityId": 60000,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14001,
+        "sourceName": "Arena north wall",
+        "name": "Arena north wall [14001]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14001,
+        "name": "Arena north wall collision [14001]",
+        "entityId": 60001,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14002,
+        "sourceName": "Arena south wall",
+        "name": "Arena south wall [14002]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14002,
+        "name": "Arena south wall collision [14002]",
+        "entityId": 60002,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14003,
+        "sourceName": "Arena west wall",
+        "name": "Arena west wall [14003]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14003,
+        "name": "Arena west wall collision [14003]",
+        "entityId": 60003,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14004,
+        "sourceName": "Arena east wall",
+        "name": "Arena east wall [14004]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14004,
+        "name": "Arena east wall collision [14004]",
+        "entityId": 60004,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14100,
+        "sourceName": "Spawn door 1 frame 0",
+        "name": "Spawn door 1 frame 0 [14100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14100,
+        "name": "Spawn door 1 frame 0 collision [14100]",
+        "entityId": 60005,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14101,
+        "sourceName": "Spawn door 1 frame 1",
+        "name": "Spawn door 1 frame 1 [14101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14101,
+        "name": "Spawn door 1 frame 1 collision [14101]",
+        "entityId": 60006,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14102,
+        "sourceName": "Spawn door 1 frame 2",
+        "name": "Spawn door 1 frame 2 [14102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14102,
+        "name": "Spawn door 1 frame 2 collision [14102]",
+        "entityId": 60007,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14103,
+        "sourceName": "Spawn door 1 membrane",
+        "name": "Spawn door 1 membrane [14103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14110,
+        "sourceName": "Spawn door 2 frame 0",
+        "name": "Spawn door 2 frame 0 [14110]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14110,
+        "name": "Spawn door 2 frame 0 collision [14110]",
+        "entityId": 60008,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14111,
+        "sourceName": "Spawn door 2 frame 1",
+        "name": "Spawn door 2 frame 1 [14111]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14111,
+        "name": "Spawn door 2 frame 1 collision [14111]",
+        "entityId": 60009,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14112,
+        "sourceName": "Spawn door 2 frame 2",
+        "name": "Spawn door 2 frame 2 [14112]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14112,
+        "name": "Spawn door 2 frame 2 collision [14112]",
+        "entityId": 60010,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14113,
+        "sourceName": "Spawn door 2 membrane",
+        "name": "Spawn door 2 membrane [14113]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14120,
+        "sourceName": "Spawn door 3 frame 0",
+        "name": "Spawn door 3 frame 0 [14120]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14120,
+        "name": "Spawn door 3 frame 0 collision [14120]",
+        "entityId": 60011,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14121,
+        "sourceName": "Spawn door 3 frame 1",
+        "name": "Spawn door 3 frame 1 [14121]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14121,
+        "name": "Spawn door 3 frame 1 collision [14121]",
+        "entityId": 60012,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14122,
+        "sourceName": "Spawn door 3 frame 2",
+        "name": "Spawn door 3 frame 2 [14122]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14122,
+        "name": "Spawn door 3 frame 2 collision [14122]",
+        "entityId": 60013,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14123,
+        "sourceName": "Spawn door 3 membrane",
+        "name": "Spawn door 3 membrane [14123]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14130,
+        "sourceName": "Spawn door 4 frame 0",
+        "name": "Spawn door 4 frame 0 [14130]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14130,
+        "name": "Spawn door 4 frame 0 collision [14130]",
+        "entityId": 60014,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14131,
+        "sourceName": "Spawn door 4 frame 1",
+        "name": "Spawn door 4 frame 1 [14131]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14131,
+        "name": "Spawn door 4 frame 1 collision [14131]",
+        "entityId": 60015,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14132,
+        "sourceName": "Spawn door 4 frame 2",
+        "name": "Spawn door 4 frame 2 [14132]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14132,
+        "name": "Spawn door 4 frame 2 collision [14132]",
+        "entityId": 60016,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14133,
+        "sourceName": "Spawn door 4 membrane",
+        "name": "Spawn door 4 membrane [14133]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14200,
+        "sourceName": "Arena return gate",
+        "name": "Arena return gate [14200]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14200,
+        "name": "Arena return gate collision [14200]",
+        "entityId": 60017,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14201,
+        "sourceName": "Arena return gate",
+        "name": "Arena return gate [14201]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14201,
+        "name": "Arena return gate collision [14201]",
+        "entityId": 60018,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 14202,
+        "sourceName": "Arena return gate",
+        "name": "Arena return gate [14202]",
+        "role": "source"
+      },
+      {
+        "sourceId": 14202,
+        "name": "Arena return gate collision [14202]",
+        "entityId": 60019,
+        "role": "source-static-box"
+      }
+    ]
+  },
+  "parkour": {
+    "source": "assets/source-scenes/parkour.source",
+    "scene": "scenes/parkour.json",
+    "sourceEntities": 92,
+    "convertedEntities": 107,
+    "entities": [
+      {
+        "sourceId": 0,
+        "sourceName": "Main Camera",
+        "name": "Main Camera [0]",
+        "role": "source"
+      },
+      {
+        "sourceId": 1,
+        "sourceName": "Directional Light",
+        "name": "Directional Light [1]",
+        "role": "source"
+      },
+      {
+        "sourceId": 2,
+        "sourceName": "Skybox",
+        "name": "Skybox [2]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9500,
+        "sourceName": "Course_00",
+        "name": "Course_00 [9500]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9500,
+        "name": "Course_00 collision [9500]",
+        "entityId": 60000,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9501,
+        "sourceName": "Route edge 0",
+        "name": "Route edge 0 [9501]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9502,
+        "sourceName": "Route edge 0",
+        "name": "Route edge 0 [9502]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9503,
+        "sourceName": "Forward arrow 0",
+        "name": "Forward arrow 0 [9503]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9504,
+        "sourceName": "Forward arrow 0",
+        "name": "Forward arrow 0 [9504]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9505,
+        "sourceName": "Checkpoint beacon 0",
+        "name": "Checkpoint beacon 0 [9505]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9506,
+        "sourceName": "Checkpoint beacon 0",
+        "name": "Checkpoint beacon 0 [9506]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9507,
+        "sourceName": "Checkpoint beacon 0",
+        "name": "Checkpoint beacon 0 [9507]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9508,
+        "sourceName": "Checkpoint beacon 0",
+        "name": "Checkpoint beacon 0 [9508]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9510,
+        "sourceName": "Course_01",
+        "name": "Course_01 [9510]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9510,
+        "name": "Course_01 collision [9510]",
+        "entityId": 60001,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9511,
+        "sourceName": "Route edge 1",
+        "name": "Route edge 1 [9511]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9512,
+        "sourceName": "Route edge 1",
+        "name": "Route edge 1 [9512]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9513,
+        "sourceName": "Forward arrow 1",
+        "name": "Forward arrow 1 [9513]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9514,
+        "sourceName": "Forward arrow 1",
+        "name": "Forward arrow 1 [9514]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9520,
+        "sourceName": "Course_02",
+        "name": "Course_02 [9520]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9520,
+        "name": "Course_02 collision [9520]",
+        "entityId": 60002,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9521,
+        "sourceName": "Route edge 2",
+        "name": "Route edge 2 [9521]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9522,
+        "sourceName": "Route edge 2",
+        "name": "Route edge 2 [9522]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9523,
+        "sourceName": "Forward arrow 2",
+        "name": "Forward arrow 2 [9523]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9524,
+        "sourceName": "Forward arrow 2",
+        "name": "Forward arrow 2 [9524]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9530,
+        "sourceName": "Course_03",
+        "name": "Course_03 [9530]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9530,
+        "name": "Course_03 collision [9530]",
+        "entityId": 60003,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9531,
+        "sourceName": "Route edge 3",
+        "name": "Route edge 3 [9531]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9532,
+        "sourceName": "Route edge 3",
+        "name": "Route edge 3 [9532]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9533,
+        "sourceName": "Forward arrow 3",
+        "name": "Forward arrow 3 [9533]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9534,
+        "sourceName": "Forward arrow 3",
+        "name": "Forward arrow 3 [9534]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9540,
+        "sourceName": "Course_04",
+        "name": "Course_04 [9540]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9540,
+        "name": "Course_04 collision [9540]",
+        "entityId": 60004,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9541,
+        "sourceName": "Route edge 4",
+        "name": "Route edge 4 [9541]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9542,
+        "sourceName": "Route edge 4",
+        "name": "Route edge 4 [9542]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9543,
+        "sourceName": "Forward arrow 4",
+        "name": "Forward arrow 4 [9543]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9544,
+        "sourceName": "Forward arrow 4",
+        "name": "Forward arrow 4 [9544]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9545,
+        "sourceName": "Checkpoint beacon 4",
+        "name": "Checkpoint beacon 4 [9545]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9546,
+        "sourceName": "Checkpoint beacon 4",
+        "name": "Checkpoint beacon 4 [9546]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9547,
+        "sourceName": "Checkpoint beacon 4",
+        "name": "Checkpoint beacon 4 [9547]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9548,
+        "sourceName": "Checkpoint beacon 4",
+        "name": "Checkpoint beacon 4 [9548]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9550,
+        "sourceName": "Course_05",
+        "name": "Course_05 [9550]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9550,
+        "name": "Course_05 collision [9550]",
+        "entityId": 60005,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9551,
+        "sourceName": "Route edge 5",
+        "name": "Route edge 5 [9551]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9552,
+        "sourceName": "Route edge 5",
+        "name": "Route edge 5 [9552]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9553,
+        "sourceName": "Forward arrow 5",
+        "name": "Forward arrow 5 [9553]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9554,
+        "sourceName": "Forward arrow 5",
+        "name": "Forward arrow 5 [9554]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9560,
+        "sourceName": "Course_06",
+        "name": "Course_06 [9560]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9560,
+        "name": "Course_06 collision [9560]",
+        "entityId": 60006,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9561,
+        "sourceName": "Route edge 6",
+        "name": "Route edge 6 [9561]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9562,
+        "sourceName": "Route edge 6",
+        "name": "Route edge 6 [9562]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9563,
+        "sourceName": "Forward arrow 6",
+        "name": "Forward arrow 6 [9563]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9564,
+        "sourceName": "Forward arrow 6",
+        "name": "Forward arrow 6 [9564]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9570,
+        "sourceName": "Course_07",
+        "name": "Course_07 [9570]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9570,
+        "name": "Course_07 collision [9570]",
+        "entityId": 60007,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9571,
+        "sourceName": "Route edge 7",
+        "name": "Route edge 7 [9571]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9572,
+        "sourceName": "Route edge 7",
+        "name": "Route edge 7 [9572]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9573,
+        "sourceName": "Forward arrow 7",
+        "name": "Forward arrow 7 [9573]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9574,
+        "sourceName": "Forward arrow 7",
+        "name": "Forward arrow 7 [9574]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9580,
+        "sourceName": "Course_08",
+        "name": "Course_08 [9580]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9580,
+        "name": "Course_08 collision [9580]",
+        "entityId": 60008,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9581,
+        "sourceName": "Route edge 8",
+        "name": "Route edge 8 [9581]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9582,
+        "sourceName": "Route edge 8",
+        "name": "Route edge 8 [9582]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9583,
+        "sourceName": "Forward arrow 8",
+        "name": "Forward arrow 8 [9583]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9584,
+        "sourceName": "Forward arrow 8",
+        "name": "Forward arrow 8 [9584]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9585,
+        "sourceName": "Checkpoint beacon 8",
+        "name": "Checkpoint beacon 8 [9585]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9586,
+        "sourceName": "Checkpoint beacon 8",
+        "name": "Checkpoint beacon 8 [9586]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9587,
+        "sourceName": "Checkpoint beacon 8",
+        "name": "Checkpoint beacon 8 [9587]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9588,
+        "sourceName": "Checkpoint beacon 8",
+        "name": "Checkpoint beacon 8 [9588]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9590,
+        "sourceName": "Course_09",
+        "name": "Course_09 [9590]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9590,
+        "name": "Course_09 collision [9590]",
+        "entityId": 60009,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9591,
+        "sourceName": "Route edge 9",
+        "name": "Route edge 9 [9591]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9592,
+        "sourceName": "Route edge 9",
+        "name": "Route edge 9 [9592]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9593,
+        "sourceName": "Forward arrow 9",
+        "name": "Forward arrow 9 [9593]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9594,
+        "sourceName": "Forward arrow 9",
+        "name": "Forward arrow 9 [9594]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9600,
+        "sourceName": "Course_10",
+        "name": "Course_10 [9600]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9600,
+        "name": "Course_10 collision [9600]",
+        "entityId": 60010,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9601,
+        "sourceName": "Route edge 10",
+        "name": "Route edge 10 [9601]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9602,
+        "sourceName": "Route edge 10",
+        "name": "Route edge 10 [9602]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9603,
+        "sourceName": "Forward arrow 10",
+        "name": "Forward arrow 10 [9603]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9604,
+        "sourceName": "Forward arrow 10",
+        "name": "Forward arrow 10 [9604]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9610,
+        "sourceName": "Course_11",
+        "name": "Course_11 [9610]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9610,
+        "name": "Course_11 collision [9610]",
+        "entityId": 60011,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9611,
+        "sourceName": "Route edge 11",
+        "name": "Route edge 11 [9611]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9612,
+        "sourceName": "Route edge 11",
+        "name": "Route edge 11 [9612]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9613,
+        "sourceName": "Forward arrow 11",
+        "name": "Forward arrow 11 [9613]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9614,
+        "sourceName": "Forward arrow 11",
+        "name": "Forward arrow 11 [9614]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9620,
+        "sourceName": "Course_12",
+        "name": "Course_12 [9620]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9620,
+        "name": "Course_12 collision [9620]",
+        "entityId": 60012,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9621,
+        "sourceName": "Route edge 12",
+        "name": "Route edge 12 [9621]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9622,
+        "sourceName": "Route edge 12",
+        "name": "Route edge 12 [9622]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9623,
+        "sourceName": "Forward arrow 12",
+        "name": "Forward arrow 12 [9623]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9624,
+        "sourceName": "Forward arrow 12",
+        "name": "Forward arrow 12 [9624]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9625,
+        "sourceName": "Checkpoint beacon 12",
+        "name": "Checkpoint beacon 12 [9625]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9626,
+        "sourceName": "Checkpoint beacon 12",
+        "name": "Checkpoint beacon 12 [9626]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9627,
+        "sourceName": "Checkpoint beacon 12",
+        "name": "Checkpoint beacon 12 [9627]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9628,
+        "sourceName": "Checkpoint beacon 12",
+        "name": "Checkpoint beacon 12 [9628]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9800,
+        "sourceName": "Start return left",
+        "name": "Start return left [9800]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9801,
+        "sourceName": "Start return right",
+        "name": "Start return right [9801]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9802,
+        "sourceName": "Start return lintel",
+        "name": "Start return lintel [9802]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9803,
+        "sourceName": "Start return pad",
+        "name": "Start return pad [9803]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9803,
+        "name": "Start return pad collision [9803]",
+        "entityId": 60013,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9810,
+        "sourceName": "Finish return left",
+        "name": "Finish return left [9810]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9811,
+        "sourceName": "Finish return right",
+        "name": "Finish return right [9811]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9812,
+        "sourceName": "Finish return lintel",
+        "name": "Finish return lintel [9812]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9813,
+        "sourceName": "Finish return pad",
+        "name": "Finish return pad [9813]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9813,
+        "name": "Finish return pad collision [9813]",
+        "entityId": 60014,
+        "role": "source-static-box"
+      }
+    ]
+  },
+  "physics_parkour": {
+    "source": "assets/source-scenes/physics_parkour.source",
+    "scene": "scenes/physics_parkour.json",
+    "sourceEntities": 95,
+    "convertedEntities": 125,
+    "entities": [
+      {
+        "sourceId": 0,
+        "sourceName": "Main Camera",
+        "name": "Main Camera [0]",
+        "role": "source"
+      },
+      {
+        "sourceId": 1,
+        "sourceName": "Directional Light",
+        "name": "Directional Light [1]",
+        "role": "source"
+      },
+      {
+        "sourceId": 2,
+        "sourceName": "Skybox",
+        "name": "Skybox [2]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9500,
+        "sourceName": "Course_00",
+        "name": "Course_00 [9500]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9500,
+        "name": "Course_00 collision [9500]",
+        "entityId": 60000,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9501,
+        "sourceName": "Platform 1 moving light strip",
+        "name": "Platform 1 moving light strip [9501]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9502,
+        "sourceName": "Platform 1 moving light strip",
+        "name": "Platform 1 moving light strip [9502]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9503,
+        "sourceName": "Platform 1 arrow",
+        "name": "Platform 1 arrow [9503]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9504,
+        "sourceName": "Platform 1 arrow",
+        "name": "Platform 1 arrow [9504]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9510,
+        "sourceName": "Course_01",
+        "name": "Course_01 [9510]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9510,
+        "name": "Course_01 collision [9510]",
+        "entityId": 60001,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9511,
+        "sourceName": "Platform 2 moving light strip",
+        "name": "Platform 2 moving light strip [9511]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9512,
+        "sourceName": "Platform 2 moving light strip",
+        "name": "Platform 2 moving light strip [9512]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9513,
+        "sourceName": "Platform 2 arrow",
+        "name": "Platform 2 arrow [9513]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9514,
+        "sourceName": "Platform 2 arrow",
+        "name": "Platform 2 arrow [9514]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9520,
+        "sourceName": "Course_02",
+        "name": "Course_02 [9520]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9520,
+        "name": "Course_02 collision [9520]",
+        "entityId": 60002,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9521,
+        "sourceName": "Platform 3 moving light strip",
+        "name": "Platform 3 moving light strip [9521]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9522,
+        "sourceName": "Platform 3 moving light strip",
+        "name": "Platform 3 moving light strip [9522]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9523,
+        "sourceName": "Platform 3 arrow",
+        "name": "Platform 3 arrow [9523]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9524,
+        "sourceName": "Platform 3 arrow",
+        "name": "Platform 3 arrow [9524]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9530,
+        "sourceName": "Course_03",
+        "name": "Course_03 [9530]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9530,
+        "name": "Course_03 collision [9530]",
+        "entityId": 60003,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9531,
+        "sourceName": "Platform 4 moving light strip",
+        "name": "Platform 4 moving light strip [9531]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9532,
+        "sourceName": "Platform 4 moving light strip",
+        "name": "Platform 4 moving light strip [9532]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9533,
+        "sourceName": "Platform 4 arrow",
+        "name": "Platform 4 arrow [9533]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9534,
+        "sourceName": "Platform 4 arrow",
+        "name": "Platform 4 arrow [9534]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9540,
+        "sourceName": "Course_04",
+        "name": "Course_04 [9540]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9540,
+        "name": "Course_04 collision [9540]",
+        "entityId": 60004,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9541,
+        "sourceName": "Platform 5 moving light strip",
+        "name": "Platform 5 moving light strip [9541]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9542,
+        "sourceName": "Platform 5 moving light strip",
+        "name": "Platform 5 moving light strip [9542]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9543,
+        "sourceName": "Platform 5 arrow",
+        "name": "Platform 5 arrow [9543]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9544,
+        "sourceName": "Platform 5 arrow",
+        "name": "Platform 5 arrow [9544]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9550,
+        "sourceName": "Course_05",
+        "name": "Course_05 [9550]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 9551,
+        "sourceName": "Platform 6 moving light strip",
+        "name": "Platform 6 moving light strip [9551]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9552,
+        "sourceName": "Platform 6 moving light strip",
+        "name": "Platform 6 moving light strip [9552]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9553,
+        "sourceName": "Platform 6 arrow",
+        "name": "Platform 6 arrow [9553]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9554,
+        "sourceName": "Platform 6 arrow",
+        "name": "Platform 6 arrow [9554]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9560,
+        "sourceName": "Course_06",
+        "name": "Course_06 [9560]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9560,
+        "name": "Course_06 collision [9560]",
+        "entityId": 60005,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9561,
+        "sourceName": "Platform 7 moving light strip",
+        "name": "Platform 7 moving light strip [9561]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9562,
+        "sourceName": "Platform 7 moving light strip",
+        "name": "Platform 7 moving light strip [9562]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9563,
+        "sourceName": "Platform 7 arrow",
+        "name": "Platform 7 arrow [9563]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9564,
+        "sourceName": "Platform 7 arrow",
+        "name": "Platform 7 arrow [9564]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9570,
+        "sourceName": "Course_07",
+        "name": "Course_07 [9570]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 9571,
+        "sourceName": "Platform 8 moving light strip",
+        "name": "Platform 8 moving light strip [9571]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9572,
+        "sourceName": "Platform 8 moving light strip",
+        "name": "Platform 8 moving light strip [9572]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9573,
+        "sourceName": "Platform 8 arrow",
+        "name": "Platform 8 arrow [9573]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9574,
+        "sourceName": "Platform 8 arrow",
+        "name": "Platform 8 arrow [9574]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9580,
+        "sourceName": "Course_08",
+        "name": "Course_08 [9580]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 9581,
+        "sourceName": "Platform 9 moving light strip",
+        "name": "Platform 9 moving light strip [9581]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9582,
+        "sourceName": "Platform 9 moving light strip",
+        "name": "Platform 9 moving light strip [9582]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9583,
+        "sourceName": "Platform 9 arrow",
+        "name": "Platform 9 arrow [9583]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9584,
+        "sourceName": "Platform 9 arrow",
+        "name": "Platform 9 arrow [9584]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9590,
+        "sourceName": "Course_09",
+        "name": "Course_09 [9590]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 9591,
+        "sourceName": "Platform 10 moving light strip",
+        "name": "Platform 10 moving light strip [9591]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9592,
+        "sourceName": "Platform 10 moving light strip",
+        "name": "Platform 10 moving light strip [9592]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9593,
+        "sourceName": "Platform 10 arrow",
+        "name": "Platform 10 arrow [9593]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9594,
+        "sourceName": "Platform 10 arrow",
+        "name": "Platform 10 arrow [9594]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9800,
+        "sourceName": "Start return left",
+        "name": "Start return left [9800]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9801,
+        "sourceName": "Start return right",
+        "name": "Start return right [9801]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9802,
+        "sourceName": "Start return lintel",
+        "name": "Start return lintel [9802]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9803,
+        "sourceName": "Start return pad",
+        "name": "Start return pad [9803]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9803,
+        "name": "Start return pad collision [9803]",
+        "entityId": 60006,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10000,
+        "sourceName": "Workshop lower floor",
+        "name": "Workshop lower floor [10000]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10000,
+        "name": "Workshop lower floor collision [10000]",
+        "entityId": 60007,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10001,
+        "sourceName": "Workshop push crate",
+        "name": "Workshop push crate [10001]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 10002,
+        "sourceName": "Workshop sliding gate",
+        "name": "Workshop sliding gate [10002]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 10003,
+        "sourceName": "Workshop lift",
+        "name": "Workshop lift [10003]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 10004,
+        "sourceName": "Workshop upper landing",
+        "name": "Workshop upper landing [10004]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10004,
+        "name": "Workshop upper landing collision [10004]",
+        "entityId": 60008,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10005,
+        "sourceName": "Workshop left wall",
+        "name": "Workshop left wall [10005]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10005,
+        "name": "Workshop left wall collision [10005]",
+        "entityId": 60009,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10006,
+        "sourceName": "Workshop right wall",
+        "name": "Workshop right wall [10006]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10006,
+        "name": "Workshop right wall collision [10006]",
+        "entityId": 60010,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10008,
+        "sourceName": "Gate overhead frame",
+        "name": "Gate overhead frame [10008]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10008,
+        "name": "Gate overhead frame collision [10008]",
+        "entityId": 60011,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10009,
+        "sourceName": "Lift left guide",
+        "name": "Lift left guide [10009]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10009,
+        "name": "Lift left guide collision [10009]",
+        "entityId": 60012,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10010,
+        "sourceName": "Lift right guide",
+        "name": "Lift right guide [10010]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10010,
+        "name": "Lift right guide collision [10010]",
+        "entityId": 60013,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10011,
+        "sourceName": "Upper left rail",
+        "name": "Upper left rail [10011]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10011,
+        "name": "Upper left rail collision [10011]",
+        "entityId": 60014,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10012,
+        "sourceName": "Upper right rail",
+        "name": "Upper right rail [10012]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10012,
+        "name": "Upper right rail collision [10012]",
+        "entityId": 60015,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10014,
+        "sourceName": "Pressure plate",
+        "name": "Pressure plate [10014]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10100,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10101,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10102,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10103,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10104,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10104]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10105,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10105]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10106,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10106]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10110,
+        "sourceName": "Plate edge light",
+        "name": "Plate edge light [10110]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10111,
+        "sourceName": "Plate edge light",
+        "name": "Plate edge light [10111]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11003,
+        "sourceName": "Pool approach checkpoint",
+        "name": "Pool approach checkpoint [11003]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11003,
+        "name": "Pool approach checkpoint collision [11003]",
+        "entityId": 60016,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11004,
+        "sourceName": "Pool entry step",
+        "name": "Pool entry step [11004]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11004,
+        "name": "Pool entry step collision [11004]",
+        "entityId": 60017,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11005,
+        "sourceName": "Pool floor",
+        "name": "Pool floor [11005]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11005,
+        "name": "Pool floor collision [11005]",
+        "entityId": 60018,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11006,
+        "sourceName": "Pool left wall",
+        "name": "Pool left wall [11006]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11006,
+        "name": "Pool left wall collision [11006]",
+        "entityId": 60019,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11007,
+        "sourceName": "Pool right wall",
+        "name": "Pool right wall [11007]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11007,
+        "name": "Pool right wall collision [11007]",
+        "entityId": 60020,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11008,
+        "sourceName": "Final deck",
+        "name": "Final deck [11008]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11008,
+        "name": "Final deck collision [11008]",
+        "entityId": 60021,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11009,
+        "sourceName": "Final back railing",
+        "name": "Final back railing [11009]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11009,
+        "name": "Final back railing collision [11009]",
+        "entityId": 60022,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11100,
+        "sourceName": "Pool exit stair",
+        "name": "Pool exit stair [11100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11100,
+        "name": "Pool exit stair collision [11100]",
+        "entityId": 60023,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11101,
+        "sourceName": "Pool exit stair",
+        "name": "Pool exit stair [11101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11101,
+        "name": "Pool exit stair collision [11101]",
+        "entityId": 60024,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11102,
+        "sourceName": "Pool exit stair",
+        "name": "Pool exit stair [11102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11102,
+        "name": "Pool exit stair collision [11102]",
+        "entityId": 60025,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11103,
+        "sourceName": "Pool exit stair",
+        "name": "Pool exit stair [11103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11103,
+        "name": "Pool exit stair collision [11103]",
+        "entityId": 60026,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11104,
+        "sourceName": "Pool exit stair",
+        "name": "Pool exit stair [11104]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11104,
+        "name": "Pool exit stair collision [11104]",
+        "entityId": 60027,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 11200,
+        "sourceName": "Combined finish left",
+        "name": "Combined finish left [11200]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11201,
+        "sourceName": "Combined finish right",
+        "name": "Combined finish right [11201]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11202,
+        "sourceName": "Combined finish lintel",
+        "name": "Combined finish lintel [11202]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11203,
+        "sourceName": "Combined finish pad",
+        "name": "Combined finish pad [11203]",
+        "role": "source"
+      },
+      {
+        "sourceId": 11203,
+        "name": "Combined finish pad collision [11203]",
+        "entityId": 60028,
+        "role": "source-static-box"
+      }
+    ]
+  },
+  "workshop": {
+    "source": "assets/source-scenes/workshop.source",
+    "scene": "scenes/workshop.json",
+    "sourceEntities": 35,
+    "convertedEntities": 48,
+    "entities": [
+      {
+        "sourceId": 0,
+        "sourceName": "Main Camera",
+        "name": "Main Camera [0]",
+        "role": "source"
+      },
+      {
+        "sourceId": 1,
+        "sourceName": "Directional Light",
+        "name": "Directional Light [1]",
+        "role": "source"
+      },
+      {
+        "sourceId": 2,
+        "sourceName": "Skybox",
+        "name": "Skybox [2]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10000,
+        "sourceName": "Workshop lower floor",
+        "name": "Workshop lower floor [10000]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10000,
+        "name": "Workshop lower floor collision [10000]",
+        "entityId": 60000,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10001,
+        "sourceName": "Workshop push crate",
+        "name": "Workshop push crate [10001]",
+        "role": "source",
+        "bodyType": "dynamic"
+      },
+      {
+        "sourceId": 10002,
+        "sourceName": "Workshop sliding gate",
+        "name": "Workshop sliding gate [10002]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 10003,
+        "sourceName": "Workshop lift",
+        "name": "Workshop lift [10003]",
+        "role": "source",
+        "bodyType": "kinematic"
+      },
+      {
+        "sourceId": 10004,
+        "sourceName": "Workshop upper landing",
+        "name": "Workshop upper landing [10004]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10004,
+        "name": "Workshop upper landing collision [10004]",
+        "entityId": 60001,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10005,
+        "sourceName": "Workshop left wall",
+        "name": "Workshop left wall [10005]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10005,
+        "name": "Workshop left wall collision [10005]",
+        "entityId": 60002,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10006,
+        "sourceName": "Workshop right wall",
+        "name": "Workshop right wall [10006]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10006,
+        "name": "Workshop right wall collision [10006]",
+        "entityId": 60003,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10007,
+        "sourceName": "Workshop back wall",
+        "name": "Workshop back wall [10007]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10007,
+        "name": "Workshop back wall collision [10007]",
+        "entityId": 60004,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10008,
+        "sourceName": "Gate overhead frame",
+        "name": "Gate overhead frame [10008]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10008,
+        "name": "Gate overhead frame collision [10008]",
+        "entityId": 60005,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10009,
+        "sourceName": "Lift left guide",
+        "name": "Lift left guide [10009]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10009,
+        "name": "Lift left guide collision [10009]",
+        "entityId": 60006,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10010,
+        "sourceName": "Lift right guide",
+        "name": "Lift right guide [10010]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10010,
+        "name": "Lift right guide collision [10010]",
+        "entityId": 60007,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10011,
+        "sourceName": "Upper left rail",
+        "name": "Upper left rail [10011]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10011,
+        "name": "Upper left rail collision [10011]",
+        "entityId": 60008,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10012,
+        "sourceName": "Upper right rail",
+        "name": "Upper right rail [10012]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10012,
+        "name": "Upper right rail collision [10012]",
+        "entityId": 60009,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10013,
+        "sourceName": "Upper back rail",
+        "name": "Upper back rail [10013]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10013,
+        "name": "Upper back rail collision [10013]",
+        "entityId": 60010,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10014,
+        "sourceName": "Pressure plate",
+        "name": "Pressure plate [10014]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10100,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10101,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10102,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10103,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10104,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10104]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10105,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10105]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10106,
+        "sourceName": "Workshop route marking",
+        "name": "Workshop route marking [10106]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10110,
+        "sourceName": "Plate edge light",
+        "name": "Plate edge light [10110]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10111,
+        "sourceName": "Plate edge light",
+        "name": "Plate edge light [10111]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10200,
+        "sourceName": "Workshop start return left",
+        "name": "Workshop start return left [10200]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10201,
+        "sourceName": "Workshop start return right",
+        "name": "Workshop start return right [10201]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10202,
+        "sourceName": "Workshop start return lintel",
+        "name": "Workshop start return lintel [10202]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10203,
+        "sourceName": "Workshop start return pad",
+        "name": "Workshop start return pad [10203]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10203,
+        "name": "Workshop start return pad collision [10203]",
+        "entityId": 60011,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 10210,
+        "sourceName": "Workshop finish return left",
+        "name": "Workshop finish return left [10210]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10211,
+        "sourceName": "Workshop finish return right",
+        "name": "Workshop finish return right [10211]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10212,
+        "sourceName": "Workshop finish return lintel",
+        "name": "Workshop finish return lintel [10212]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10213,
+        "sourceName": "Workshop finish return pad",
+        "name": "Workshop finish return pad [10213]",
+        "role": "source"
+      },
+      {
+        "sourceId": 10213,
+        "name": "Workshop finish return pad collision [10213]",
+        "entityId": 60012,
+        "role": "source-static-box"
+      }
+    ]
+  },
+  "forest_test": {
+    "source": "assets/source-scenes/forest_test.source",
+    "scene": "scenes/forest_test.json",
+    "sourceEntities": 240,
+    "convertedEntities": 248,
+    "entities": [
+      {
+        "sourceId": 0,
+        "sourceName": "Main Camera",
+        "name": "Main Camera [0]",
+        "role": "source"
+      },
+      {
+        "sourceId": 1,
+        "sourceName": "Directional Light",
+        "name": "Directional Light [1]",
+        "role": "source"
+      },
+      {
+        "sourceId": 2,
+        "sourceName": "Skybox",
+        "name": "Skybox [2]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9001,
+        "sourceName": "Heightmap terrain",
+        "name": "Heightmap terrain [9001]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20000,
+        "sourceName": "EZTree_tree_0",
+        "name": "EZTree_tree_0 [20000]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20001,
+        "sourceName": "EZTree_tree_1",
+        "name": "EZTree_tree_1 [20001]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20002,
+        "sourceName": "EZTree_tree_2",
+        "name": "EZTree_tree_2 [20002]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20003,
+        "sourceName": "EZTree_tree_3",
+        "name": "EZTree_tree_3 [20003]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20004,
+        "sourceName": "EZTree_tree_4",
+        "name": "EZTree_tree_4 [20004]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20005,
+        "sourceName": "EZTree_tree_5",
+        "name": "EZTree_tree_5 [20005]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20006,
+        "sourceName": "EZTree_tree_6",
+        "name": "EZTree_tree_6 [20006]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20007,
+        "sourceName": "EZTree_tree_7",
+        "name": "EZTree_tree_7 [20007]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20008,
+        "sourceName": "EZTree_rock1_8",
+        "name": "EZTree_rock1_8 [20008]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20009,
+        "sourceName": "EZTree_rock2_9",
+        "name": "EZTree_rock2_9 [20009]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20010,
+        "sourceName": "EZTree_rock3_10",
+        "name": "EZTree_rock3_10 [20010]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20011,
+        "sourceName": "EZTree_rock1_11",
+        "name": "EZTree_rock1_11 [20011]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20012,
+        "sourceName": "EZTree_grass_12",
+        "name": "EZTree_grass_12 [20012]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20013,
+        "sourceName": "EZTree_grass_13",
+        "name": "EZTree_grass_13 [20013]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20014,
+        "sourceName": "EZTree_grass_14",
+        "name": "EZTree_grass_14 [20014]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20015,
+        "sourceName": "EZTree_grass_15",
+        "name": "EZTree_grass_15 [20015]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20016,
+        "sourceName": "EZTree_grass_16",
+        "name": "EZTree_grass_16 [20016]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20017,
+        "sourceName": "EZTree_grass_17",
+        "name": "EZTree_grass_17 [20017]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20018,
+        "sourceName": "EZTree_grass_18",
+        "name": "EZTree_grass_18 [20018]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20019,
+        "sourceName": "EZTree_grass_19",
+        "name": "EZTree_grass_19 [20019]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20020,
+        "sourceName": "EZTree_grass_20",
+        "name": "EZTree_grass_20 [20020]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20021,
+        "sourceName": "EZTree_grass_21",
+        "name": "EZTree_grass_21 [20021]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20022,
+        "sourceName": "EZTree_grass_22",
+        "name": "EZTree_grass_22 [20022]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20023,
+        "sourceName": "EZTree_grass_23",
+        "name": "EZTree_grass_23 [20023]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20024,
+        "sourceName": "EZTree_grass_24",
+        "name": "EZTree_grass_24 [20024]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20025,
+        "sourceName": "EZTree_grass_25",
+        "name": "EZTree_grass_25 [20025]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20026,
+        "sourceName": "EZTree_grass_26",
+        "name": "EZTree_grass_26 [20026]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20027,
+        "sourceName": "EZTree_grass_27",
+        "name": "EZTree_grass_27 [20027]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20028,
+        "sourceName": "EZTree_grass_28",
+        "name": "EZTree_grass_28 [20028]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20029,
+        "sourceName": "EZTree_grass_29",
+        "name": "EZTree_grass_29 [20029]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20030,
+        "sourceName": "EZTree_grass_30",
+        "name": "EZTree_grass_30 [20030]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20031,
+        "sourceName": "EZTree_grass_31",
+        "name": "EZTree_grass_31 [20031]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20032,
+        "sourceName": "EZTree_grass_32",
+        "name": "EZTree_grass_32 [20032]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20033,
+        "sourceName": "EZTree_grass_33",
+        "name": "EZTree_grass_33 [20033]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20034,
+        "sourceName": "EZTree_grass_34",
+        "name": "EZTree_grass_34 [20034]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20035,
+        "sourceName": "EZTree_grass_35",
+        "name": "EZTree_grass_35 [20035]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20036,
+        "sourceName": "EZTree_grass_36",
+        "name": "EZTree_grass_36 [20036]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20037,
+        "sourceName": "EZTree_grass_37",
+        "name": "EZTree_grass_37 [20037]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20038,
+        "sourceName": "EZTree_grass_38",
+        "name": "EZTree_grass_38 [20038]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20039,
+        "sourceName": "EZTree_grass_39",
+        "name": "EZTree_grass_39 [20039]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20040,
+        "sourceName": "EZTree_grass_40",
+        "name": "EZTree_grass_40 [20040]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20041,
+        "sourceName": "EZTree_grass_41",
+        "name": "EZTree_grass_41 [20041]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20042,
+        "sourceName": "EZTree_grass_42",
+        "name": "EZTree_grass_42 [20042]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20043,
+        "sourceName": "EZTree_grass_43",
+        "name": "EZTree_grass_43 [20043]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20044,
+        "sourceName": "EZTree_grass_44",
+        "name": "EZTree_grass_44 [20044]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20045,
+        "sourceName": "EZTree_grass_45",
+        "name": "EZTree_grass_45 [20045]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20046,
+        "sourceName": "EZTree_grass_46",
+        "name": "EZTree_grass_46 [20046]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20047,
+        "sourceName": "EZTree_grass_47",
+        "name": "EZTree_grass_47 [20047]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20048,
+        "sourceName": "EZTree_grass_48",
+        "name": "EZTree_grass_48 [20048]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20049,
+        "sourceName": "EZTree_grass_49",
+        "name": "EZTree_grass_49 [20049]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20050,
+        "sourceName": "EZTree_grass_50",
+        "name": "EZTree_grass_50 [20050]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20051,
+        "sourceName": "EZTree_grass_51",
+        "name": "EZTree_grass_51 [20051]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20052,
+        "sourceName": "EZTree_grass_52",
+        "name": "EZTree_grass_52 [20052]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20053,
+        "sourceName": "EZTree_grass_53",
+        "name": "EZTree_grass_53 [20053]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20054,
+        "sourceName": "EZTree_grass_54",
+        "name": "EZTree_grass_54 [20054]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20055,
+        "sourceName": "EZTree_grass_55",
+        "name": "EZTree_grass_55 [20055]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20056,
+        "sourceName": "EZTree_grass_56",
+        "name": "EZTree_grass_56 [20056]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20057,
+        "sourceName": "EZTree_grass_57",
+        "name": "EZTree_grass_57 [20057]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20058,
+        "sourceName": "EZTree_grass_58",
+        "name": "EZTree_grass_58 [20058]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20059,
+        "sourceName": "EZTree_grass_59",
+        "name": "EZTree_grass_59 [20059]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20060,
+        "sourceName": "EZTree_grass_60",
+        "name": "EZTree_grass_60 [20060]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20061,
+        "sourceName": "EZTree_grass_61",
+        "name": "EZTree_grass_61 [20061]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20062,
+        "sourceName": "EZTree_grass_62",
+        "name": "EZTree_grass_62 [20062]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20063,
+        "sourceName": "EZTree_grass_63",
+        "name": "EZTree_grass_63 [20063]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20064,
+        "sourceName": "EZTree_grass_64",
+        "name": "EZTree_grass_64 [20064]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20065,
+        "sourceName": "EZTree_grass_65",
+        "name": "EZTree_grass_65 [20065]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20066,
+        "sourceName": "EZTree_grass_66",
+        "name": "EZTree_grass_66 [20066]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20067,
+        "sourceName": "EZTree_grass_67",
+        "name": "EZTree_grass_67 [20067]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20068,
+        "sourceName": "EZTree_grass_68",
+        "name": "EZTree_grass_68 [20068]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20069,
+        "sourceName": "EZTree_grass_69",
+        "name": "EZTree_grass_69 [20069]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20070,
+        "sourceName": "EZTree_grass_70",
+        "name": "EZTree_grass_70 [20070]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20071,
+        "sourceName": "EZTree_grass_71",
+        "name": "EZTree_grass_71 [20071]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20072,
+        "sourceName": "EZTree_grass_72",
+        "name": "EZTree_grass_72 [20072]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20073,
+        "sourceName": "EZTree_grass_73",
+        "name": "EZTree_grass_73 [20073]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20074,
+        "sourceName": "EZTree_grass_74",
+        "name": "EZTree_grass_74 [20074]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20075,
+        "sourceName": "EZTree_grass_75",
+        "name": "EZTree_grass_75 [20075]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20076,
+        "sourceName": "EZTree_grass_76",
+        "name": "EZTree_grass_76 [20076]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20077,
+        "sourceName": "EZTree_grass_77",
+        "name": "EZTree_grass_77 [20077]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20078,
+        "sourceName": "EZTree_grass_78",
+        "name": "EZTree_grass_78 [20078]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20079,
+        "sourceName": "EZTree_grass_79",
+        "name": "EZTree_grass_79 [20079]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20080,
+        "sourceName": "EZTree_grass_80",
+        "name": "EZTree_grass_80 [20080]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20081,
+        "sourceName": "EZTree_grass_81",
+        "name": "EZTree_grass_81 [20081]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20082,
+        "sourceName": "EZTree_grass_82",
+        "name": "EZTree_grass_82 [20082]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20083,
+        "sourceName": "EZTree_grass_83",
+        "name": "EZTree_grass_83 [20083]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20084,
+        "sourceName": "EZTree_grass_84",
+        "name": "EZTree_grass_84 [20084]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20085,
+        "sourceName": "EZTree_grass_85",
+        "name": "EZTree_grass_85 [20085]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20086,
+        "sourceName": "EZTree_grass_86",
+        "name": "EZTree_grass_86 [20086]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20087,
+        "sourceName": "EZTree_grass_87",
+        "name": "EZTree_grass_87 [20087]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20088,
+        "sourceName": "EZTree_grass_88",
+        "name": "EZTree_grass_88 [20088]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20089,
+        "sourceName": "EZTree_grass_89",
+        "name": "EZTree_grass_89 [20089]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20090,
+        "sourceName": "EZTree_grass_90",
+        "name": "EZTree_grass_90 [20090]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20091,
+        "sourceName": "EZTree_grass_91",
+        "name": "EZTree_grass_91 [20091]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20092,
+        "sourceName": "EZTree_grass_92",
+        "name": "EZTree_grass_92 [20092]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20093,
+        "sourceName": "EZTree_grass_93",
+        "name": "EZTree_grass_93 [20093]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20094,
+        "sourceName": "EZTree_grass_94",
+        "name": "EZTree_grass_94 [20094]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20095,
+        "sourceName": "EZTree_grass_95",
+        "name": "EZTree_grass_95 [20095]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20096,
+        "sourceName": "EZTree_grass_96",
+        "name": "EZTree_grass_96 [20096]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20097,
+        "sourceName": "EZTree_grass_97",
+        "name": "EZTree_grass_97 [20097]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20098,
+        "sourceName": "EZTree_grass_98",
+        "name": "EZTree_grass_98 [20098]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20099,
+        "sourceName": "EZTree_grass_99",
+        "name": "EZTree_grass_99 [20099]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20100,
+        "sourceName": "EZTree_grass_100",
+        "name": "EZTree_grass_100 [20100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20101,
+        "sourceName": "EZTree_grass_101",
+        "name": "EZTree_grass_101 [20101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20102,
+        "sourceName": "EZTree_grass_102",
+        "name": "EZTree_grass_102 [20102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20103,
+        "sourceName": "EZTree_grass_103",
+        "name": "EZTree_grass_103 [20103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20104,
+        "sourceName": "EZTree_grass_104",
+        "name": "EZTree_grass_104 [20104]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20105,
+        "sourceName": "EZTree_grass_105",
+        "name": "EZTree_grass_105 [20105]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20106,
+        "sourceName": "EZTree_grass_106",
+        "name": "EZTree_grass_106 [20106]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20107,
+        "sourceName": "EZTree_grass_107",
+        "name": "EZTree_grass_107 [20107]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20108,
+        "sourceName": "EZTree_grass_108",
+        "name": "EZTree_grass_108 [20108]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20109,
+        "sourceName": "EZTree_grass_109",
+        "name": "EZTree_grass_109 [20109]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20110,
+        "sourceName": "EZTree_grass_110",
+        "name": "EZTree_grass_110 [20110]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20111,
+        "sourceName": "EZTree_grass_111",
+        "name": "EZTree_grass_111 [20111]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20112,
+        "sourceName": "EZTree_grass_112",
+        "name": "EZTree_grass_112 [20112]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20113,
+        "sourceName": "EZTree_grass_113",
+        "name": "EZTree_grass_113 [20113]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20114,
+        "sourceName": "EZTree_grass_114",
+        "name": "EZTree_grass_114 [20114]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20115,
+        "sourceName": "EZTree_grass_115",
+        "name": "EZTree_grass_115 [20115]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20116,
+        "sourceName": "EZTree_grass_116",
+        "name": "EZTree_grass_116 [20116]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20117,
+        "sourceName": "EZTree_grass_117",
+        "name": "EZTree_grass_117 [20117]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20118,
+        "sourceName": "EZTree_grass_118",
+        "name": "EZTree_grass_118 [20118]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20119,
+        "sourceName": "EZTree_grass_119",
+        "name": "EZTree_grass_119 [20119]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20120,
+        "sourceName": "EZTree_grass_120",
+        "name": "EZTree_grass_120 [20120]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20121,
+        "sourceName": "EZTree_grass_121",
+        "name": "EZTree_grass_121 [20121]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20122,
+        "sourceName": "EZTree_grass_122",
+        "name": "EZTree_grass_122 [20122]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20123,
+        "sourceName": "EZTree_grass_123",
+        "name": "EZTree_grass_123 [20123]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20124,
+        "sourceName": "EZTree_grass_124",
+        "name": "EZTree_grass_124 [20124]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20125,
+        "sourceName": "EZTree_grass_125",
+        "name": "EZTree_grass_125 [20125]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20126,
+        "sourceName": "EZTree_grass_126",
+        "name": "EZTree_grass_126 [20126]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20127,
+        "sourceName": "EZTree_grass_127",
+        "name": "EZTree_grass_127 [20127]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20128,
+        "sourceName": "EZTree_grass_128",
+        "name": "EZTree_grass_128 [20128]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20129,
+        "sourceName": "EZTree_grass_129",
+        "name": "EZTree_grass_129 [20129]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20130,
+        "sourceName": "EZTree_grass_130",
+        "name": "EZTree_grass_130 [20130]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20131,
+        "sourceName": "EZTree_grass_131",
+        "name": "EZTree_grass_131 [20131]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20132,
+        "sourceName": "EZTree_grass_132",
+        "name": "EZTree_grass_132 [20132]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20133,
+        "sourceName": "EZTree_grass_133",
+        "name": "EZTree_grass_133 [20133]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20134,
+        "sourceName": "EZTree_grass_134",
+        "name": "EZTree_grass_134 [20134]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20135,
+        "sourceName": "EZTree_grass_135",
+        "name": "EZTree_grass_135 [20135]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20136,
+        "sourceName": "EZTree_grass_136",
+        "name": "EZTree_grass_136 [20136]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20137,
+        "sourceName": "EZTree_grass_137",
+        "name": "EZTree_grass_137 [20137]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20138,
+        "sourceName": "EZTree_grass_138",
+        "name": "EZTree_grass_138 [20138]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20139,
+        "sourceName": "EZTree_grass_139",
+        "name": "EZTree_grass_139 [20139]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20140,
+        "sourceName": "EZTree_grass_140",
+        "name": "EZTree_grass_140 [20140]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20141,
+        "sourceName": "EZTree_grass_141",
+        "name": "EZTree_grass_141 [20141]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20142,
+        "sourceName": "EZTree_grass_142",
+        "name": "EZTree_grass_142 [20142]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20143,
+        "sourceName": "EZTree_grass_143",
+        "name": "EZTree_grass_143 [20143]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20144,
+        "sourceName": "EZTree_grass_144",
+        "name": "EZTree_grass_144 [20144]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20145,
+        "sourceName": "EZTree_grass_145",
+        "name": "EZTree_grass_145 [20145]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20146,
+        "sourceName": "EZTree_grass_146",
+        "name": "EZTree_grass_146 [20146]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20147,
+        "sourceName": "EZTree_grass_147",
+        "name": "EZTree_grass_147 [20147]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20148,
+        "sourceName": "EZTree_grass_148",
+        "name": "EZTree_grass_148 [20148]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20149,
+        "sourceName": "EZTree_grass_149",
+        "name": "EZTree_grass_149 [20149]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20150,
+        "sourceName": "EZTree_grass_150",
+        "name": "EZTree_grass_150 [20150]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20151,
+        "sourceName": "EZTree_grass_151",
+        "name": "EZTree_grass_151 [20151]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20152,
+        "sourceName": "EZTree_grass_152",
+        "name": "EZTree_grass_152 [20152]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20153,
+        "sourceName": "EZTree_grass_153",
+        "name": "EZTree_grass_153 [20153]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20154,
+        "sourceName": "EZTree_grass_154",
+        "name": "EZTree_grass_154 [20154]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20155,
+        "sourceName": "EZTree_grass_155",
+        "name": "EZTree_grass_155 [20155]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20156,
+        "sourceName": "EZTree_grass_156",
+        "name": "EZTree_grass_156 [20156]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20157,
+        "sourceName": "EZTree_grass_157",
+        "name": "EZTree_grass_157 [20157]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20158,
+        "sourceName": "EZTree_grass_158",
+        "name": "EZTree_grass_158 [20158]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20159,
+        "sourceName": "EZTree_grass_159",
+        "name": "EZTree_grass_159 [20159]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20160,
+        "sourceName": "EZTree_grass_160",
+        "name": "EZTree_grass_160 [20160]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20161,
+        "sourceName": "EZTree_grass_161",
+        "name": "EZTree_grass_161 [20161]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20162,
+        "sourceName": "EZTree_flower_blue_162",
+        "name": "EZTree_flower_blue_162 [20162]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20163,
+        "sourceName": "EZTree_flower_white_163",
+        "name": "EZTree_flower_white_163 [20163]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20164,
+        "sourceName": "EZTree_flower_yellow_164",
+        "name": "EZTree_flower_yellow_164 [20164]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20165,
+        "sourceName": "EZTree_flower_blue_165",
+        "name": "EZTree_flower_blue_165 [20165]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20166,
+        "sourceName": "EZTree_flower_white_166",
+        "name": "EZTree_flower_white_166 [20166]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20167,
+        "sourceName": "EZTree_flower_yellow_167",
+        "name": "EZTree_flower_yellow_167 [20167]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20168,
+        "sourceName": "EZTree_flower_blue_168",
+        "name": "EZTree_flower_blue_168 [20168]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20169,
+        "sourceName": "EZTree_flower_white_169",
+        "name": "EZTree_flower_white_169 [20169]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20170,
+        "sourceName": "EZTree_flower_yellow_170",
+        "name": "EZTree_flower_yellow_170 [20170]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20171,
+        "sourceName": "EZTree_flower_blue_171",
+        "name": "EZTree_flower_blue_171 [20171]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20172,
+        "sourceName": "EZTree_flower_white_172",
+        "name": "EZTree_flower_white_172 [20172]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20173,
+        "sourceName": "EZTree_flower_yellow_173",
+        "name": "EZTree_flower_yellow_173 [20173]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20174,
+        "sourceName": "EZTree_flower_blue_174",
+        "name": "EZTree_flower_blue_174 [20174]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20175,
+        "sourceName": "EZTree_flower_white_175",
+        "name": "EZTree_flower_white_175 [20175]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20176,
+        "sourceName": "EZTree_flower_yellow_176",
+        "name": "EZTree_flower_yellow_176 [20176]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20177,
+        "sourceName": "EZTree_flower_blue_177",
+        "name": "EZTree_flower_blue_177 [20177]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20178,
+        "sourceName": "EZTree_flower_white_178",
+        "name": "EZTree_flower_white_178 [20178]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20179,
+        "sourceName": "EZTree_flower_yellow_179",
+        "name": "EZTree_flower_yellow_179 [20179]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20180,
+        "sourceName": "EZTree_flower_blue_180",
+        "name": "EZTree_flower_blue_180 [20180]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20181,
+        "sourceName": "EZTree_flower_white_181",
+        "name": "EZTree_flower_white_181 [20181]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20182,
+        "sourceName": "EZTree_flower_yellow_182",
+        "name": "EZTree_flower_yellow_182 [20182]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20183,
+        "sourceName": "EZTree_flower_blue_183",
+        "name": "EZTree_flower_blue_183 [20183]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20184,
+        "sourceName": "EZTree_flower_white_184",
+        "name": "EZTree_flower_white_184 [20184]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20185,
+        "sourceName": "EZTree_flower_yellow_185",
+        "name": "EZTree_flower_yellow_185 [20185]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20186,
+        "sourceName": "EZTree_flower_blue_186",
+        "name": "EZTree_flower_blue_186 [20186]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20187,
+        "sourceName": "EZTree_flower_white_187",
+        "name": "EZTree_flower_white_187 [20187]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20188,
+        "sourceName": "EZTree_flower_yellow_188",
+        "name": "EZTree_flower_yellow_188 [20188]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20189,
+        "sourceName": "EZTree_flower_blue_189",
+        "name": "EZTree_flower_blue_189 [20189]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20190,
+        "sourceName": "EZTree_flower_white_190",
+        "name": "EZTree_flower_white_190 [20190]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20191,
+        "sourceName": "EZTree_flower_yellow_191",
+        "name": "EZTree_flower_yellow_191 [20191]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20192,
+        "sourceName": "EZTree_flower_blue_192",
+        "name": "EZTree_flower_blue_192 [20192]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20193,
+        "sourceName": "EZTree_flower_white_193",
+        "name": "EZTree_flower_white_193 [20193]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20194,
+        "sourceName": "EZTree_flower_yellow_194",
+        "name": "EZTree_flower_yellow_194 [20194]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20195,
+        "sourceName": "EZTree_flower_blue_195",
+        "name": "EZTree_flower_blue_195 [20195]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20196,
+        "sourceName": "EZTree_flower_white_196",
+        "name": "EZTree_flower_white_196 [20196]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20197,
+        "sourceName": "EZTree_flower_yellow_197",
+        "name": "EZTree_flower_yellow_197 [20197]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20198,
+        "sourceName": "EZTree_flower_blue_198",
+        "name": "EZTree_flower_blue_198 [20198]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20199,
+        "sourceName": "EZTree_flower_white_199",
+        "name": "EZTree_flower_white_199 [20199]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20200,
+        "sourceName": "EZTree_flower_yellow_200",
+        "name": "EZTree_flower_yellow_200 [20200]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20201,
+        "sourceName": "EZTree_flower_blue_201",
+        "name": "EZTree_flower_blue_201 [20201]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20202,
+        "sourceName": "EZTree_flower_white_202",
+        "name": "EZTree_flower_white_202 [20202]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20203,
+        "sourceName": "EZTree_flower_yellow_203",
+        "name": "EZTree_flower_yellow_203 [20203]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20204,
+        "sourceName": "EZTree_flower_blue_204",
+        "name": "EZTree_flower_blue_204 [20204]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20205,
+        "sourceName": "EZTree_flower_white_205",
+        "name": "EZTree_flower_white_205 [20205]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20206,
+        "sourceName": "EZTree_flower_yellow_206",
+        "name": "EZTree_flower_yellow_206 [20206]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20207,
+        "sourceName": "EZTree_flower_blue_207",
+        "name": "EZTree_flower_blue_207 [20207]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20208,
+        "sourceName": "EZTree_flower_white_208",
+        "name": "EZTree_flower_white_208 [20208]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20209,
+        "sourceName": "EZTree_flower_yellow_209",
+        "name": "EZTree_flower_yellow_209 [20209]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20210,
+        "sourceName": "EZTree_flower_blue_210",
+        "name": "EZTree_flower_blue_210 [20210]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20211,
+        "sourceName": "EZTree_flower_white_211",
+        "name": "EZTree_flower_white_211 [20211]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20212,
+        "sourceName": "EZTree_flower_yellow_212",
+        "name": "EZTree_flower_yellow_212 [20212]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20213,
+        "sourceName": "EZTree_flower_blue_213",
+        "name": "EZTree_flower_blue_213 [20213]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20214,
+        "sourceName": "EZTree_flower_white_214",
+        "name": "EZTree_flower_white_214 [20214]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20215,
+        "sourceName": "EZTree_flower_yellow_215",
+        "name": "EZTree_flower_yellow_215 [20215]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20216,
+        "sourceName": "EZTree_flower_blue_216",
+        "name": "EZTree_flower_blue_216 [20216]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20217,
+        "sourceName": "EZTree_flower_white_217",
+        "name": "EZTree_flower_white_217 [20217]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20218,
+        "sourceName": "EZTree_flower_yellow_218",
+        "name": "EZTree_flower_yellow_218 [20218]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20219,
+        "sourceName": "EZTree_flower_blue_219",
+        "name": "EZTree_flower_blue_219 [20219]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20220,
+        "sourceName": "EZTree_flower_white_220",
+        "name": "EZTree_flower_white_220 [20220]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20221,
+        "sourceName": "EZTree_flower_yellow_221",
+        "name": "EZTree_flower_yellow_221 [20221]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20222,
+        "sourceName": "EZTree_tree_222",
+        "name": "EZTree_tree_222 [20222]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20223,
+        "sourceName": "EZTree_tree_223",
+        "name": "EZTree_tree_223 [20223]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20224,
+        "sourceName": "EZTree_tree_224",
+        "name": "EZTree_tree_224 [20224]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20225,
+        "sourceName": "EZTree_tree_225",
+        "name": "EZTree_tree_225 [20225]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20226,
+        "sourceName": "EZTree_tree_226",
+        "name": "EZTree_tree_226 [20226]",
+        "role": "source"
+      },
+      {
+        "sourceId": 20227,
+        "sourceName": "EZTree_tree_227",
+        "name": "EZTree_tree_227 [20227]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9100,
+        "sourceName": "PortalTest_Left",
+        "name": "PortalTest_Left [9100]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9100,
+        "name": "PortalTest_Left collision [9100]",
+        "entityId": 60000,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9101,
+        "sourceName": "PortalTest_Right",
+        "name": "PortalTest_Right [9101]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9101,
+        "name": "PortalTest_Right collision [9101]",
+        "entityId": 60001,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9102,
+        "sourceName": "PortalTest_Top",
+        "name": "PortalTest_Top [9102]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9102,
+        "name": "PortalTest_Top collision [9102]",
+        "entityId": 60002,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9103,
+        "sourceName": "PortalTest_Pad",
+        "name": "PortalTest_Pad [9103]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9103,
+        "name": "PortalTest_Pad collision [9103]",
+        "entityId": 60003,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9300,
+        "sourceName": "Forest boundary",
+        "name": "Forest boundary [9300]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9300,
+        "name": "Forest boundary collision [9300]",
+        "entityId": 60004,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9301,
+        "sourceName": "Forest boundary",
+        "name": "Forest boundary [9301]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9301,
+        "name": "Forest boundary collision [9301]",
+        "entityId": 60005,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9302,
+        "sourceName": "Forest boundary",
+        "name": "Forest boundary [9302]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9302,
+        "name": "Forest boundary collision [9302]",
+        "entityId": 60006,
+        "role": "source-static-box"
+      },
+      {
+        "sourceId": 9303,
+        "sourceName": "Forest boundary",
+        "name": "Forest boundary [9303]",
+        "role": "source"
+      },
+      {
+        "sourceId": 9303,
+        "name": "Forest boundary collision [9303]",
+        "entityId": 60007,
+        "role": "source-static-box"
+      }
+    ]
+  },
+  "terrain_demo": {
+    "source": "assets/source-scenes/terrain_demo.source",
+    "scene": "scenes/terrain_demo.json",
+    "sourceEntities": 1,
+    "convertedEntities": 1,
+    "entities": [
+      {
+        "sourceId": 9001,
+        "sourceName": "Heightmap terrain",
+        "name": "Heightmap terrain [9001]",
+        "role": "source"
+      }
+    ]
+  }
+}

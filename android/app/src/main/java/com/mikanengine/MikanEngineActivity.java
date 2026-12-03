@@ -29,6 +29,7 @@ public class MikanEngineActivity extends SDLActivity {
     private boolean surfaceFrameRateRequestLogged = false;
     private ImageView nativeSplashView;
     private boolean nativeSplashHidden = false;
+    private BundledWebPage bundledWebPage;
     private final Runnable frameRateRequest = new Runnable() {
         @Override
         public void run() {
@@ -114,6 +115,32 @@ public class MikanEngineActivity extends SDLActivity {
                 Log.i("MikanEngine", "Native splash overlay hidden");
             }
         });
+    }
+
+    // Public native engine callback. The directory scope lives in native code;
+    // Java receives only its HTML entry filename and an opaque session token.
+    public void openBundledWebPage(final String entry, final long session) {
+        runOnUiThread(() -> {
+            if (bundledWebPage != null) bundledWebPage.close();
+            if (mLayout != null && !isFinishing()) {
+                bundledWebPage = new BundledWebPage(this, mLayout, entry, session);
+            }
+        });
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (bundledWebPage != null && bundledWebPage.back()) return;
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (bundledWebPage != null) {
+            bundledWebPage.close();
+            bundledWebPage = null;
+        }
+        super.onDestroy();
     }
 
     @Override

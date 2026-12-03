@@ -16,13 +16,15 @@ struct MIKAN_API MaterialHash {
     std::string roughnessTexturePath;
     std::string metallicTexturePath;
     std::string emissiveTexturePath;
+    std::string aoTexturePath;
 
     bool operator==(const MaterialHash& other) const {
         return diffuseTexturePath == other.diffuseTexturePath &&
                normalTexturePath == other.normalTexturePath &&
                roughnessTexturePath == other.roughnessTexturePath &&
                metallicTexturePath == other.metallicTexturePath &&
-               emissiveTexturePath == other.emissiveTexturePath;
+               emissiveTexturePath == other.emissiveTexturePath &&
+               aoTexturePath == other.aoTexturePath;
     }
 };
 
@@ -36,6 +38,7 @@ namespace std {
             hashVal ^= hasher(key.roughnessTexturePath) + 0x9e3779b9 + (hashVal << 6) + (hashVal >> 2);
             hashVal ^= hasher(key.metallicTexturePath) + 0x9e3779b9 + (hashVal << 6) + (hashVal >> 2);
             hashVal ^= hasher(key.emissiveTexturePath) + 0x9e3779b9 + (hashVal << 6) + (hashVal >> 2);
+            hashVal ^= hasher(key.aoTexturePath) + 0x9e3779b9 + (hashVal << 6) + (hashVal >> 2);
             return hashVal;
         }
     };
@@ -72,7 +75,7 @@ public:
         // binding 0-3: 贴图（diffuse/normal/roughness/metallic）
         // binding 4: 骨骼蒙皮矩阵 UBO（兼容单渲染器/溢出 fallback）
         // binding 6: 跨实例共享骨骼姿态 SSBO（顶点着色器按实例索引）
-        std::array<VkDescriptorSetLayoutBinding, 8> bindings = {};
+        std::array<VkDescriptorSetLayoutBinding, 9> bindings = {};
         
         bindings[0].binding = 0;
         bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -117,6 +120,7 @@ public:
         bindings[6].pImmutableSamplers = nullptr;
 
         bindings[7] = {7, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr};
+        bindings[8] = {8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
 
         VkDescriptorSetLayoutCreateInfo layoutInfo = {};
         layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -132,8 +136,8 @@ public:
     void CreateDescriptorPool(uint32_t maxSets = 1000) {
         std::array<VkDescriptorPoolSize, 3> poolSizes = {};
         poolSizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        // bindings 0-3 and 5 are combined image samplers (five per set).
-        poolSizes[0].descriptorCount = maxSets * 5;
+        // bindings 0-3, 5 and 8 are combined image samplers.
+        poolSizes[0].descriptorCount = maxSets * 6;
         poolSizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;   // 骨骼蒙皮矩阵
         poolSizes[1].descriptorCount = maxSets * 2;
         poolSizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;           // 共享骨骼姿态

@@ -1,0 +1,113 @@
+{
+  "repository": "https://github.com/ForgottenCyanKnight/MikanEngine-ohos",
+  "commit": "26b899c040728b3ef3fc5af492f3d0b8d270b707",
+  "sourceFiles": [
+    {
+      "path": "gameplay/progression.h",
+      "sha256": "ce9fb83effc89d840852f0457186155401bb248b2931282b54273fe0c75b1cd7",
+      "destination": "source/progression.h",
+      "adaptations": []
+    },
+    {
+      "path": "gameplay/arena_waves.h",
+      "sha256": "db85b8a599f13ee4c520f7da539964a1336d9bdfa6df2ddbd354eddd4f6bb12c",
+      "destination": "source/arena_waves.h",
+      "adaptations": []
+    },
+    {
+      "path": "inventory.h",
+      "sha256": "e32110fa7b904184a3bf0afa9746ba1358d1ef31e71ce28daf15ceb15814f0dd",
+      "destination": "source/inventory.h",
+      "adaptations": [
+        "Relative progression include adjusted; rules unchanged."
+      ]
+    },
+    {
+      "path": "gameplay/save_store.h",
+      "sha256": "2b62775d0f0b6e477c255ab1e326232c22e9edd5b19e54ee6ee57463c1b868a6",
+      "destination": "source/save_store.h",
+      "adaptations": [
+        "Relative inventory include adjusted; store requires host writable directory."
+      ]
+    },
+    {
+      "path": "gameplay/parkour_course.h",
+      "sha256": "f1e6544135eb03f86ae5e99a9830eca6a8ef54f98b4f24849342ad968a30402c",
+      "destination": "source/parkour_course.h",
+      "adaptations": [
+        "Removed OHOS scene-definition dependency; course/position arguments are templates with unchanged field access and rules."
+      ]
+    },
+    {
+      "path": "weapon_gameplay.h",
+      "sha256": "0771313615285f828571cef6edcdba81461c94c0d614f0bf8cb97eaa6e8ffe14",
+      "destination": "source/weapon_state.h; SourceActions.h",
+      "adaptations": [
+        "Retained input geometry, gun/sword states, grip transforms and capsule ray tests verbatim.",
+        "Omitted model-loader-dependent clip/upper-body mask adapters; host must connect native animation clips.",
+        "Ported continuous neutral/up/down weapon-pose selection as primary/secondary clip requests with blend weight."
+      ]
+    },
+    {
+      "path": "camera/camera_collision.h",
+      "sha256": "669ff0393973708ac2c75b5e96d4cf59e6a4289926b3fa5977ad3435a8d68db7",
+      "destination": "source/camera_collision.h",
+      "adaptations": []
+    },
+    {
+      "path": "animation/pose_transition.h",
+      "sha256": "2c1f3ab5c9efffcdd586e95d45e7bc3536e1094d5ef2469b79c0069e96d76532",
+      "destination": "source/pose_transition.h",
+      "adaptations": []
+    },
+    {
+      "path": "gameplay_lights.h",
+      "sha256": "bce9f23e54f08085b529d44732febc1c6168a16ec442bba09d373598590d3161",
+      "destination": "source/gameplay_lights.h",
+      "adaptations": []
+    },
+    {
+      "path": "enemy_activity.h",
+      "sha256": "7bf6bc97624ab533f2ffb636a8e890c302c9a8ec50cd93efb705606894be019b",
+      "destination": "source/enemy_activity.h",
+      "adaptations": []
+    },
+    {
+      "path": "gameplay/arena_combat.inl",
+      "sha256": "3c2b658e003334a4c53a72d92c941c03f4cb60bab854f27e6de5c70c94cf8db0",
+      "destination": "NativeCombat.h; NativeCombat.inl",
+      "adaptations": [
+        "Native gameplay rules separated from renderer; host supplies actor transforms and solid ray hit fractions. Events and animation clip requests replace renderer-specific calls.",
+        "Preserved four finite arena waves, weapon damage/LOS/ammo/reload, rewards, hit/death/corpse timing and non-arena training leash. Spawn centers are source render centers; subtract 0.96 for host capsule feet."
+      ]
+    },
+    {
+      "path": "vulkan_sdl.cpp",
+      "sha256": "45ec4909a583a40dd9ce9e6fdd9d13653f0bfc95f60bdd9bd7c9398b4391ea22",
+      "destination": "NativeCombat.h; NativeCombat.inl; SourceActions.h",
+      "adaptations": [
+        "Native gameplay rules separated from renderer; host supplies actor transforms and solid ray hit fractions. Events and animation clip requests replace renderer-specific calls.",
+        "Preserved four finite arena waves, weapon damage/LOS/ammo/reload, rewards, hit/death/corpse timing and non-arena training leash. Spawn centers are source render centers; subtract 0.96 for host capsule feet.",
+        "Ported body action phases/transition lengths, camera follow, original settings cycles, context interactions and workshop guidance as engine-independent data."
+      ]
+    },
+    {
+      "path": "gameplay/save_session.inl",
+      "sha256": "5d30c2d26dbf39d52d917b9fbecead6c5b3c03fec488e35dcb36afc9670359dd",
+      "destination": "SourceSession.h",
+      "adaptations": [
+        "Ported slot selection, paging, confirmation, active-slot overwrite, strict save points and course revision/reward restoration; host owns visuals, loading and persistence path."
+      ]
+    },
+    {
+      "path": "shaders/scene_water.frag",
+      "sha256": "542b603ee12f12e6d8eb69d8803da162d434df1b01e779723ecfd544636d0a07",
+      "destination": "SourceActions.h",
+      "adaptations": [
+        "Ported exact seven-particle muzzle burst lifetime, world positions, radii and HDR radiance as host-renderable data."
+      ]
+    }
+  ],
+  "hostRules": "SourceGameplay.h constants copied from vulkan_sdl.cpp and physics/jolt_gameplay_physics.h; Buy adapts existing source switch to a portable transactional function. NativeCombat.h/.inl adapts source combat to logic-only state and host-supplied transforms/solid-ray queries; engine owns characters, animation, audio and rendering.",
+  "licensing": "Source repository LICENSE.txt copied to source/LICENSE.upstream.txt; no model/audio/texture assets in this folder."
+}

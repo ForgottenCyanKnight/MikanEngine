@@ -114,6 +114,10 @@ float PointShadowFactor(vec3 worldPos, vec3 lightPos, float range, int lightInde
 }
 
 vec3 shIrradiance(vec3 n) {
+    // Explicit environments retain their full authored diffuse convolution.
+    // Scale converts E/pi assets to E; default atmosphere/static SH stays mode 0.
+    if (shUBO.shCoefs[0].w > 0.0)
+        return max(texture(skyIrradiance, n).rgb * shUBO.shCoefs[0].w, vec3(0.0));
     float x = n.x, y = n.y, z = n.z;
     vec3 irr = shUBO.shCoefs[0].rgb * 0.282095;
     irr += shUBO.shCoefs[1].rgb * (-0.488603 * y);
@@ -632,7 +636,7 @@ void main() {
         vec3 kD = (1.0 - F_ibl) * (1.0 - metallic);
         vec3 diffuseIBL = irradiance * albedo * kD;
         vec3 reflectDir = reflect(-viewDir, n);
-        vec3 prefiltered = textureLod(skyCube, reflectDir, roughness * 7.0).rgb;
+        vec3 prefiltered = textureLod(skyCube, reflectDir, roughness * float(max(textureQueryLevels(skyCube) - 1, 0))).rgb;
         vec3 brdfLUT = EnvBRDFApprox(F0, roughness, NoV);   // Karis 解析近似（split-sum 的 F·G 项）
         {
             vec3 sunDirN = normalize(pc.sunDir.xyz);
@@ -670,7 +674,7 @@ void main() {
         vec3 diffuseIBL = irradiance * albedo / PI;
         vec3 reflectDir = reflect(-viewDir, n);
         // IBL 必须保留 skyCube 的完整球面方向；不在地平线处截断或重映射反射。
-        vec3 prefiltered = textureLod(skyCube, reflectDir, roughness * 7.0).rgb;   // 完整环境反射
+        vec3 prefiltered = textureLod(skyCube, reflectDir, roughness * float(max(textureQueryLevels(skyCube) - 1, 0))).rgb;   // 完整环境反射
         prefiltered += SampleGalaxy(reflectDir) * 0.15 * pc.sunDir.w;
         vec2 brdfL = texture(brdfLUT, vec2(NoV, roughness)).rg;
         float specOcclusion = clamp(pow(NoV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
@@ -766,6 +770,13 @@ void main() {
         }   // else：cluster 查询分支结束
 
         color = diffuse + specular + ambient + emissive;
+        // Source dissolve is an unlit additive ember in HDR, independent of
+        // light direction and the material's own emission. Its edge strength
+        // was evaluated with the exact same world-noise field as all depths.
+        if(gBufferColor.a>0.001&&gBufferColor.a<0.21){
+            float edge=clamp((gBufferColor.a*255.0-1.0)/50.0,0.0,1.0);
+            color+=vec3(1.6,0.55,0.12)*edge*2.0;
+        }
     }
 
     outColor = vec4(color, 1.0);

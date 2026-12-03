@@ -16,7 +16,7 @@ layout(location = 4) in vec2 fragMotionVector;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNormal;
 layout(location = 2) out vec4 outMaterial;
-layout(location = 3) out vec2 outMotionVector;
+layout(location = 3) out vec4 outMotionVector;
 #ifdef MIKAN_MOBILE_MRT
 vec4 outHiZOccluderDepth;
 #else
@@ -42,7 +42,7 @@ void main() {
     
     outColor = vec4(albedo, 1.0);
     outNormal = vec4(OctahedronEncode(N), 0.0, 0.0);
-    outMotionVector = fragMotionVector;
+    outMotionVector = vec4(fragMotionVector, 0.0, 0.0);
     // Material MRT: metallic, roughness, material AO, emissive strength.
     outMaterial = voxSurfaceMaterial();
     outHiZOccluderDepth = vec4(clamp(gl_FragCoord.z, 0.0, 1.0), 0.0, 0.0, 0.0);

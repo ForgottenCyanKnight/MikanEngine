@@ -51,6 +51,8 @@ inline constexpr int SHADER_MODE_MASK = 4;
 inline constexpr int SHADER_MODE_MASK_ADDITIVE = 5;
 inline constexpr int SHADER_MODE_PREMULTIPLIED = 6;
 inline constexpr int SHADER_MODE_MASK_PREMULTIPLIED = 7;
+inline constexpr int SHADER_MODE_LIQUID_GLASS = 8;
+inline constexpr int SHADER_MODE_GLASS_SDF = 9;
 
 // 三角形图元：3 个显式顶点，各自携带 UV。quad 的 uv0/uv1 是"角点对"插值模型，
 // 无法表达任意三角形 UV；tight sprite mesh 必须逐顶点 UV，故单独立类型。
@@ -143,6 +145,15 @@ public:
 
     // 便捷：纯色矩形 / 带纹理精灵（pos 为左下角, size 为宽高）
     void DrawRect(glm::vec2 pos, glm::vec2 size, const glm::vec4& color, int layer = 0);
+    // Opt-in UI-only capture of this view's final scene colour, before any UI.
+    // Disabled by default; retained GPU resources are freed by Cleanup().
+    void SetBackdropEnabled(bool enabled);
+    bool IsBackdropEnabled() const;
+    // Same local coordinates, transform, opacity and clipping as DrawRect.
+    // Uses real background refraction/dispersion/frost/specular, not a tint
+    // substitute. With backdrop disabled it draws the ordinary rounded tint.
+    void DrawGlassRect(glm::vec2 pos, glm::vec2 size, float radius,
+                       const glm::vec4& tint, int layer = 0);
     void DrawSprite(glm::vec2 pos, glm::vec2 size, VkDescriptorSet texture,
                     const glm::vec2& uv0 = glm::vec2(0.0f), const glm::vec2& uv1 = glm::vec2(1.0f),
                     const glm::vec4& color = glm::vec4(1.0f), int layer = 0);
@@ -235,6 +246,10 @@ private:
     void CleanupPipelines();
     bool CreateWhiteTexture();
     VulkanPipeline* GetMaterialPipeline(int pass, int shaderMode);
+    VulkanPipeline* GetGlassPipeline(int pass, bool sdf);
+    struct GlassParameters {glm::vec4 shape,screen,options;};
+    std::vector<GlassParameters> m_GlassParameters;
+    VulkanPipeline m_GlassPipelines[4][2];
     VulkanPipeline* GetColorTargetPipeline(int shaderMode);
     VulkanPipeline* GetLinearTargetPipeline(int shaderMode);
     VulkanPipeline m_MaterialPipelines[4][6]; // modes 2..7; lazily created when used

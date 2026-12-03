@@ -12,4 +12,8 @@
 # running game indefinitely.
 -keepclassmembers class com.mikanengine.MikanEngineActivity {
     public void hideNativeSplash();
+    public void openBundledWebPage(java.lang.String, long);
 }
+
+# JNI exports resolve this class and its native read-only asset methods by name.
+-keep class com.mikanengine.BundledWebPage { *; }

@@ -38,6 +38,9 @@ void ModelRenderer::LoadModel(const std::string& path)
     m_ModelData.mmdUploadPending = false;
     m_AnimationAsset.reset();
     m_AnimationPose.reset();
+    m_AnimationCrossFade.Reset();m_AnimationRequestRevision=0;m_AnimationBlendPaused=false;
+    m_AnimationOverlayClip=-1;m_AnimationOverlaySecondaryClip=-1;m_AnimationOverlaySecondaryTime=m_AnimationOverlaySecondaryWeight=0;m_OverlayCrossFade.Reset();m_AnimationOverlayRevision=0;
+    m_AnimationOverlayMask.clear();m_AnimationOverlayRoot.clear();m_AnimationOverlayReady=m_AnimationOverlayDirty=false;
     m_ModelData.modelPath = path;
 
     // 材质 descriptor 缓存失效：每次加载模型重建材质 set。
@@ -242,6 +245,9 @@ bool ModelRenderer::LoadAnimationOnly(const std::string& path)
 {
     m_AnimationOnly = true;
     m_AnimationPose.reset();
+    m_AnimationCrossFade.Reset();m_AnimationRequestRevision=0;m_AnimationBlendPaused=false;
+    m_AnimationOverlayClip=-1;m_AnimationOverlaySecondaryClip=-1;m_AnimationOverlaySecondaryTime=m_AnimationOverlaySecondaryWeight=0;m_OverlayCrossFade.Reset();m_AnimationOverlayRevision=0;
+    m_AnimationOverlayMask.clear();m_AnimationOverlayRoot.clear();m_AnimationOverlayReady=m_AnimationOverlayDirty=false;
     m_ModelData.modelPath = path;
 
     // Resolve only the shared immutable animation payload. No complete

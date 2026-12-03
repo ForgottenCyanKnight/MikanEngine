@@ -1,0 +1,62 @@
+{
+  "formatVersion": 1,
+  "game": "ohos-3d-prototype",
+  "entities": [
+    {
+      "id": 9001,
+      "name": {
+        "name": "Heightmap terrain [9001]"
+      },
+      "transform": {
+        "position": [
+          0,
+          -0.94,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "terrain": {
+        "enabled": true,
+        "heightmapPath": "assets/terrain/demo_height16.png",
+        "worldSize": [
+          20,
+          20
+        ],
+        "heightScale": 4,
+        "heightOffset": 0,
+        "chunkCount": 4,
+        "patchResolution": 17,
+        "collisionEnabled": true,
+        "collisionResolution": 65,
+        "materialTiling": 8,
+        "blendSharpness": 1,
+        "layer0Path": "assets/terrain/demo_layer0.png",
+        "layer1Path": "assets/terrain/demo_layer1.png",
+        "layer2Path": "assets/terrain/demo_layer2.png"
+      }
+    }
+  ],
+  "uiDocuments": [
+    "ui/hud.ui.json"
+  ],
+  "sourceReference": {
+    "repository": "ForgottenCyanKnight/MikanEngine-ohos",
+    "commit": "26b899c040728b3ef3fc5af492f3d0b8d270b707",
+    "scene": "scenes/terrain_demo.json"
+  }
+}

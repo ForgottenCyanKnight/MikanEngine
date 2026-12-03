@@ -101,6 +101,9 @@ struct MIKAN_API AnimationAsset {
 // an entity's world transform is still supplied through ModelInstanceData.
 struct MIKAN_API AnimationPose {
     std::vector<glm::mat4> boneMatrices;
+    // Local imported TRS, retained for entity-local crossfades. Global skin
+    // matrices alone cannot be interpolated without limb scale/shear errors.
+    std::vector<glm::mat4> localTransforms;
 };
 
 struct MIKAN_API SubMesh {
@@ -132,6 +135,9 @@ struct MIKAN_API MaterialTextureInfo {
     std::string emissiveTexturePath;
     glm::vec3 emissiveFactor{0.0f}; // linear radiance factor, independent of albedo
     glm::mat4 authoredSurface{0.0f}; // optional MIKAN_materials_rim_projection parameters
+    std::string aoTexturePath;
+    bool hasAOTexture = false;
+    float aoStrength = 1.0f;
 
     int wrapMode = 10497;   // 纹理环绕（VkSamplerAddressMode 值：10497=REPEAT / 33071=CLAMP_TO_EDGE / 33648=MIRRORED_REPEAT；来自 gltf sampler，per-texture）
     bool hasTexture;

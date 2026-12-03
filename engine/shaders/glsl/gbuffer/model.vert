@@ -38,6 +38,7 @@ layout(location = 10) out vec4 fragPreviousClip;
 layout(location=6) in vec2 inLightmapUV;
 layout(location=11) out vec4 authoredVertex;
 layout(location=12) out vec2 authoredUv;
+layout(location=13) flat out uvec2 modelVisualEffects;
 layout(push_constant) uniform AuthoredMaterial {vec4 effectConfig;vec4 effectLight;vec4 effectRim;vec4 effectTint;} surface;
 
 
@@ -79,6 +80,7 @@ void main() {
     gl_Position = pc.projView * worldPos;
     gl_Position.xy += pc.taaJitter * gl_Position.w;
     fragPosition = worldPos.xyz;
+    modelVisualEffects = inSkinData.zw;
     
     // 上一帧的裁剪空间位置（使用上一帧的 ProjView 和 PrevModelMatrix——均无 jitter，motion 纯运动量）
     vec4 prevWorldPos = inPrevModel * vec4(skinPos, 1.0);

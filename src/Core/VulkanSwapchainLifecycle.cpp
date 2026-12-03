@@ -108,8 +108,12 @@ void RecreateSwapChain(int width, int height)
     const bool viewportChanged =
         ViewportResolution::NeedsRebuild(g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight(), targetWidth, targetHeight) ||
         ViewportResolution::NeedsRebuild(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(), gameWidth, gameHeight);
+    const VkFormat requestedFourthMrt = GetGameGraphicsOverrides().rgbEmissionBuffer
+        ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R16G16_SFLOAT;
     if (!std::getenv("MIKAN_TEST_FULL_SWAPCHAIN_REBUILD") && !viewportChanged &&
         g_CompositeRenderPass != VK_NULL_HANDLE &&
+        g_SceneRenderTarget.GetMotionVectorFormat() == requestedFourthMrt &&
+        g_GameRenderTarget.GetMotionVectorFormat() == requestedFourthMrt &&
         g_SceneRenderer.GetDirectionalShadowSize() == GetGameGraphicsOverrides().directionalShadowSize) {
         // Android can replace its native surface without losing the Vulkan
         // device. Keep offscreen images, model/material resources and HDR

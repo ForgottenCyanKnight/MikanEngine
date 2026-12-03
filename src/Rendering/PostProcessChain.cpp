@@ -960,6 +960,22 @@ bool PostProcessChain::ResolveSource(const PassInput& in, const ExternalInputs& 
         out.sampler = ext.skySampler;
         return out.view != VK_NULL_HANDLE;
     }
+    if (s == "irradiance") {
+        const auto* irradiance=g_TexturePool?g_TexturePool->GetEnvironmentIrradiance():nullptr;
+        out.view=irradiance?irradiance->imageView:VK_NULL_HANDLE;
+        out.sampler=g_TexturePool?g_TexturePool->GetEnvironmentSampler():VK_NULL_HANDLE;
+        out.layout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        return out.view!=VK_NULL_HANDLE&&out.sampler!=VK_NULL_HANDLE;
+    }
+    if (s == "skybox") {
+        out.view=ext.skyboxView;out.sampler=ext.skyboxSampler;
+        if((!out.view||!out.sampler)&&g_TexturePool){
+            const auto* reflection=g_TexturePool->GetEnvironmentReflectionMap();
+            if(reflection){out.view=reflection->imageView;out.sampler=g_TexturePool->GetEnvironmentSampler();}
+        }
+        out.layout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        return out.view!=VK_NULL_HANDLE&&out.sampler!=VK_NULL_HANDLE;
+    }
     if (s == "ibl") {
         out.view = ext.skyCubeView;
         out.sampler = ext.skyCubeSampler;
@@ -1014,7 +1030,8 @@ bool PostProcessChain::ResolveSource(const PassInput& in, const ExternalInputs& 
         out.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         return out.view != VK_NULL_HANDLE;
     }
-    if (s == "gbuffer_motion") {
+    if (s == "emission" || s == "gbuffer_motion") {
+        if((s=="emission")!=IsRgbEmissionBufferActive())return false;
         out.view = ext.gbufferMotionView;
         out.sampler = SamplerFor(in);
         out.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

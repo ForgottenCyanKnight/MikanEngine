@@ -141,15 +141,35 @@ void ResetFramePipelineTemporalState()
 
 // 后处理链中的水面反射直接采样 skyCube IBL。物理天空未启用时沿用静态
 // HDR 天空盒作为同类型的 samplerCube 回退，避免 water pass 的 binding 4 悬空。
+static bool UseAtmosphereEnvironment()
+{
+    return g_AtmosphereRenderer.IsInitialized() &&
+           !(g_TexturePool && g_TexturePool->HasEnvironmentMapOverride());
+}
+
+// Authored BRDF LUTs share the engine's linear RG split-sum contract. Their
+// coordinate domain is clamped and level zero is used, without material bias.
+static VkImageView EnvironmentBrdfView()
+{
+    const auto* texture=g_TexturePool?g_TexturePool->GetEnvironmentBrdfTexture():nullptr;
+    return texture?texture->imageView:(g_AtmosphereRenderer.IsInitialized()?g_AtmosphereRenderer.GetBRDFLutView():VK_NULL_HANDLE);
+}
+static VkSampler EnvironmentBrdfSampler()
+{
+    if(g_TexturePool&&g_TexturePool->GetEnvironmentBrdfTexture())return g_TexturePool->GetSamplerByType(SamplerType::LinearEnvironmentNoMip);
+    return g_AtmosphereRenderer.IsInitialized()?g_AtmosphereRenderer.GetBRDFLutSampler():VK_NULL_HANDLE;
+}
+
 static void FillSkyCubeIntoPostProcess(PostProcessChain::ExternalInputs& ext)
 {
-    const TextureInfo* skyHDR = g_TexturePool ? g_TexturePool->GetTexture("sky_hdr") : nullptr;
-    if (g_AtmosphereRenderer.IsInitialized()) {
-        ext.skyCubeView = g_AtmosphereRenderer.GetSkyCubeView();
-        ext.skyCubeSampler = g_AtmosphereRenderer.GetSkyCubeSampler();
-    } else if (skyHDR) {
-        ext.skyCubeView = skyHDR->imageView;
-        ext.skyCubeSampler = g_TexturePool->GetSamplerByType(SamplerType::Linear);
+    const TextureInfo* specular=g_TexturePool?g_TexturePool->GetEnvironmentMap():nullptr;
+    const TextureInfo* raw=g_TexturePool?g_TexturePool->GetEnvironmentReflectionMap():nullptr;
+    if(UseAtmosphereEnvironment()){
+        ext.skyCubeView=ext.skyboxView=g_AtmosphereRenderer.GetSkyCubeView();
+        ext.skyCubeSampler=ext.skyboxSampler=g_AtmosphereRenderer.GetSkyCubeSampler();
+    }else if(g_TexturePool){
+        if(specular){ext.skyCubeView=specular->imageView;ext.skyCubeSampler=g_TexturePool->GetEnvironmentSampler();}
+        if(raw){ext.skyboxView=raw->imageView;ext.skyboxSampler=g_TexturePool->GetEnvironmentSampler();}
     }
 }
 
@@ -203,15 +223,15 @@ void RenderSceneProbeCapture(VkCommandBuffer commandBuffer,
 
     // 合成 quad 的描述符：探针自己的 G-buffer + 全体共享的天空/大气/点光/IBL/
     // 聚簇栅格。CSM 绑 **slot 0**（见下方注释，探针不重渲阴影）。
-    const TextureInfo* skyHDR = g_TexturePool ? g_TexturePool->GetTexture("sky_hdr") : nullptr;
-    const TextureInfo* skyIrr = g_TexturePool ? g_TexturePool->GetTexture("sky_hdr_irr") : nullptr;
+    const TextureInfo* skyHDR = g_TexturePool ? g_TexturePool->GetEnvironmentMap() : nullptr;
+    const TextureInfo* skyIrr = g_TexturePool ? g_TexturePool->GetEnvironmentIrradiance() : nullptr;
     const TextureInfo* galaxy = g_TexturePool ? g_TexturePool->GetTexture("end_sky") : nullptr;
-    const VkImageView probeSkyCube = g_AtmosphereRenderer.IsInitialized()
+    const VkImageView probeSkyCube = UseAtmosphereEnvironment()
         ? g_AtmosphereRenderer.GetSkyCubeView()
         : (skyHDR ? skyHDR->imageView : VK_NULL_HANDLE);
-    const VkSampler probeSkyCubeSamp = g_AtmosphereRenderer.IsInitialized()
+    const VkSampler probeSkyCubeSamp = UseAtmosphereEnvironment()
         ? g_AtmosphereRenderer.GetSkyCubeSampler()
-        : g_TexturePool->GetSamplerByType(SamplerType::Linear);
+        : g_TexturePool->GetEnvironmentSampler();
     CascadeShadowRenderer* csm = g_SceneRenderer.EnsureCascadeShadows();
     probe.GetCompositeQuad().UpdateDescriptorSet(
         probeTarget.GetColorImageView(), probeTarget.GetDepthImageView(),
@@ -223,15 +243,15 @@ void RenderSceneProbeCapture(VkCommandBuffer commandBuffer,
         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE,
         probeSkyCube, probeSkyCubeSamp,
         skyIrr ? skyIrr->imageView : (skyHDR ? skyHDR->imageView : VK_NULL_HANDLE),
-        g_TexturePool->GetSamplerByType(SamplerType::Linear),
+        g_TexturePool->GetEnvironmentSampler(),
         GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetSceneClusterGridBuffer(),
         (g_SceneRenderer.EnsurePointShadows() && g_SceneRenderer.EnsurePointShadows()->IsInitialized())
             ? g_SceneRenderer.EnsurePointShadows()->GetCubeArrayView() : VK_NULL_HANDLE,
         (csm && csm->IsInitialized()) ? csm->GetArrayView(0) : VK_NULL_HANDLE,
         g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
         (csm && csm->IsInitialized()) ? csm->GetCascadeBuffer(0, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-        g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-        g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+        EnvironmentBrdfView(),
+        EnvironmentBrdfSampler(),
         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
 
@@ -417,19 +437,19 @@ void RenderSceneToTarget(const glm::mat4& view, const glm::mat4& proj, uint32_t 
     if (GetSceneDirectionalLight(g_SceneRenderer.GetRenderWorld(), lightDir, lightColor, lightIntensity)) sunDir = lightDir;
 
     // 合成描述符：SceneRT 颜色0/深度 + 天空 RT（独立 descriptor set，勿与 GameView 共用）
-    if (!g_TexturePool->GetTexture("sky_hdr")) g_TexturePool->LoadHDRCubemap("sky_hdr", EngineConfig::GetEngineTexturePath("skybox") + "/EnvironmentMap/snow_field_puresky_1k.hdr");
-    const TextureInfo* skyHDR2 = g_TexturePool->GetTexture("sky_hdr");
-    const TextureInfo* skyIrr2 = g_TexturePool->GetTexture("sky_hdr_irr");
-    VkImageView sceneSkyCube = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeView() : (skyHDR2 ? skyHDR2->imageView : VK_NULL_HANDLE);
-    VkSampler sceneSkyCubeSamp = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeSampler() : g_TexturePool->GetSamplerByType(SamplerType::Linear);
+    if (!g_TexturePool->GetEnvironmentMap()) g_TexturePool->LoadHDRCubemap("sky_hdr", EngineConfig::GetEngineTexturePath("skybox") + "/EnvironmentMap/snow_field_puresky_1k.hdr");
+    const TextureInfo* skyHDR2 = g_TexturePool->GetEnvironmentMap();
+    const TextureInfo* skyIrr2 = g_TexturePool->GetEnvironmentIrradiance();
+    VkImageView sceneSkyCube = UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeView() : (skyHDR2 ? skyHDR2->imageView : VK_NULL_HANDLE);
+    VkSampler sceneSkyCubeSamp = UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeSampler() : g_TexturePool->GetEnvironmentSampler();
     CascadeShadowRenderer* csmScene = g_SceneRenderer.EnsureCascadeShadows();
-    g_SceneCompositeQuad.UpdateDescriptorSet(g_SceneRenderTarget.GetColorImageView(), g_SceneRenderTarget.GetDepthImageView(), g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE, g_SceneRenderTarget.GetColorImageView(1), g_SceneRenderTarget.GetColorImageView(2), (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE, sceneSkyCube, sceneSkyCubeSamp, skyIrr2 ? skyIrr2->imageView : (skyHDR2 ? skyHDR2->imageView : VK_NULL_HANDLE), g_TexturePool->GetSamplerByType(SamplerType::Linear), GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetSceneClusterGridBuffer(),
+    g_SceneCompositeQuad.UpdateDescriptorSet(g_SceneRenderTarget.GetColorImageView(), g_SceneRenderTarget.GetDepthImageView(), g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE, g_SceneRenderTarget.GetColorImageView(1), g_SceneRenderTarget.GetColorImageView(2), (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE, sceneSkyCube, sceneSkyCubeSamp, skyIrr2 ? skyIrr2->imageView : (skyHDR2 ? skyHDR2->imageView : VK_NULL_HANDLE), g_TexturePool->GetEnvironmentSampler(), GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetSceneClusterGridBuffer(),
         (g_SceneRenderer.EnsurePointShadows() && g_SceneRenderer.EnsurePointShadows()->IsInitialized()) ? g_SceneRenderer.EnsurePointShadows()->GetCubeArrayView() : VK_NULL_HANDLE,
          (csmScene && csmScene->IsInitialized()) ? csmScene->GetArrayView(0) : VK_NULL_HANDLE,
          g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
          (csmScene && csmScene->IsInitialized()) ? csmScene->GetCascadeBuffer(0, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+         EnvironmentBrdfView(),
+         EnvironmentBrdfSampler(),
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
 
@@ -674,19 +694,19 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
     if (GetSceneDirectionalLight(g_SceneRenderer.GetRenderWorld(), lightDir, lightColor, lightIntensity)) sunDir = lightDir;
 
     // 合成描述符：GameRT 颜色0/深度 + 天空 RT（独立 descriptor set，勿与 SceneView 共用）
-    if (!g_TexturePool->GetTexture("sky_hdr")) g_TexturePool->LoadHDRCubemap("sky_hdr", EngineConfig::GetEngineTexturePath("skybox") + "/EnvironmentMap/snow_field_puresky_1k.hdr");
-    const TextureInfo* skyHDR3 = g_TexturePool->GetTexture("sky_hdr");
-    const TextureInfo* skyIrr3 = g_TexturePool->GetTexture("sky_hdr_irr");
-    VkImageView gameSkyCube = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeView() : (skyHDR3 ? skyHDR3->imageView : VK_NULL_HANDLE);
-    VkSampler gameSkyCubeSamp = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeSampler() : g_TexturePool->GetSamplerByType(SamplerType::Linear);
+    if (!g_TexturePool->GetEnvironmentMap()) g_TexturePool->LoadHDRCubemap("sky_hdr", EngineConfig::GetEngineTexturePath("skybox") + "/EnvironmentMap/snow_field_puresky_1k.hdr");
+    const TextureInfo* skyHDR3 = g_TexturePool->GetEnvironmentMap();
+    const TextureInfo* skyIrr3 = g_TexturePool->GetEnvironmentIrradiance();
+    VkImageView gameSkyCube = UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeView() : (skyHDR3 ? skyHDR3->imageView : VK_NULL_HANDLE);
+    VkSampler gameSkyCubeSamp = UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeSampler() : g_TexturePool->GetEnvironmentSampler();
     CascadeShadowRenderer* csmGame = g_SceneRenderer.EnsureCascadeShadows();
-    g_GameCompositeQuad.UpdateDescriptorSet(g_GameRenderTarget.GetColorImageView(), g_GameRenderTarget.GetDepthImageView(), g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE, g_GameRenderTarget.GetColorImageView(1), g_GameRenderTarget.GetColorImageView(2), (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE, gameSkyCube, gameSkyCubeSamp, skyIrr3 ? skyIrr3->imageView : (skyHDR3 ? skyHDR3->imageView : VK_NULL_HANDLE), g_TexturePool->GetSamplerByType(SamplerType::Linear), GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetGameClusterGridBuffer(),
+    g_GameCompositeQuad.UpdateDescriptorSet(g_GameRenderTarget.GetColorImageView(), g_GameRenderTarget.GetDepthImageView(), g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE, g_GameRenderTarget.GetColorImageView(1), g_GameRenderTarget.GetColorImageView(2), (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE, gameSkyCube, gameSkyCubeSamp, skyIrr3 ? skyIrr3->imageView : (skyHDR3 ? skyHDR3->imageView : VK_NULL_HANDLE), g_TexturePool->GetEnvironmentSampler(), GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetGameClusterGridBuffer(),
         (g_SceneRenderer.EnsurePointShadows() && g_SceneRenderer.EnsurePointShadows()->IsInitialized()) ? g_SceneRenderer.EnsurePointShadows()->GetCubeArrayView() : VK_NULL_HANDLE,
          (csmGame && csmGame->IsInitialized()) ? csmGame->GetArrayView(kGameCsmSlot) : VK_NULL_HANDLE,
          g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
          (csmGame && csmGame->IsInitialized()) ? csmGame->GetCascadeBuffer(kGameCsmSlot, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+         EnvironmentBrdfView(),
+         EnvironmentBrdfSampler(),
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
 
@@ -973,17 +993,17 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             g_GameRenderTarget.GetColorImageView(1), g_GameRenderTarget.GetColorImageView(2),
             (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE,
             g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE,
-            (g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeView() : VK_NULL_HANDLE),
-            g_TexturePool->GetSamplerByType(SamplerType::Linear),
-            (g_TexturePool->GetTexture("sky_hdr_irr")) ? g_TexturePool->GetTexture("sky_hdr_irr")->imageView : VK_NULL_HANDLE,
-            g_TexturePool->GetSamplerByType(SamplerType::Linear),
+            (UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeView() : (g_TexturePool->GetEnvironmentMap() ? g_TexturePool->GetEnvironmentMap()->imageView : VK_NULL_HANDLE)),
+            g_TexturePool->GetEnvironmentSampler(),
+            (g_TexturePool->GetEnvironmentIrradiance()) ? g_TexturePool->GetEnvironmentIrradiance()->imageView : VK_NULL_HANDLE,
+            g_TexturePool->GetEnvironmentSampler(),
             GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetGameClusterGridBuffer(),
             (g_SceneRenderer.EnsurePointShadows() && g_SceneRenderer.EnsurePointShadows()->IsInitialized()) ? g_SceneRenderer.EnsurePointShadows()->GetCubeArrayView() : VK_NULL_HANDLE,
             (csmGame0 && csmGame0->IsInitialized()) ? csmGame0->GetArrayView(0) : VK_NULL_HANDLE,
             g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
             (csmGame0 && csmGame0->IsInitialized()) ? csmGame0->GetCascadeBuffer(0, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-            g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-            g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+            EnvironmentBrdfView(),
+            EnvironmentBrdfSampler(),
             g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
             g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
 
@@ -1230,13 +1250,13 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
 
     // 资源/描述符可继续复用，但只有主游戏相机存在时才录制 CSM。
     CascadeShadowRenderer* csmGame0 = g_SceneRenderer.EnsureCascadeShadows();
-    g_GameCompositeQuad.UpdateDescriptorSet(g_GameRenderTarget.GetColorImageView(), g_GameRenderTarget.GetDepthImageView(), g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE, g_GameRenderTarget.GetColorImageView(1), g_GameRenderTarget.GetColorImageView(2), (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE, (g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyCubeView() : VK_NULL_HANDLE), g_TexturePool->GetSamplerByType(SamplerType::Linear), (g_TexturePool->GetTexture("sky_hdr_irr")) ? g_TexturePool->GetTexture("sky_hdr_irr")->imageView : VK_NULL_HANDLE, g_TexturePool->GetSamplerByType(SamplerType::Linear), GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetGameClusterGridBuffer(),
+    g_GameCompositeQuad.UpdateDescriptorSet(g_GameRenderTarget.GetColorImageView(), g_GameRenderTarget.GetDepthImageView(), g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE, g_GameRenderTarget.GetColorImageView(1), g_GameRenderTarget.GetColorImageView(2), (g_TexturePool->GetTexture("end_sky")) ? g_TexturePool->GetTexture("end_sky")->imageView : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetTransmittanceView() : VK_NULL_HANDLE, g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetScatteringView() : VK_NULL_HANDLE, (UseAtmosphereEnvironment() ? g_AtmosphereRenderer.GetSkyCubeView() : (g_TexturePool->GetEnvironmentMap() ? g_TexturePool->GetEnvironmentMap()->imageView : VK_NULL_HANDLE)), g_TexturePool->GetEnvironmentSampler(), (g_TexturePool->GetEnvironmentIrradiance()) ? g_TexturePool->GetEnvironmentIrradiance()->imageView : VK_NULL_HANDLE, g_TexturePool->GetEnvironmentSampler(), GetShIrradianceBuffer(), UpdatePointLightBuffer(), GetGameClusterGridBuffer(),
         (g_SceneRenderer.EnsurePointShadows() && g_SceneRenderer.EnsurePointShadows()->IsInitialized()) ? g_SceneRenderer.EnsurePointShadows()->GetCubeArrayView() : VK_NULL_HANDLE,
         (csmGame0 && csmGame0->IsInitialized()) ? csmGame0->GetArrayView(0) : VK_NULL_HANDLE,
          g_TexturePool->GetSamplerByType(SamplerType::ShadowCompare),
          (csmGame0 && csmGame0->IsInitialized()) ? csmGame0->GetCascadeBuffer(0, (int)g_MainWindowData.FrameIndex) : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutView() : VK_NULL_HANDLE,
-         g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetBRDFLutSampler() : VK_NULL_HANDLE,
+         EnvironmentBrdfView(),
+         EnvironmentBrdfSampler(),
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudImageView() : VK_NULL_HANDLE,
          g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetCloudSampler() : VK_NULL_HANDLE);
     if (renderGameplayScene) {

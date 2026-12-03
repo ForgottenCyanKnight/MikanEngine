@@ -1,0 +1,2007 @@
+{
+  "formatVersion": 1,
+  "game": "ohos-3d-prototype",
+  "water": {
+    "enabled": false
+  },
+  "gameplay": {
+    "playerSpawn": [
+      0,
+      0.02,
+      3
+    ],
+    "enemyEnabled": false,
+    "demoPropsEnabled": false,
+    "helmetEnabled": true,
+    "groundEnabled": false,
+    "savePoints": [
+      [
+        -3,
+        0.02,
+        3
+      ]
+    ],
+    "portals": [
+      {
+        "target": "scenes/forest_test.json",
+        "label": "FOREST",
+        "position": [
+          -5,
+          0.02,
+          -5
+        ],
+        "radius": 0.85,
+        "color": [
+          0.08,
+          0.85,
+          0.4
+        ],
+        "opacity": 0.32
+      },
+      {
+        "target": "scenes/physics_parkour.json",
+        "label": "PHYSICS + PARKOUR",
+        "position": [
+          5,
+          0.02,
+          -5
+        ],
+        "radius": 0.85,
+        "color": [
+          0.03,
+          0.48,
+          1
+        ],
+        "opacity": 0.32
+      },
+      {
+        "target": "scenes/arena.json",
+        "label": "ARENA - 4 WAVES",
+        "position": [
+          0,
+          0.02,
+          -5
+        ],
+        "radius": 0.85,
+        "color": [
+          1,
+          0.35,
+          0.05
+        ],
+        "opacity": 0.32
+      }
+    ]
+  },
+  "entities": [
+    {
+      "id": 0,
+      "name": {
+        "name": "Main Camera [0]"
+      },
+      "transform": {
+        "position": [
+          -5.13074e-07,
+          2.19747,
+          -5.86889
+        ],
+        "rotation": [
+          4.34719e-08,
+          -4.56909e-09,
+          -0.994522,
+          -0.104528
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "camera": {
+        "fov": 60,
+        "nearPlane": 0.1,
+        "farPlane": 600,
+        "isMainCamera": true,
+        "isOrthographic": false,
+        "orthographicSize": 5,
+        "postProcessChain": "postprocess/main.json",
+        "enableFrustumCulling": true,
+        "showFrustumWireframe": false,
+        "useSubMeshCulling": false,
+        "showBVHWireframe": false,
+        "showCollisionWireframe": false,
+        "useBVHCulling": false,
+        "thirdPersonEnabled": true,
+        "thirdPersonTargetName": "AnimationPlayer",
+        "thirdPersonTargetOffset": [
+          0,
+          0.95,
+          0
+        ],
+        "thirdPersonDistance": 6,
+        "thirdPersonMinDistance": 2,
+        "thirdPersonMaxDistance": 12,
+        "thirdPersonYaw": 180,
+        "thirdPersonPitch": 12,
+        "thirdPersonMinPitch": -25,
+        "thirdPersonMaxPitch": 70,
+        "thirdPersonOrbitSensitivity": 0.12,
+        "thirdPersonZoomSensitivity": 1,
+        "thirdPersonPositionDamping": 12,
+        "thirdPersonRotationDamping": 16,
+        "thirdPersonCaptureMouse": false,
+        "thirdPersonPreserveDistanceWhenOccluded": true,
+        "thirdPersonCollisionEnabled": true,
+        "thirdPersonCollisionRadius": 0.22,
+        "thirdPersonCollisionBuffer": 0.08,
+        "thirdPersonCollisionMinDistance": 0.75,
+        "thirdPersonCollisionDampingIn": 24,
+        "thirdPersonCollisionDampingOut": 6,
+        "thirdPersonCollisionSmoothingTime": 0.12,
+        "thirdPersonAimEnabled": true,
+        "thirdPersonAimShoulderOffset": 0.75,
+        "thirdPersonAimFov": 50,
+        "thirdPersonAimSensitivity": 0.08,
+        "thirdPersonAimPositionDamping": 18,
+        "thirdPersonAimRotationDamping": 20,
+        "thirdPersonLockOnEnabled": true,
+        "thirdPersonLockTargetName": "",
+        "thirdPersonLockOnMaxDistance": 25,
+        "thirdPersonLockOnLookAtBlend": 0.5
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 1,
+      "name": {
+        "name": "Directional Light [1]"
+      },
+      "transform": {
+        "position": [
+          0,
+          12,
+          10
+        ],
+        "rotation": [
+          0.5252016135416131,
+          0.7760249825228659,
+          -0.34921124213528965,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "light": {
+        "type": 0,
+        "color": [
+          1,
+          0.97,
+          0.92
+        ],
+        "intensity": 3,
+        "range": 10,
+        "spotAngle": 45,
+        "castShadow": true
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 2,
+      "name": {
+        "name": "Skybox [2]"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "skybox": {
+        "enabled": true,
+        "textureName": "ohos-prototype-skybox",
+        "tint": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 13000,
+      "name": {
+        "name": "Hub white platform [13000]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          -1.44,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          12.0,
+          0.5,
+          10.0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13001,
+      "name": {
+        "name": "Hub north wall [13001]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.36,
+          -10.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          12.0,
+          1.3,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13002,
+      "name": {
+        "name": "Hub south wall [13002]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.36,
+          10.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          12.0,
+          1.3,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13003,
+      "name": {
+        "name": "Hub west wall [13003]"
+      },
+      "transform": {
+        "position": [
+          -12.0,
+          0.36,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.3,
+          10.0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13004,
+      "name": {
+        "name": "Hub east wall [13004]"
+      },
+      "transform": {
+        "position": [
+          12.0,
+          0.36,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.3,
+          10.0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13200,
+      "name": {
+        "name": "Hub pushable cube 1 [13200]"
+      },
+      "transform": {
+        "position": [
+          3.0,
+          -0.45999999999999996,
+          3.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.45,
+          0.45,
+          0.45
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "dynamicBody": true,
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.4,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 13201,
+      "name": {
+        "name": "Hub pushable cube 2 [13201]"
+      },
+      "transform": {
+        "position": [
+          4.2,
+          -0.45999999999999996,
+          3.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.45,
+          0.45,
+          0.45
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "dynamicBody": true,
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.4,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 13202,
+      "name": {
+        "name": "Hub pushable cube 3 [13202]"
+      },
+      "transform": {
+        "position": [
+          3.6,
+          -0.3599999999999999,
+          4.2
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.55,
+          0.55,
+          0.55
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "dynamicBody": true,
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.4,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 13203,
+      "name": {
+        "name": "Hub pushable cube 4 [13203]"
+      },
+      "transform": {
+        "position": [
+          5.2,
+          -0.5099999999999999,
+          4.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.4,
+          0.4,
+          0.4
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "dynamicBody": true,
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.4,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 13204,
+      "name": {
+        "name": "Hub pushable cube 5 [13204]"
+      },
+      "transform": {
+        "position": [
+          6.0,
+          -0.4099999999999999,
+          2.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "dynamicBody": true,
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.4,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 13100,
+      "name": {
+        "name": "Hub gate 1 left [13100]"
+      },
+      "transform": {
+        "position": [
+          -6.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13101,
+      "name": {
+        "name": "Hub gate 1 right [13101]"
+      },
+      "transform": {
+        "position": [
+          -3.9,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13102,
+      "name": {
+        "name": "Hub gate 1 lintel [13102]"
+      },
+      "transform": {
+        "position": [
+          -5.0,
+          2.0100000000000002,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13103,
+      "name": {
+        "name": "Hub gate 1 pad [13103]"
+      },
+      "transform": {
+        "position": [
+          -5.0,
+          -0.965,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13104,
+      "name": {
+        "name": "Hub gate 2 left [13104]"
+      },
+      "transform": {
+        "position": [
+          3.9,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13105,
+      "name": {
+        "name": "Hub gate 2 right [13105]"
+      },
+      "transform": {
+        "position": [
+          6.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13106,
+      "name": {
+        "name": "Hub gate 2 lintel [13106]"
+      },
+      "transform": {
+        "position": [
+          5.0,
+          2.0100000000000002,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13107,
+      "name": {
+        "name": "Hub gate 2 pad [13107]"
+      },
+      "transform": {
+        "position": [
+          5.0,
+          -0.965,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13108,
+      "name": {
+        "name": "Hub gate 3 left [13108]"
+      },
+      "transform": {
+        "position": [
+          -1.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13109,
+      "name": {
+        "name": "Hub gate 3 right [13109]"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13110,
+      "name": {
+        "name": "Hub gate 3 lintel [13110]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          2.0100000000000002,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 13111,
+      "name": {
+        "name": "Hub gate 3 pad [13111]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          -0.965,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/hub/white.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 60000,
+      "name": {
+        "name": "Hub white platform collision [13000]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          -1.44,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          24.0,
+          1.0,
+          20.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60001,
+      "name": {
+        "name": "Hub north wall collision [13001]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.36,
+          -10.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          24.0,
+          2.6,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60002,
+      "name": {
+        "name": "Hub south wall collision [13002]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          0.36,
+          10.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          24.0,
+          2.6,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60003,
+      "name": {
+        "name": "Hub west wall collision [13003]"
+      },
+      "transform": {
+        "position": [
+          -12.0,
+          0.36,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.4,
+          2.6,
+          20.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60004,
+      "name": {
+        "name": "Hub east wall collision [13004]"
+      },
+      "transform": {
+        "position": [
+          12.0,
+          0.36,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.4,
+          2.6,
+          20.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60005,
+      "name": {
+        "name": "Hub gate 1 left collision [13100]"
+      },
+      "transform": {
+        "position": [
+          -6.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60006,
+      "name": {
+        "name": "Hub gate 1 right collision [13101]"
+      },
+      "transform": {
+        "position": [
+          -3.9,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60007,
+      "name": {
+        "name": "Hub gate 1 lintel collision [13102]"
+      },
+      "transform": {
+        "position": [
+          -5.0,
+          2.0100000000000002,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.52,
+          0.3,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60008,
+      "name": {
+        "name": "Hub gate 1 pad collision [13103]"
+      },
+      "transform": {
+        "position": [
+          -5.0,
+          -0.965,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.6,
+          0.05,
+          1.7
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60009,
+      "name": {
+        "name": "Hub gate 2 left collision [13104]"
+      },
+      "transform": {
+        "position": [
+          3.9,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60010,
+      "name": {
+        "name": "Hub gate 2 right collision [13105]"
+      },
+      "transform": {
+        "position": [
+          6.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60011,
+      "name": {
+        "name": "Hub gate 2 lintel collision [13106]"
+      },
+      "transform": {
+        "position": [
+          5.0,
+          2.0100000000000002,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.52,
+          0.3,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60012,
+      "name": {
+        "name": "Hub gate 2 pad collision [13107]"
+      },
+      "transform": {
+        "position": [
+          5.0,
+          -0.965,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.6,
+          0.05,
+          1.7
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60013,
+      "name": {
+        "name": "Hub gate 3 left collision [13108]"
+      },
+      "transform": {
+        "position": [
+          -1.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60014,
+      "name": {
+        "name": "Hub gate 3 right collision [13109]"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          0.45999999999999996,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.32,
+          2.8,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60015,
+      "name": {
+        "name": "Hub gate 3 lintel collision [13110]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          2.0100000000000002,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.52,
+          0.3,
+          0.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60016,
+      "name": {
+        "name": "Hub gate 3 pad collision [13111]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          -0.965,
+          -5.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.6,
+          0.05,
+          1.7
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    }
+  ],
+  "uiDocuments": [
+    "ui/hud.ui.json"
+  ],
+  "sourceReference": {
+    "repository": "ForgottenCyanKnight/MikanEngine-ohos",
+    "commit": "26b899c040728b3ef3fc5af492f3d0b8d270b707",
+    "scene": "scenes/main.json"
+  }
+}

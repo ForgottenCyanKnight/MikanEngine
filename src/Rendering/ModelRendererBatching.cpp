@@ -22,6 +22,8 @@ std::string SubMeshMaterialKey(const SubMeshRenderData& sm) {
     k += sm.roughnessTexturePath; k += '|';
     k += sm.metallicTexturePath; k += '|';
     k += sm.emissiveTexturePath; k += '|';
+    k += sm.aoTexturePath; k += '|';
+    k += keyf(sm.aoStrength); k += '|';
     k += std::to_string(sm.wrapMode); k += '|';
     k += std::to_string(sm.alphaMode); k += '|';
     k += sm.doubleSided ? "D|" : "d|";

@@ -1,0 +1,26 @@
+{
+  "sourceRepository": "https://github.com/ForgottenCyanKnight/MikanEngine-ohos",
+  "sourceCommit": "26b899c040728b3ef3fc5af492f3d0b8d270b707",
+  "sourceDirectory": "ohos-project/entry/src/main/resources/rawfile/html",
+  "description": "Original offline HTML laboratory copied byte-for-byte, including bundled three.js and its MIT license. Native 3D gameplay is not implemented in this web surface.",
+  "licenseNotices": [
+    "UPSTREAM-SDL-LICENSE.txt",
+    "../assets/html/vendor/three/LICENSE"
+  ],
+  "sha256": {
+    "mines.js": "4531e29bedf6e4f8d592daad3bffefe8d82efe0450916b0a41b6ea01248a89cc",
+    "mines.html": "27a6a23fdc3889fa870aca0a838d0671a21ab29231477ff7810e8e1d66f3458d",
+    "snake.js": "7d862fe8581b5825a63f738477809856b5b46e9f9c5d9f58df1bd56dbae4eacc",
+    "games.css": "78aa958dee08c41d9499dde826402de6f30941f5187467469b56e8ba492c343a",
+    "minigame.html": "c17578ed1215735ef23ac18acf298130ba67d3e37d504c42f83f5de2308405b4",
+    "tetris.html": "c4aba8efae0c3b90c9f0d995f51bdcdc6e4e3d8c017e55466517135ce27c6ef6",
+    "three-demo.html": "ee48ff51368220492d4b35e0695e4dd76da3c670ec0e0aa9a9165d115ffd6688",
+    "index.html": "7b3d4288ae8e9a34f4588e933cf3570931b81f0fb27e386c2c3c3aecc912f234",
+    "tetris.js": "be57a1e310fe0f73cc995c0ecbfb698bad18b5b71b151e5b78f5ef9276cfc31c",
+    "snake.html": "21d6e75134f33d367a4e35888cef8d00c0799ba2800989d07823889d8b440def",
+    "vendor/three/three.min.js": "82141d8a21b8fbae3b0506e899c4b2ec20bb90abe2295241fd80b141c6f82d9c",
+    "vendor/three/LICENSE": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+    "vendor/three/three-compat.min.js": "170c6789f43217c96b3170f4b42fafe135de7f7cd48497a4218f9757ee1d49fa",
+    "vendor/three/README.md": "f4be46a05519dceda5e7c13be475defb21df807a37127b10a4d1e16a64a15f55"
+  }
+}

@@ -13,7 +13,7 @@ struct SamplerBinding {
 };
 // Material descriptors can be shared by submeshes; cache the actual set state,
 // not a per-submesh requested state. Accessed on the render thread only.
-std::unordered_map<VkDescriptorSet, std::array<SamplerBinding, 4>> samplerBindings;
+std::unordered_map<VkDescriptorSet, std::array<SamplerBinding, 9>> samplerBindings;
 uint64_t samplerGeneration = 0;
 struct ModelSamplerState {
     std::array<int, 6> settings{};
@@ -76,6 +76,8 @@ void ModelRenderer::UpdateSubMeshSampler(size_t subMeshIndex, int textureType, i
             texturePath = &subMesh.metallicTexturePath;
             binding = 3;
             break;
+        case 4: texturePath=&subMesh.aoTexturePath;binding=8;break;
+        case 5: texturePath=&subMesh.emissiveTexturePath;binding=5;break;
         default:
             return;
     }
@@ -155,7 +157,15 @@ void ModelRenderer::ApplyTextureToSubMesh(int subMeshIndex, int textureType, con
         case 1: slot = &subMesh.normalTexturePath;    binding = 1; break;
         case 2: slot = &subMesh.roughnessTexturePath; binding = 2; break;
         case 3: slot = &subMesh.metallicTexturePath;  binding = 3; break;
+        case 4: slot = &subMesh.aoTexturePath;binding=8;break;
+        case 5: slot = &subMesh.emissiveTexturePath;binding=5;break;
         default: return;
+    }
+    if(textureType==4){
+        *slot=resolved;subMesh.aoStrength=1;
+        // AO has its own material cache key; never mutate another material's
+        // shared descriptor set when the editor replaces this texture.
+        SetupDescriptorSets();RebuildBatchGroups();return;
     }
     if (!resolved.empty()) *slot = resolved;
     if (slot->empty() || !m_TexturePool) return;

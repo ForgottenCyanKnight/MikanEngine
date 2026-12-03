@@ -120,6 +120,8 @@ mikan_cpu_test(MikanLightField2DTests tests/LightField2DTests.cpp)
 mikan_cpu_test(MikanSpriteClipPlayerTests tests/SpriteClipPlayerTests.cpp)
 
 mikan_cpu_test(MikanAnimationTimelineTests tests/AnimationTimelineTests.cpp)
+mikan_cpu_test(MikanPoseCrossFadeTests tests/PoseCrossFadeTests.cpp)
+mikan_cpu_test(MikanModelVisualEffectsTests tests/ModelVisualEffectsTests.cpp)
 mikan_cpu_test(MikanEcsConstructionBatchTests tests/EcsConstructionBatchTests.cpp)
 mikan_cpu_test(MikanEcsRegistrationLifetimeTests tests/EcsRegistrationLifetimeTests.cpp)
 target_compile_definitions(MikanEcsRegistrationLifetimeTests PRIVATE MIKAN_ECS_REGISTRATION_TEST_STANDALONE)

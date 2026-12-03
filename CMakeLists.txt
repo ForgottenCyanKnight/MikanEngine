@@ -328,6 +328,8 @@ set(GAME_SOURCES
     src/ECS/PhysicsSystem.cpp
     # Runtime systems
     src/Core/PhysicsManager.cpp
+    src/Core/CharacterMotor3D.cpp
+    src/Platform/BundledWebPage.cpp
     src/Core/InputController.cpp
     src/Core/VirtualJoystick.cpp
     src/Core/InputSystem.cpp
@@ -393,6 +395,7 @@ set(GAME_SOURCES
     src/World/WorldRenderer.cpp
     # 2D 渲染核心与场景图（UI 与 2D 玩法共用）
     src/Rendering/Renderer2D.cpp
+    src/Rendering/UIBackdrop2D.cpp
     src/Rendering/SpriteBloom2D.cpp
     src/Rendering/SpriteCapture2D.cpp
     src/Rendering/WorldSpriteRenderer.cpp
@@ -615,6 +618,20 @@ target_compile_definitions(MikanPhysicsWorldLifetimeTests PRIVATE MIKAN_USE_GAME
 target_link_libraries(MikanPhysicsWorldLifetimeTests PRIVATE Game)
 set_target_properties(MikanPhysicsWorldLifetimeTests PROPERTIES BUILD_RPATH_USE_ORIGIN ON)
 
+add_executable(MikanCharacterMotor3DTests tests/CharacterMotor3DTests.cpp)
+target_include_directories(MikanCharacterMotor3DTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+target_compile_definitions(MikanCharacterMotor3DTests PRIVATE MIKAN_USE_GAME ${JOLT_COMPILE_DEFINITIONS})
+target_link_libraries(MikanCharacterMotor3DTests PRIVATE Game)
+add_test(NAME character_motor_3d COMMAND MikanCharacterMotor3DTests)
+
+add_executable(MikanPoseCrossFadeTests tests/PoseCrossFadeTests.cpp)
+target_include_directories(MikanPoseCrossFadeTests PRIVATE include dependencies/glm)
+add_test(NAME pose_cross_fade COMMAND MikanPoseCrossFadeTests)
+
+add_executable(MikanModelVisualEffectsTests tests/ModelVisualEffectsTests.cpp)
+target_include_directories(MikanModelVisualEffectsTests PRIVATE include dependencies/glm)
+add_test(NAME model_visual_effects COMMAND MikanModelVisualEffectsTests)
+
 # Exercise the production camera system and Canvas matrices without SDL Video/Vulkan startup.
 add_executable(MikanCamera2DSystemTests tests/Camera2DSystemTests.cpp)
 target_include_directories(MikanCamera2DSystemTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
@@ -770,6 +787,11 @@ if(MSVC AND MIKAN_MMD_ASAN)
 endif()
 
 if(MIKAN_ASSIMP_ENABLED)
+    add_executable(MikanModelAnimationCrossFadeTests tests/ModelAnimationCrossFadeTests.cpp)
+    target_include_directories(MikanModelAnimationCrossFadeTests PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(MikanModelAnimationCrossFadeTests PRIVATE MIKAN_USE_GAME MIKAN_GLTF_SKIN_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gltf-skin/triangle.gltf")
+    target_link_libraries(MikanModelAnimationCrossFadeTests PRIVATE Game)
+    add_test(NAME model_animation_cross_fade COMMAND MikanModelAnimationCrossFadeTests)
     add_executable(MikanModelAssetIOTests tests/ModelAssetIOTests.cpp)
     target_include_directories(MikanModelAssetIOTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/dependencies/assimp/include" $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
     target_compile_definitions(MikanModelAssetIOTests PRIVATE MIKAN_USE_GAME MIKAN_GLTF_SKIN_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/gltf-skin/triangle.gltf")

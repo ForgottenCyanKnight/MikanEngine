@@ -112,3 +112,9 @@ lib/x64/vulkan-1.lib filter=lfs diff=lfs merge=lfs -text
 
 dependencies/libwebp/COPYING -text
 dependencies/libwebp/PATENTS -text
+
+# Source snapshots and provenance hashes must survive Windows checkouts unchanged.
+/projects/ohos-3d-prototype/assets/source-scenes/*.source -text -whitespace
+/projects/ohos-3d-prototype/assets/html/** -text -whitespace
+/projects/ohos-3d-prototype/games/ohos-3d-prototype/gameplay/source/** -text -whitespace
+/projects/ohos-3d-prototype/licenses/** -text -whitespace

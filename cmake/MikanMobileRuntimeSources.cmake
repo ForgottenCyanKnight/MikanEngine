@@ -177,6 +177,8 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/ECS/PhysicsSystem.cpp
     # Runtime systems
     ${PROJECT_ROOT}/src/Core/PhysicsManager.cpp
+    ${PROJECT_ROOT}/src/Core/CharacterMotor3D.cpp
+    ${PROJECT_ROOT}/src/Platform/BundledWebPage.cpp
     ${PROJECT_ROOT}/src/Core/InputController.cpp
     ${PROJECT_ROOT}/src/Core/InputSystem.cpp
     ${PROJECT_ROOT}/src/Core/Physics2DManager.cpp
@@ -235,6 +237,7 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/World/WorldRenderer.cpp
     # 2D 渲染核心与场景图（UI 与 2D 玩法共用）
     ${PROJECT_ROOT}/src/Rendering/Renderer2D.cpp
+    ${PROJECT_ROOT}/src/Rendering/UIBackdrop2D.cpp
     ${PROJECT_ROOT}/src/Rendering/SpriteBloom2D.cpp
     ${PROJECT_ROOT}/src/Rendering/SpriteCapture2D.cpp
     ${PROJECT_ROOT}/src/Rendering/WorldSpriteRenderer.cpp

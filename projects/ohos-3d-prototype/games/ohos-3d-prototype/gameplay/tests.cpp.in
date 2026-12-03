@@ -1,0 +1,29 @@
+#include "SourceGameplay.h"
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+void Check(bool x,const char* what){if(!x)throw std::runtime_error(what);}
+int main(int argc,char** argv)try{
+ inventory::State bag;Check(bag.SwordInBag()&&bag.PistolInBag(),"Source starter equipment missing");
+ bag.EquipSword();bag.EquipPistol();Check(bag.HasSword()&&bag.HasPistol(),"Independent melee/ranged slots interfere");
+ float health=100;Check(!bag.UsePotion(health,100)&&bag.PotionCount()==3,"Full-health potion consumed");
+ health=20;Check(bag.UsePotion(health,100)&&health==50&&bag.PotionCount()==2,"Potion source restoration incorrect");
+ bag.growth.Gain(300);Check(bag.growth.level>1&&bag.growth.Valid(),"Growth invariant violated");
+ Check(bag.growth.Spend(0)&&bag.growth.Valid(),"Spending stat point invalidates growth");
+ gameplay::PistolState gun;gun.equipped=true;gun.pendingFire=true;gun.Tick(.01f,true);
+ Check(gun.fired&&gun.ammo==11,"Gun shot did not consume magazine");gun.pendingFire=true;gun.Tick(.01f,true);Check(!gun.fired,"Cooldown failed");
+ gun.pendingReload=true;gun.Tick(.4f,true);Check(gun.reloading,"Reload not accepted");gun.Tick(2,true);Check(gun.ammo==12&&gun.reserve==23,"Reload reserve accounting incorrect");
+ int gold=39;const int reserve=gun.reserve;Check(!ohos_port::Buy(1,gold,bag,gun)&&gold==39&&gun.reserve==reserve,"Rejected purchase changed state");
+ gold=100;Check(ohos_port::Buy(1,gold,bag,gun)&&gold==60&&gun.reserve==reserve+12,"Source ammo purchase failed");
+ gameplay::ArenaWaves waves;for(int i=0;i<40;++i)Check(waves.Update(.1f,0,1)==0,"Visible death pose recycled early");
+ for(int wave=1;wave<=4;++wave){int spawn=0;for(int i=0;i<40&&!spawn;++i)spawn=waves.Update(.1f,0,0);Check(spawn==wave,"Source finite wave count incorrect");}
+ waves.Update(.1f,0,0);Check(waves.complete,"Arena did not complete after final visible actor cleared");
+ ohos_port::ParkourCourse course;course.enabled=true;course.fallY=-5;course.completionReward=100;course.checkpoints={{{0,0,0},{1,1,1}},{{2,0,0},{1,1,1}}};
+ gameplay::ParkourProgress parkour;Check(parkour.Update(course,ohos_port::Vec3{0,-6,0},false,.1f)&&parkour.falls==1,"Fall did not request checkpoint restore");
+ Check(!parkour.Update(course,ohos_port::Vec3{2,0,0},true,.1f)&&parkour.finished,"Grounded checkpoint failed");
+ Check(parkour.ClaimCompletionReward(course)==100&&parkour.ClaimCompletionReward(course)==0,"Parkour completion reward duplicated");
+ Check(gameplay::RayEnemy(0,0,0,0,0,1,0,0,5)<5,"Ray did not hit actual enemy capsule");
+ if(argc>1){std::filesystem::create_directories(argv[1]);saves::Store store;store.Open(std::string(argv[1])+"/");saves::Record record;record.id=1;record.savedAt=1;record.inventory=bag;Check(store.Put(record),"Original bank commit failed");saves::Store restored;restored.Open(std::string(argv[1])+"/");Check(restored.records.size()==1&&restored.records[0].inventory.HasSword(),"Original bank restore failed");}
+ std::cout<<"PASS: source inventory/equipment, potion, progression, pistol/reload, shop transactions, death-aware waves, parkour checkpoint/reward, capsule ray and save banks\n";
+ return 0;
+}catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}

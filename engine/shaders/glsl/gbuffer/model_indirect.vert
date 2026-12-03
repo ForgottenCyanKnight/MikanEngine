@@ -39,18 +39,20 @@ layout(location = 10) out vec4 fragPreviousClip;
 layout(location=6) in vec2 inLightmapUV;
 layout(location=11) out vec4 authoredVertex;
 layout(location=12) out vec2 authoredUv;
+layout(location=13) flat out uvec2 modelVisualEffects;
 layout(push_constant) uniform AuthoredMaterial {vec4 effectConfig;vec4 effectLight;vec4 effectRim;vec4 effectTint;} surface;
 
 
 layout(location = 5) in uint sourceIndex;
-layout(set = 1, binding = 0) uniform samplerBuffer instanceSource;
+layout(set = 1, binding = 0) uniform usamplerBuffer instanceSource;
 void main() {
     int base = int(sourceIndex) * 14;
-    mat4 inModel = mat4(texelFetch(instanceSource, base), texelFetch(instanceSource, base+1), texelFetch(instanceSource, base+2), texelFetch(instanceSource, base+3));
-    mat4 inPrevModel = mat4(texelFetch(instanceSource, base+4), texelFetch(instanceSource, base+5), texelFetch(instanceSource, base+6), texelFetch(instanceSource, base+7));
-    vec4 inAlbedoColor = texelFetch(instanceSource, base+8);
-    vec4 inMaterialData = texelFetch(instanceSource, base+9);
-    vec4 inTextureFlags = texelFetch(instanceSource, base+10);
+    mat4 inModel = mat4(uintBitsToFloat(texelFetch(instanceSource, base)), uintBitsToFloat(texelFetch(instanceSource, base+1)), uintBitsToFloat(texelFetch(instanceSource, base+2)), uintBitsToFloat(texelFetch(instanceSource, base+3)));
+    mat4 inPrevModel = mat4(uintBitsToFloat(texelFetch(instanceSource, base+4)), uintBitsToFloat(texelFetch(instanceSource, base+5)), uintBitsToFloat(texelFetch(instanceSource, base+6)), uintBitsToFloat(texelFetch(instanceSource, base+7)));
+    vec4 inAlbedoColor = uintBitsToFloat(texelFetch(instanceSource, base+8));
+    vec4 inMaterialData = uintBitsToFloat(texelFetch(instanceSource, base+9));
+    vec4 inTextureFlags = uintBitsToFloat(texelFetch(instanceSource, base+10));
+    uvec4 inSkinData=texelFetch(instanceSource,base+11);
     // ===== 骨骼蒙皮（GPU 主路径：顶点着色器读 UBO；CPU 蒙皮 fallback 时顶点已预变换，weight 全 0 直通）=====
     vec3 skinPos = inPosition;
     // 解码压缩法线/切线（SNORM 驱动已归一化到 -1..1，再 normalize 稳）+ 推导 bitangent（不再存储）
@@ -62,6 +64,7 @@ void main() {
     gl_Position = pc.projView * worldPos;
     gl_Position.xy += pc.taaJitter * gl_Position.w;
     fragPosition = worldPos.xyz;
+    modelVisualEffects=inSkinData.zw;
     
     // 上一帧的裁剪空间位置（使用上一帧的 ProjView 和 PrevModelMatrix——均无 jitter，motion 纯运动量）
     vec4 prevWorldPos = inPrevModel * vec4(skinPos, 1.0);

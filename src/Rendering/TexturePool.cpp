@@ -56,6 +56,7 @@ struct KtxRuntime {
     decltype(&ktxTexture2_TranscodeBasis) TranscodeBasis = nullptr;
     decltype(&ktxTexture2_Destroy) Destroy = nullptr;
     decltype(&ktxErrorString) ErrorString = nullptr;
+    decltype(&ktxTexture_GetRowPitch) GetRowPitch = nullptr;
 
     bool Init() {
         if (module) return true;
@@ -66,8 +67,9 @@ struct KtxRuntime {
         TranscodeBasis = (decltype(TranscodeBasis))GetProcAddress(module, "ktxTexture2_TranscodeBasis");
         Destroy = (decltype(Destroy))GetProcAddress(module, "ktxTexture2_Destroy");
         ErrorString = (decltype(ErrorString))GetProcAddress(module, "ktxErrorString");
+        GetRowPitch = (decltype(GetRowPitch))GetProcAddress(module, "ktxTexture_GetRowPitch");
         // ④ ktxVulkanDeviceInfo/ktxTexture2_VkUpload 已弃用：改为自研 VMA 上传
-        if (!CreateFromNamedFile || !NeedsTranscoding || !TranscodeBasis || !Destroy || !ErrorString) {
+        if (!CreateFromNamedFile || !NeedsTranscoding || !TranscodeBasis || !Destroy || !ErrorString || !GetRowPitch) {
             LOGE("[TexturePool] ktx.dll symbol resolution failed");
             return false;
         }
@@ -322,6 +324,22 @@ bool TexturePool::InitializeSamplerPool()
     CreateSampler(VK_FILTER_LINEAR, VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, m_SamplerPool[SamplerType::LinearClamp], true, g_ModelMipLodBias);   // 模型纹理默认（CLAMP 消除接缝黑线 + LOD 偏置）
     CreateSampler(VK_FILTER_NEAREST, VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, m_SamplerPool[SamplerType::NearestClamp]);
     
+    // Environment prefilter levels encode physical roughness. Material LOD bias
+    // or anisotropy would change the authored convolution at a given roughness.
+    {
+        VkSamplerCreateInfo info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        info.magFilter=info.minFilter=VK_FILTER_LINEAR;info.mipmapMode=VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        info.addressModeU=info.addressModeV=info.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        info.maxLod=VK_LOD_CLAMP_NONE;info.maxAnisotropy=1;info.borderColor=VK_BORDER_COLOR_INT_OPAQUE_WHITE;
+        if(vkCreateSampler(m_Device,&info,m_Allocator,&m_SamplerPool[SamplerType::LinearEnvironment])!=VK_SUCCESS){
+            LOGE("[TexturePool] Cannot create unbiased environment sampler");return false;
+        }
+        info.maxLod=0;
+        if(vkCreateSampler(m_Device,&info,m_Allocator,&m_SamplerPool[SamplerType::LinearEnvironmentNoMip])!=VK_SUCCESS){
+            LOGE("[TexturePool] Cannot create unbiased environment LUT sampler");return false;
+        }
+    }
+
     // compareOp=GREATER：采样结果 = (d > ref) ? 1 : 0 ——与 shader 手动比较语义（d + bias > currentDepth ⟺ d > currentDepth - bias）一致
     {
         VkSamplerCreateInfo info = {};
@@ -440,104 +458,53 @@ bool TexturePool::TransitionImageLayout(VkImage image, VkFormat format, VkImageL
     return true;
 }
 
-bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::string& basePath)
+static void ProjectSHFromFaces(const std::vector<float>& faces, uint32_t fs, float sh[27]);
+
+bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::string& basePath, bool srgb)
 {
     try {
     if (m_Textures.find(name) != m_Textures.end()) {
         m_Textures[name].refCount++;
         return true;
     }
-
-    std::array<std::string, 6> facePaths = {
-        basePath + "/right.jpg",
-        basePath + "/left.jpg",
-        basePath + "/top.jpg",
-        basePath + "/bottom.jpg",
-        basePath + "/front.jpg",
-        basePath + "/back.jpg"
-    };
-
-    int width = 0, height = 0;
+    const std::array<std::string, 6> faceNames={"right.jpg","left.jpg","top.jpg","bottom.jpg","front.jpg","back.jpg"};
+    int width=0,height=0;uint32_t shSize=0;
     std::vector<unsigned char> allPixels;
-
-    for (int i = 0; i < 6; i++) {
-        std::string fullPath = EngineConfig::ResolvePlatformPath(facePaths[i]);
-
-        SDL_Surface* surface = LoadAssetImage(fullPath.c_str());
-        if (surface == nullptr) {
-            LOGE("Failed to load texture face: %s", facePaths[i].c_str());
-            int fallbackSize = 256;
-            if (width == 0) {
-                width = fallbackSize;
-                height = fallbackSize;
-            }
-            std::vector<unsigned char> fallbackPixels(width * height * 4);
-            for (int p = 0; p < width * height; p++) {
-                float u = (float)(p % width) / width;
-                float v = (float)(p / width) / height;
-                fallbackPixels[p * 4 + 0] = (unsigned char)(u * 255);
-                fallbackPixels[p * 4 + 1] = (unsigned char)(v * 255);
-                fallbackPixels[p * 4 + 2] = 128;
-                fallbackPixels[p * 4 + 3] = 255;
-            }
-            allPixels.insert(allPixels.end(), fallbackPixels.begin(), fallbackPixels.end());
-            continue;
-        }
-
-        bool hasAlpha = false;
-        SDL_Surface* converted = nullptr;
-        if (hasAlpha) {
-            converted = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA8888);
-        } else {
-            converted = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGB24);
+    std::vector<float> shFaces;
+    float decode[256];
+    for(int i=0;i<256;++i){const float c=i/255.f;decode[i]=!srgb?c:(c<=.04045f?c/12.92f:std::pow((c+.055f)/1.055f,2.4f));}
+    for(uint32_t face=0;face<6;++face){
+        const auto path=EngineConfig::ResolvePlatformPath(basePath+"/"+faceNames[face]);
+        SDL_Surface* original=LoadAssetImage(path.c_str());
+        if(!original){LOGE("[TexturePool] Missing cubemap face: %s",path.c_str());return false;}
+        SDL_Surface* surface=SDL_ConvertSurface(original,SDL_PIXELFORMAT_RGBA32);SDL_DestroySurface(original);
+        if(!surface){LOGE("[TexturePool] Cannot convert cubemap face: %s",path.c_str());return false;}
+        if(!width){width=surface->w;height=surface->h;shSize=std::min(64,width);
+            allPixels.resize(size_t(width)*height*6*4);shFaces.resize(size_t(shSize)*shSize*6*3);}
+        if(width<=0||height!=width||surface->w!=width||surface->h!=height){
+            LOGE("[TexturePool] Cubemap requires six matching square faces: %s",path.c_str());SDL_DestroySurface(surface);return false;}
+        const auto* pixels=static_cast<const unsigned char*>(surface->pixels);
+        for(int y=0;y<height;++y)std::memcpy(allPixels.data()+(size_t(face)*height+y)*width*4,pixels+size_t(y)*surface->pitch,size_t(width)*4);
+        // SH only needs a small angular quadrature; avoid a second full-resolution
+        // float copy of mobile six-face skyboxes (2048 faces would cost 288 MiB).
+        for(uint32_t y=0;y<shSize;++y)for(uint32_t x=0;x<shSize;++x){
+            const uint32_t sx=std::min(uint32_t(width-1),uint32_t((x+.5f)*width/shSize));
+            const uint32_t sy=std::min(uint32_t(height-1),uint32_t((y+.5f)*height/shSize));
+            const auto* pixel=pixels+size_t(sy)*surface->pitch+sx*4;
+            auto* color=shFaces.data()+((size_t(face)*shSize+y)*shSize+x)*3;
+            for(int channel=0;channel<3;++channel)color[channel]=decode[pixel[channel]];
         }
         SDL_DestroySurface(surface);
-
-        if (converted == nullptr) {
-            continue;
-        }
-
-        if (width == 0) {
-            width = converted->w;
-            height = converted->h;
-        }
-
-        unsigned char* pixels = (unsigned char*)converted->pixels;
-        int pitch = converted->pitch;
-
-        for (int y = 0; y < height; y++) {
-            unsigned char* row = pixels + y * pitch;
-            if (hasAlpha) {
-                // 修复颜色通道顺序：SDL_PIXELFORMAT_RGBA8888在小端系统上是ABGR布局
-                for (int x = 0; x < width; x++) {
-                    unsigned char a = row[x * 4 + 0];
-                    unsigned char b = row[x * 4 + 1];
-                    unsigned char g = row[x * 4 + 2];
-                    unsigned char r = row[x * 4 + 3];
-                    allPixels.push_back(r);
-                    allPixels.push_back(g);
-                    allPixels.push_back(b);
-                    allPixels.push_back(a);
-                }
-            } else {
-                for (int x = 0; x < width; x++) {
-                    unsigned char r = row[x * 3 + 0];
-                    unsigned char g = row[x * 3 + 1];
-                    unsigned char b = row[x * 3 + 2];
-                    allPixels.push_back(r);
-                    allPixels.push_back(g);
-                    allPixels.push_back(b);
-                    allPixels.push_back(255);
-                }
-            }
-        }
-        SDL_DestroySurface(converted);
     }
 
     TextureInfo info;
     info.width = width;
     info.height = height;
-    info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    info.format = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
+    VkFormatProperties formatProperties{};vkGetPhysicalDeviceFormatProperties(m_PhysicalDevice,info.format,&formatProperties);
+    const auto mipFeatures=VK_FORMAT_FEATURE_BLIT_SRC_BIT|VK_FORMAT_FEATURE_BLIT_DST_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    info.mipLevels=(formatProperties.optimalTilingFeatures&mipFeatures)==mipFeatures?1+uint32_t(std::floor(std::log2(width))):1;
+    ProjectSHFromFaces(shFaces,shSize,info.shIrradiance);
     info.isCubemap = true;
     info.samplerType = SamplerType::Linear;
     info.refCount = 1;
@@ -549,12 +516,12 @@ bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::strin
     imageInfo.extent.width = width;
     imageInfo.extent.height = height;
     imageInfo.extent.depth = 1;
-    imageInfo.mipLevels = 1;
+    imageInfo.mipLevels = info.mipLevels;
     imageInfo.arrayLayers = 6;
     imageInfo.format = info.format;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 
@@ -618,19 +585,32 @@ bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::strin
     barrier.image = info.image;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.levelCount = info.mipLevels;
     barrier.subresourceRange.baseArrayLayer = 0;
     barrier.subresourceRange.layerCount = 6;
 
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
     vkCmdCopyBufferToImage(commandBuffer, staging.buffer, info.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 6, bufferCopyRegions.data());
 
-    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+    // Linear-space box mip chain, shared by visual skybox and roughness IBL.
+    // Explicit GGX-prefiltered environment assets can be selected separately.
+    for(uint32_t level=1;level<info.mipLevels;++level){
+        auto mipBarrier=barrier;mipBarrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        mipBarrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;mipBarrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        mipBarrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;mipBarrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,level-1,1,0,6};
+        vkCmdPipelineBarrier(commandBuffer,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&mipBarrier);
+        VkImageBlit blit{};blit.srcSubresource={VK_IMAGE_ASPECT_COLOR_BIT,level-1,0,6};blit.dstSubresource={VK_IMAGE_ASPECT_COLOR_BIT,level,0,6};
+        blit.srcOffsets[1]={int32_t(std::max(1,width>>int(level-1))),int32_t(std::max(1,height>>int(level-1))),1};
+        blit.dstOffsets[1]={int32_t(std::max(1,width>>int(level))),int32_t(std::max(1,height>>int(level))),1};
+        vkCmdBlitImage(commandBuffer,info.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,info.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&blit,VK_FILTER_LINEAR);
+    }
+    VkImageMemoryBarrier final[2]={barrier,barrier};uint32_t finalCount=0;
+    if(info.mipLevels>1){auto& b=final[finalCount++];b.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;b.srcAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+        b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,info.mipLevels-1,0,6};}
+    auto& last=final[finalCount++];last.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;last.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+    last.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,info.mipLevels-1,1,0,6};
+    for(uint32_t i=0;i<finalCount;++i){final[i].newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;final[i].dstAccessMask=VK_ACCESS_SHADER_READ_BIT;}
+    vkCmdPipelineBarrier(commandBuffer,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,nullptr,0,nullptr,finalCount,final);
 
     vkEndCommandBuffer(commandBuffer);
 
@@ -645,7 +625,7 @@ bool TexturePool::LoadCubemapFromFaces(const std::string& name, const std::strin
     vkFreeCommandBuffers(m_Device, m_CommandPool, 1, &commandBuffer);
     // staging 由 VmaStagingBuffer RAII 自动销毁（④）
 
-    if (!CreateImageView(info.image, info.format, VK_IMAGE_ASPECT_COLOR_BIT, true, 1, info.imageView)) {   // cubemap：不生成 mip（skybox 全屏无 mip 需求）
+    if (!CreateImageView(info.image, info.format, VK_IMAGE_ASPECT_COLOR_BIT, true, info.mipLevels, info.imageView)) {
         LOGE("[TexturePool] Failed to create cubemap image view: %s", basePath.c_str());
         return false;
     }
@@ -895,7 +875,7 @@ bool TexturePool::LoadHDRCubemap(const std::string& name, const std::string& hdr
     m_Textures[name] = info;
     ++g_textureLoadGeneration;
     LOGI("[TexturePool] LoadHDRCubemap: %s (%ux%u, %u mip, SFLOAT)", name.c_str(), faceSize, faceSize, mips);
-    GenerateIrradianceMap("sky_hdr_irr", info.imageView, GetSamplerByType(SamplerType::LinearNoMip));
+    GenerateIrradianceMap(name+"_irr", info.imageView, GetSamplerByType(SamplerType::LinearNoMip));
     return true;
     } catch (const std::exception& ex) {
         LOGE("[TexturePool] EXCEPTION in LoadHDRCubemap: %s", ex.what());
@@ -1041,6 +1021,112 @@ bool TexturePool::GenerateIrradianceMap(const std::string& name, VkImageView src
     }
 }
 
+// Upload authored faces and mip levels exactly. No image decoder, mip generation,
+// row flip, radiometric conversion or KTX runtime is involved in this path.
+bool TexturePool::UploadCubemapMipChain(const std::string& name, VkFormat format,
+                                      std::span<const uint8_t> bytes,
+                                      std::span<const CubemapMipLevel> levels,
+                                      const float* authoredSH) {
+    if(name.empty()||bytes.empty()||levels.empty())return false;
+    uint32_t pixelBytes=0;
+    switch(format){
+        case VK_FORMAT_R8G8B8A8_UNORM:case VK_FORMAT_R8G8B8A8_SRGB:pixelBytes=4;break;
+        case VK_FORMAT_R16G16B16A16_SFLOAT:pixelBytes=8;break;
+        case VK_FORMAT_R32G32B32A32_SFLOAT:pixelBytes=16;break;
+        default:LOGE("[TexturePool] Unsupported raw cubemap format %d",int(format));return false;
+    }
+    VkPhysicalDeviceProperties properties{};vkGetPhysicalDeviceProperties(m_PhysicalDevice,&properties);
+    const auto size=levels.front().width;
+    if(size==0||size>properties.limits.maxImageDimensionCube||levels.front().height!=size)return false;
+    uint32_t maxLevels=1;for(uint32_t dim=size;dim>1;dim>>=1)++maxLevels;
+    if(levels.size()>maxLevels)return false;
+    std::vector<VkBufferImageCopy> copies;copies.reserve(levels.size()*6);
+    for(uint32_t level=0;level<levels.size();++level){const auto& mip=levels[level];
+        if(mip.width!=std::max(1u,size>>level)||mip.height!=mip.width)return false;
+        const VkDeviceSize faceBytes=VkDeviceSize(mip.width)*mip.height*pixelBytes;
+        for(uint32_t face=0;face<6;++face){const auto offset=mip.faceOffsets[face];
+            if(offset%pixelBytes||offset>bytes.size()||faceBytes>bytes.size()-offset)return false;
+            VkBufferImageCopy copy{};copy.bufferOffset=offset;
+            copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,level,face,1};
+            copy.imageExtent={mip.width,mip.height,1};copies.push_back(copy);
+        }
+    }
+    if(authoredSH)for(int i=0;i<27;++i)if(!std::isfinite(authoredSH[i]))return false;
+    if(const auto existing=m_Textures.find(name);existing!=m_Textures.end()){
+        if(!existing->second.isCubemap||existing->second.format!=format||existing->second.width!=size||existing->second.mipLevels!=levels.size())return false;
+        ++existing->second.refCount;return true;
+    }
+    VkFormatProperties support{};vkGetPhysicalDeviceFormatProperties(m_PhysicalDevice,format,&support);
+    const auto required=VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if((support.optimalTilingFeatures&required)!=required){LOGE("[TexturePool] Raw cubemap format %d lacks linear sampling",int(format));return false;}
+    TextureInfo info;info.width=info.height=size;info.mipLevels=uint32_t(levels.size());
+    info.format=format;info.isCubemap=true;info.samplerType=SamplerType::LinearEnvironment;info.refCount=1;
+    VkCommandBuffer command=VK_NULL_HANDLE;
+    const auto cleanup=[&]{if(command){vkFreeCommandBuffers(m_Device,m_CommandPool,1,&command);command=VK_NULL_HANDLE;}
+        if(info.imageView){vkDestroyImageView(m_Device,info.imageView,m_Allocator);info.imageView=VK_NULL_HANDLE;}
+        if(info.imageAllocation){DestroyImageVMA(info.image,info.imageAllocation);info.image=VK_NULL_HANDLE;info.imageAllocation=nullptr;}};
+    try{
+        // SH remains available to existing raster/voxel consumers. Imported
+        // irradiance coefficients are already convolved and must not be blurred
+        // a second time. The fallback projects mip0 radiance like other loaders.
+        if(authoredSH){std::memcpy(info.shIrradiance,authoredSH,sizeof(info.shIrradiance));info.shIrradianceAuthored=true;}
+        else{
+            const uint32_t shSize=std::min(size,64u);std::vector<float> faces(size_t(shSize)*shSize*6*3);
+            const auto half=[](uint16_t v){const float sign=(v&0x8000)?-1.f:1.f;const int exponent=(v>>10)&31;const uint32_t mantissa=v&1023;
+                if(exponent==0)return sign*std::ldexp(float(mantissa),-24);
+                if(exponent==31)return 0.f;return sign*std::ldexp(float(mantissa+1024),exponent-25);};
+            for(uint32_t face=0;face<6;++face)for(uint32_t y=0;y<shSize;++y)for(uint32_t x=0;x<shSize;++x){
+                const uint32_t sx=std::min(size-1,uint32_t((x+.5f)*size/shSize)),sy=std::min(size-1,uint32_t((y+.5f)*size/shSize));
+                const auto* pixel=bytes.data()+levels[0].faceOffsets[face]+(size_t(sy)*size+sx)*pixelBytes;
+                auto* dst=faces.data()+((size_t(face)*shSize+y)*shSize+x)*3;
+                for(int channel=0;channel<3;++channel){float value=0;
+                    if(pixelBytes==4){value=pixel[channel]/255.f;if(format==VK_FORMAT_R8G8B8A8_SRGB)value=value<=.04045f?value/12.92f:std::pow((value+.055f)/1.055f,2.4f);}
+                    else if(pixelBytes==8){uint16_t bits;std::memcpy(&bits,pixel+channel*2,2);value=half(bits);}
+                    else std::memcpy(&value,pixel+channel*4,4);
+                    dst[channel]=std::isfinite(value)?value:0;
+                }
+            }
+            ProjectSHFromFaces(faces,shSize,info.shIrradiance);
+        }
+        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};image.flags=VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+        image.imageType=VK_IMAGE_TYPE_2D;image.format=format;image.extent={size,size,1};image.mipLevels=info.mipLevels;
+        image.arrayLayers=6;image.samples=VK_SAMPLE_COUNT_1_BIT;image.tiling=VK_IMAGE_TILING_OPTIMAL;
+        image.usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
+        image.sharingMode=VK_SHARING_MODE_EXCLUSIVE;image.initialLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+        if(!CreateImageVMA(image,info.image,info.imageAllocation))return false;
+        VmaStagingBuffer staging;if(!staging.Create(this,bytes.size())){cleanup();return false;}
+        std::memcpy(staging.mapped,bytes.data(),bytes.size());
+        if(vmaFlushAllocation(m_Vma,staging.allocation,0,bytes.size())!=VK_SUCCESS){cleanup();return false;}
+        VkCommandBufferAllocateInfo alloc{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};alloc.commandPool=m_CommandPool;alloc.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;alloc.commandBufferCount=1;
+        if(vkAllocateCommandBuffers(m_Device,&alloc,&command)!=VK_SUCCESS){cleanup();return false;}
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        if(vkBeginCommandBuffer(command,&begin)!=VK_SUCCESS){cleanup();return false;}
+        VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};barrier.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;barrier.image=info.image;
+        barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,info.mipLevels,0,6};
+        vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        vkCmdCopyBufferToImage(command,staging.buffer,info.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,uint32_t(copies.size()),copies.data());
+        barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        if(vkEndCommandBuffer(command)!=VK_SUCCESS){cleanup();return false;}
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&command;
+        if(vkQueueSubmit(m_Queue,1,&submit,VK_NULL_HANDLE)!=VK_SUCCESS){cleanup();return false;}
+        if(vkQueueWaitIdle(m_Queue)!=VK_SUCCESS){cleanup();return false;}
+        vkFreeCommandBuffers(m_Device,m_CommandPool,1,&command);command=VK_NULL_HANDLE;
+        if(!CreateImageView(info.image,format,VK_IMAGE_ASPECT_COLOR_BIT,true,info.mipLevels,info.imageView)){cleanup();return false;}
+        const auto layout=GetSharedLayout(VK_SHADER_STAGE_FRAGMENT_BIT);
+        if(!layout||!CreateDescriptorSet(info,layout,info.descriptorSet)){cleanup();return false;}
+        m_Textures.emplace(name,info);++g_textureLoadGeneration;
+        // Pool now owns the handles; a later logging exception cannot roll back
+        // an image already published through GetTexture().
+        info.image=VK_NULL_HANDLE;info.imageAllocation=nullptr;info.imageView=VK_NULL_HANDLE;
+        LOGI("[TexturePool] Uploaded authored cubemap %s (%ux%u, %u mips, format %d)",name.c_str(),size,size,info.mipLevels,int(format));return true;
+    }catch(const std::exception& error){cleanup();LOGE("[TexturePool] Raw cubemap upload failed: %s",error.what());return false;}
+    catch(...){cleanup();LOGE("[TexturePool] Raw cubemap upload failed");return false;}
+}
+
 static void ProjectSHFromFaces(const std::vector<float>& faces, uint32_t fs, float sh[27]) {
     const float PI = 3.14159265359f;
     const float solidAngle = 4.0f * PI / (6.0f * fs * fs);
@@ -1083,6 +1169,71 @@ bool TexturePool::ProjectSHIrradiance(const std::string& srcName, float shOut[27
     if (it == m_Textures.end()) return false;
     memcpy(shOut, it->second.shIrradiance, 27 * sizeof(float));
     return true;
+}
+
+const TextureInfo* TexturePool::GetEnvironmentMap() const {
+    return GetTexture(m_EnvironmentMap.empty()?"sky_hdr":m_EnvironmentMap);
+}
+const TextureInfo* TexturePool::GetEnvironmentIrradiance() const {
+    const auto* irradiance=GetTexture(m_EnvironmentIrradiance.empty()?"sky_hdr_irr":m_EnvironmentIrradiance);
+    return irradiance?irradiance:GetEnvironmentMap();
+}
+const TextureInfo* TexturePool::GetEnvironmentReflectionMap() const {
+    const auto* reflection=m_EnvironmentReflection.empty()?nullptr:GetTexture(m_EnvironmentReflection);
+    return reflection?reflection:GetEnvironmentMap();
+}
+VkSampler TexturePool::GetEnvironmentSampler() const {
+    return GetSamplerByType(HasEnvironmentMapOverride()?SamplerType::LinearEnvironment:SamplerType::Linear);
+}
+const TextureInfo* TexturePool::GetEnvironmentBrdfTexture() const {
+    return m_EnvironmentBrdf.empty()?nullptr:GetTexture(m_EnvironmentBrdf);
+}
+bool TexturePool::SetEnvironmentBrdfTexture(const std::string& name) {
+    if(name==m_EnvironmentBrdf)return true;
+    const auto* texture=name.empty()?nullptr:GetTexture(name);
+    if(!name.empty()&&(!texture||texture->isCubemap||!texture->imageView))return false;
+    if(vkQueueWaitIdle(m_Queue)!=VK_SUCCESS)return false;
+    if(!name.empty())AddRef(name);
+    auto old=std::move(m_EnvironmentBrdf);m_EnvironmentBrdf=name;
+    if(!old.empty())Release(old);return true;
+}
+bool TexturePool::ProjectEnvironmentSH(float shOut[27]) const {
+    if(!shOut)return false;
+    const auto* irradiance=GetEnvironmentIrradiance();
+    if(HasEnvironmentMapOverride()&&irradiance&&irradiance->shIrradianceAuthored){
+        for(int i=0;i<27;++i)shOut[i]=irradiance->shIrradiance[i]*m_EnvironmentIrradianceScale;return true;
+    }
+    const auto* environment=GetEnvironmentReflectionMap();if(!environment)return false;
+    std::memcpy(shOut,environment->shIrradiance,27*sizeof(float));return true;
+}
+bool TexturePool::SetEnvironmentMap(const std::string& name,const std::string& irradianceName) {
+    return SetEnvironmentMap(name,irradianceName,{},1.0f);
+}
+bool TexturePool::SetEnvironmentMap(const std::string& name,const std::string& irradianceName,
+                                    const std::string& reflectionName,float irradianceScale) {
+    if(name.empty()){RestoreDefaultEnvironment();return true;}
+    if(!std::isfinite(irradianceScale)||irradianceScale<=0)return false;
+    const auto* cube=GetTexture(name);if(!cube||!cube->isCubemap||!cube->imageView)return false;
+    if(!reflectionName.empty()){const auto* raw=GetTexture(reflectionName);if(!raw||!raw->isCubemap||!raw->imageView)return false;}
+    const auto irradiance=irradianceName.empty()?name+"_irr":irradianceName;
+    if(m_EnvironmentMap==name&&m_EnvironmentIrradiance==irradiance&&m_EnvironmentReflection==reflectionName&&m_EnvironmentIrradianceScale==irradianceScale)return true;
+    if(!GetTexture(irradiance)){
+        if(!irradianceName.empty()||!GenerateIrradianceMap(irradiance,cube->imageView,GetSamplerByType(SamplerType::LinearEnvironmentNoMip)))return false;
+    }
+    const auto* diffuse=GetTexture(irradiance);if(!diffuse||!diffuse->isCubemap||!diffuse->imageView)return false;
+    if(vkQueueWaitIdle(m_Queue)!=VK_SUCCESS)return false;
+    AddRef(name);AddRef(irradiance);if(!reflectionName.empty())AddRef(reflectionName);
+    auto oldCube=std::move(m_EnvironmentMap),oldIrradiance=std::move(m_EnvironmentIrradiance),oldReflection=std::move(m_EnvironmentReflection);
+    m_EnvironmentMap=name;m_EnvironmentIrradiance=irradiance;m_EnvironmentReflection=reflectionName;m_EnvironmentIrradianceScale=irradianceScale;
+    if(!oldCube.empty())Release(oldCube);if(!oldIrradiance.empty())Release(oldIrradiance);if(!oldReflection.empty())Release(oldReflection);
+    return true;
+}
+void TexturePool::RestoreDefaultEnvironment() {
+    if(m_EnvironmentMap.empty()&&m_EnvironmentBrdf.empty())return;
+    vkQueueWaitIdle(m_Queue);
+    auto cube=std::move(m_EnvironmentMap),irradiance=std::move(m_EnvironmentIrradiance),reflection=std::move(m_EnvironmentReflection),brdf=std::move(m_EnvironmentBrdf);
+    m_EnvironmentMap.clear();m_EnvironmentIrradiance.clear();m_EnvironmentReflection.clear();m_EnvironmentBrdf.clear();m_EnvironmentIrradianceScale=1;
+    if(!cube.empty())Release(cube);if(!irradiance.empty())Release(irradiance);if(!reflection.empty())Release(reflection);if(!brdf.empty())Release(brdf);
 }
 
 bool TexturePool::RegisterExternalTexture(const std::string& name, VkImage image, VkImageView imageView, uint32_t width, uint32_t height, VkFormat format, SamplerType samplerType) {
@@ -1573,6 +1724,10 @@ bool TexturePool::UpdateImage2DRegion(const std::string& name, VkFormat required
 }
 
 bool TexturePool::LoadTexture2D(const std::string& name, const std::string& filePath, SamplerType samplerType) {
+    return LoadTexture2D(name,filePath,samplerType,true);
+}
+
+bool TexturePool::LoadTexture2D(const std::string& name, const std::string& filePath, SamplerType samplerType,bool flipVertically) {
     try {
     if (m_Textures.find(name) != m_Textures.end()) {
         m_Textures[name].refCount++;
@@ -1594,6 +1749,7 @@ fullPath = filePath;
 
     const std::string fullPathExt = fullPath.size() >= 5 ? fullPath.substr(fullPath.size() - 5) : "";
     if (fullPathExt == ".ktx2") {
+        if(!flipVertically){LOGE("[TexturePool] Unflipped image loading requires decoder pixels, not a KTX2 asset");return false;}
         return LoadTextureKtx2(name, fullPath, samplerType);
     }
     std::string ktx2Candidate = fullPath;
@@ -1603,7 +1759,7 @@ fullPath = filePath;
     } else {
         ktx2Candidate += ".ktx2";
     }
-    FILE* probe = fopen(ktx2Candidate.c_str(), "rb");
+    FILE* probe = flipVertically ? fopen(ktx2Candidate.c_str(), "rb") : nullptr;
     if (probe) {
         fclose(probe);
         return LoadTextureKtx2(name, ktx2Candidate, samplerType);
@@ -1678,10 +1834,11 @@ fullPath = filePath;
     info.height = ddsDecoded ? ddsH : surface->h;
     info.format = VK_FORMAT_R8G8B8A8_UNORM;
     info.isCubemap = false;
+    info.imageRowsFlipped = flipVertically;
     info.samplerType = samplerType;
     info.refCount = 1;
 info.mipLevels = 1;
-    if ((info.width > 1 || info.height > 1) && samplerType != SamplerType::Nearest) {
+    if ((info.width > 1 || info.height > 1) && samplerType != SamplerType::Nearest && samplerType != SamplerType::LinearEnvironmentNoMip) {
         info.mipLevels = 1 + static_cast<uint32_t>(std::floor(std::log2(static_cast<double>(std::max(info.width, info.height)))));
     }
 
@@ -1691,7 +1848,7 @@ info.mipLevels = 1;
 imageData.resize((size_t)ddsW * ddsH * 4);
         for (int y = 0; y < ddsH; y++) {
             const unsigned char* src = ddsRGBA.data() + (size_t)y * ddsW * 4;
-            unsigned char* dst = imageData.data() + (size_t)(ddsH - 1 - y) * ddsW * 4;
+            unsigned char* dst = imageData.data() + (size_t)(flipVertically ? ddsH - 1 - y : y) * ddsW * 4;
             memcpy(dst, src, (size_t)ddsW * 4);
         }
     } else {
@@ -1720,7 +1877,7 @@ imageData.resize((size_t)ddsW * ddsH * 4);
                 unsigned char r = pixels[y * pitch + x * 4 + 3];
 
                 // 翻转y轴：Vulkan纹理原点是左下角，SDL图像原点是左上角
-                int flippedY = height - 1 - y;
+                int flippedY = flipVertically ? height - 1 - y : y;
 
                 // 转换为RGBA布局: R G B A
                 imageData[(flippedY * width + x) * 4 + 0] = r;
@@ -2038,6 +2195,9 @@ void TexturePool::Cleanup()
         DestroyImageVMA(info.image, info.imageAllocation);
     }
     m_Textures.clear();
+    m_EnvironmentMap.clear();
+    m_EnvironmentIrradiance.clear();
+    m_EnvironmentReflection.clear();m_EnvironmentBrdf.clear();m_EnvironmentIrradianceScale=1;
 
     // 销毁共享描述符集布局
     for (auto& [stages, layout] : m_SharedLayouts) {
@@ -2211,7 +2371,7 @@ bool TexturePool::ReloadTexture2D(const std::string& name, const std::string& fi
     // 以临时 key 加载新副本：新 VkImage/View/DescriptorSet 全部独立生成，
     // 加载失败（DCC 保存到一半/格式损坏）时旧资源原样放回——回滚语义与 ShaderHotReload 一致。
     const std::string tmpKey = name + "__hotreload_tmp";
-    if (!LoadTexture2D(tmpKey, filePath, samplerType)) {
+    if (!LoadTexture2D(tmpKey, filePath, samplerType, oldInfo.imageRowsFlipped)) {
         oldInfo.refCount = refCount;
         m_Textures[name] = oldInfo;
         LOGE("[TexturePool] hot reload failed, kept old texture: %s", filePath.c_str());
@@ -2308,41 +2468,47 @@ ktx_transcode_fmt_e TexturePool::SelectTranscodeFormat() {
 
 
 
-// KTX2 files store rows bottom-up (KTX orientation = rd, OpenGL convention);
-// the engine's PNG path (SDL_image) is top-left, so compressed data must be
-// flipped to match. All transcode targets (BC7/ASTC/BC3) are 4x4 blocks (16B),
-// so vertical flip = reversing block rows per level (mip levels flipped too).
-// Note: ktx create --convert-texcoord-origin top-left is a no-op on 4.4.2
-// (output stays rd), so this engine-side flip is the reliable fix.
+// Keep the established engine upload orientation, but distinguish texel rows
+// from compressed-block rows. RGBA16F KTX2 data must never use BC's 16B/4x4
+// stride: doing so changes unrelated texels and leaves most rows untouched.
+#ifdef _WIN32
 static void FlipKtx2Vertically(ktxTexture2* tex) {
-    if (tex->numDimensions != 2) {
-        LOGE("[TexturePool] FlipKtx2Vertically: only 2D supported (dims=%u), skip", (unsigned)tex->numDimensions);
-        return;
+    if(tex->numDimensions!=2||!tex->pData)return;
+    uint32_t blockWidth=4,blockHeight=4,blockBytes=16;
+    if(tex->isCompressed){
+        switch(VkFormat(tex->vkFormat)){
+        case VK_FORMAT_BC1_RGB_UNORM_BLOCK:case VK_FORMAT_BC1_RGB_SRGB_BLOCK:
+        case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:case VK_FORMAT_BC1_RGBA_SRGB_BLOCK:
+        case VK_FORMAT_BC4_UNORM_BLOCK:case VK_FORMAT_BC4_SNORM_BLOCK:blockBytes=8;break;
+        case VK_FORMAT_BC2_UNORM_BLOCK:case VK_FORMAT_BC2_SRGB_BLOCK:
+        case VK_FORMAT_BC3_UNORM_BLOCK:case VK_FORMAT_BC3_SRGB_BLOCK:
+        case VK_FORMAT_BC5_UNORM_BLOCK:case VK_FORMAT_BC5_SNORM_BLOCK:
+        case VK_FORMAT_BC6H_UFLOAT_BLOCK:case VK_FORMAT_BC6H_SFLOAT_BLOCK:
+        case VK_FORMAT_BC7_UNORM_BLOCK:case VK_FORMAT_BC7_SRGB_BLOCK:
+        case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:case VK_FORMAT_ASTC_4x4_SRGB_BLOCK:break;
+        default:LOGW("[TexturePool] KTX2 vertical flip unsupported block format: %d",int(tex->vkFormat));return;
+        }
     }
-    ktx_uint8_t* data = tex->pData;
-    if (!data) return;
-    const ktx_uint32_t blockSize = 16; // 4x4 block: BC7 / ASTC_4x4 / BC3
-    for (ktx_uint32_t l = 0; l < tex->numLevels; ++l) {
-        ktx_size_t offset = 0;
-        ktxTexture_GetImageOffset((ktxTexture*)tex, l, 0, 0, &offset);
-        ktx_uint32_t w = tex->baseWidth >> l;   if (w < 1) w = 1;
-        ktx_uint32_t h = tex->baseHeight >> l;  if (h < 1) h = 1;
-        const ktx_uint32_t wAligned = (w + 3) & ~3u;
-        const ktx_uint32_t hAligned = (h + 3) & ~3u;
-        const ktx_uint32_t rowBlocks = wAligned / 4;
-        const ktx_size_t rowBytes = (ktx_size_t)rowBlocks * blockSize;
-        const ktx_uint32_t rowCount = hAligned / 4;
-        ktx_uint8_t* lvl = data + offset;
-        for (ktx_uint32_t r = 0; r < rowCount / 2; ++r) {
-            ktx_uint8_t* a = lvl + (ktx_size_t)r * rowBytes;
-            ktx_uint8_t* b = lvl + (ktx_size_t)(rowCount - 1 - r) * rowBytes;
-            for (ktx_size_t i = 0; i < rowBytes; ++i) {
-                ktx_uint8_t t = a[i]; a[i] = b[i]; b[i] = t;
+    for(ktx_uint32_t level=0;level<tex->numLevels;++level){
+        const uint32_t width=std::max(1u,tex->baseWidth>>level),height=std::max(1u,tex->baseHeight>>level);
+        const ktx_size_t rowBytes=tex->isCompressed?ktx_size_t((width+blockWidth-1)/blockWidth)*blockBytes:
+            g_ktx.GetRowPitch(reinterpret_cast<ktxTexture*>(tex),level);
+        const uint32_t rows=tex->isCompressed?(height+blockHeight-1)/blockHeight:height;
+        for(uint32_t layer=0;layer<std::max(1u,tex->numLayers);++layer)for(uint32_t face=0;face<std::max(1u,tex->numFaces);++face){
+            ktx_size_t offset=0;
+            if(ktxTexture_GetImageOffset(reinterpret_cast<ktxTexture*>(tex),level,layer,face,&offset)!=KTX_SUCCESS||
+               offset>tex->dataSize||(rows>0&&(rowBytes>(tex->dataSize-offset)/rows))){
+                LOGE("[TexturePool] KTX2 row layout exceeds image data at mip %u",level);return;
+            }
+            auto* data=tex->pData+offset;
+            for(uint32_t row=0;row<rows/2;++row){
+                auto* top=data+ktx_size_t(row)*rowBytes;auto* bottom=data+ktx_size_t(rows-1-row)*rowBytes;
+                for(ktx_size_t byte=0;byte<rowBytes;++byte)std::swap(top[byte],bottom[byte]);
             }
         }
     }
-    LOGD("[TexturePool] FlipKtx2Vertically: %u levels flipped (KTX2 bottom-left -> top-left)", (unsigned)tex->numLevels);
 }
+#endif
 
 bool TexturePool::LoadTextureKtx2(const std::string& name, const std::string& filePath, SamplerType samplerType) {
 #ifdef _WIN32

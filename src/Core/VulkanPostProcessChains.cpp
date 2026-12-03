@@ -20,9 +20,15 @@ namespace {
 void ApplyPipelinePreferences(PostProcessChain& chain)
 {
     PipelineSettings::GetInstance().ApplyToChain(chain);
-    if (&chain != &g_GameChain && &chain != &g_SwapChain) return;
-
     const auto& graphics = GetGameGraphicsOverrides();
+    const auto restrictMotionInputs=[&]{if(graphics.rgbEmissionBuffer){
+        // The attachment has no motion data in this profile. Disable any
+        // explicit motion consumer, including project-authored temporal passes.
+        for(const auto& pass:chain.GetPasses())for(const auto& input:pass.inputs)
+            if(input.source=="gbuffer_motion")chain.SetPassEnabled(pass.name,false);
+        chain.SetPassEnabled("taa",false);
+    }};
+    if (&chain != &g_GameChain && &chain != &g_SwapChain) {restrictMotionInputs();return;}
     if (graphics.bloom) chain.SetGroupEnabled("bloom", *graphics.bloom);
     if (graphics.fxaa) {
         for (const auto& profile : chain.GetAaProfiles()) {
@@ -32,6 +38,7 @@ void ApplyPipelinePreferences(PostProcessChain& chain)
         }
         chain.SetPassEnabled("fxaa", *graphics.fxaa);
     }
+    restrictMotionInputs();
 }
 }
 

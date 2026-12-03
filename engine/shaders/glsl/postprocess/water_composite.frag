@@ -78,7 +78,7 @@ vec3 EnvBRDFApprox(vec3 f0, float roughness, float NoV) {
 
 vec3 SampleReflectionFallback(vec3 worldPos, vec3 reflectionDir, float roughness) {
     vec3 direction = normalize(reflectionDir);
-    vec3 ibl = textureLod(skyCube, direction, clamp(roughness, 0.0, 1.0) * 7.0).rgb;
+    vec3 ibl = textureLod(skyCube, direction, clamp(roughness, 0.0, 1.0) * float(max(textureQueryLevels(skyCube) - 1, 0))).rgb;
     float probeWeight = 0.0;
     vec3 probeColor = ibl;
     if (distance(worldPos, cam.cameraPos.xyz) <= REFLECTION_PROBE_MAX_DISTANCE) {

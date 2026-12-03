@@ -1,4 +1,6 @@
 #include "Rendering/ModelLoader.h"
+#include "Core/ImageIO.h"
+#include <SDL3/SDL.h>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -21,5 +23,15 @@ int main()try{
  Check(std::abs(uv.x-.125f)<.001f && std::isfinite(uv.y),"second UV lost");
  bool effect=false;for(const auto& m:material.materialTextures)if(m.authoredSurface[1].w==-3){effect=true;Check(std::abs(m.authoredSurface[0].x-.2f)<.00001f,"material parameters changed");}
  Check(effect,"authored lightmap effect lost during import");
+ auto occluded=ModelLoader::LoadModelWithTextures((std::filesystem::path(MIKAN_GLTF_SKIN_FIXTURE).parent_path().parent_path()/"material-effects/occlusion-embedded.gltf").string());
+ bool foundAO=false;for(const auto& m:occluded.materialTextures)if(m.hasAOTexture){
+  foundAO=true;Check(!m.aoTexturePath.empty()&&std::abs(m.aoStrength-.6f)<.00001f,"AO path or strength missing");
+  Check(m.metallicTexturePath.empty(),"occlusion was incorrectly imported as metallic");
+  Check(!std::filesystem::exists(m.aoTexturePath),"embedded AO leaked to a loose project file");
+  auto* decoded=Core::ImageIO::Load(m.aoTexturePath.c_str());Check(decoded&&decoded->w==1&&decoded->h==1,"embedded AO did not decode from memory");
+  auto* rgba=SDL_ConvertSurface(decoded,SDL_PIXELFORMAT_RGBA32);SDL_DestroySurface(decoded);Check(rgba!=nullptr,"AO pixel conversion failed");
+  Check(static_cast<const unsigned char*>(rgba->pixels)[0]==64,"AO image bytes changed");SDL_DestroySurface(rgba);
+ }
+ Check(foundAO,"glTF occlusion texture missing");
  std::cout<<"PASS: glTF skin weights, bone indices and animated pose survive native import\n";return 0;
 }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}

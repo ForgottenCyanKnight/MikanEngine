@@ -88,16 +88,20 @@ void CleanupParticleResources()
 
 VkBuffer GetShIrradianceBuffer()
 {
-    if (g_AtmosphereRenderer.IsInitialized()) {
+    if (g_AtmosphereRenderer.IsInitialized() && !(g_TexturePool && g_TexturePool->HasEnvironmentMapOverride())) {
         VkBuffer atmoSh = g_AtmosphereRenderer.GetSkyCubeSHBuffer();
         if (atmoSh) return atmoSh;
     }
     static VkBuffer buf = VK_NULL_HANDLE;
     static VkDeviceMemory mem = VK_NULL_HANDLE;
-    if (buf != VK_NULL_HANDLE) return buf;
-
+    static float previousSH[27] = {0};
+    static float previousCubeScale = -1.0f;
+    const float cubeScale=(g_TexturePool&&g_TexturePool->HasEnvironmentMapOverride()&&g_TexturePool->GetEnvironmentIrradiance())
+        ?g_TexturePool->GetEnvironmentIrradianceScale():0.0f;
     float sh[27] = {0};
-    if (g_TexturePool) g_TexturePool->ProjectSHIrradiance("sky_hdr", sh);
+    if (g_TexturePool) g_TexturePool->ProjectEnvironmentSH(sh);
+    if (buf != VK_NULL_HANDLE && std::memcmp(previousSH,sh,sizeof(sh))==0 && previousCubeScale==cubeScale) return buf;
+    if (buf == VK_NULL_HANDLE) {
 
     VkBufferCreateInfo binfo = {};
     binfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -133,6 +137,7 @@ VkBuffer GetShIrradianceBuffer()
         return VK_NULL_HANDLE;
     }
     vkBindBufferMemory(g_Device, buf, mem, 0);
+    }
 
     void* data = nullptr;
     if (vkMapMemory(g_Device, mem, 0, 144, 0, &data) == VK_SUCCESS) {
@@ -144,7 +149,12 @@ VkBuffer GetShIrradianceBuffer()
             shPacked[i * 4 + 1] = sh[i * 3 + 1];
             shPacked[i * 4 + 2] = sh[i * 3 + 2];
         }
+        // RGB remains SH for existing consumers; padding w opts raster diffuse
+        // into the full authored cube, converting its stored units to E.
+        shPacked[3]=cubeScale;
         std::memcpy(data, shPacked, 144);
+        std::memcpy(previousSH,sh,sizeof(sh));
+        previousCubeScale=cubeScale;
         vkUnmapMemory(g_Device, mem);
     }
     return buf;

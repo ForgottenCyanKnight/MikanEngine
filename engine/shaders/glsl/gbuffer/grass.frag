@@ -29,7 +29,7 @@ layout(location = 2) in vec2 inMotionVector;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNormal;
 layout(location = 2) out vec4 outMaterial;
-layout(location = 3) out vec2 outMotionVector;
+layout(location = 3) out vec4 outMotionVector;
 
 vec2 SignNotZero(vec2 v) {
     return vec2(v.x < 0.0 ? -1.0 : 1.0,
@@ -64,7 +64,7 @@ void main() {
     outColor = vec4(albedo, 0.5);
     outNormal = vec4(OctahedronEncode(normal), 0.0, 0.0);
     outMaterial = vec4(0.0, 0.85, 1.0, 0.0);
-    outMotionVector = inMotionVector;
+    outMotionVector = vec4(inMotionVector, 0.0, 0.0);
 }
 
 #include "../common/triangle_debug_end.glsl"

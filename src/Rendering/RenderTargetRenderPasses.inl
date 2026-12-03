@@ -5,7 +5,10 @@ void RenderTarget::CreateRenderPass()
     
     // 统一使用 RGBA16F 格式 (移动端兼容性好)
     VkFormat mrtFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
-    VkFormat motionVectorFormat = VK_FORMAT_R16G16_SFLOAT;
+    // A project can trade motion vectors for full HDR RGB emission while
+    // staying inside the four-color-attachment mobile Vulkan minimum.
+    VkFormat motionVectorFormat = GetGameGraphicsOverrides().rgbEmissionBuffer
+        ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R16G16_SFLOAT;
 
     // Keep the established G-buffer formats.  The AMD workaround is the
     // render-pass lifetime split below, not a format conversion.

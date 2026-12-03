@@ -1162,6 +1162,9 @@ void PhysicsSystem::OnEntityAdded(Entity entity) {
         info.mass = rigidBody.mass;
         info.isTrigger = rigidBody.isTrigger;
         info.restitution = rigidBody.restitution;
+        info.friction = rigidBody.friction;
+        info.linearDamping = rigidBody.linearDamping;
+        info.angularDamping = rigidBody.angularDamping;
         info.useGravity = rigidBody.useGravity;
         info.angularVelocity = rigidBody.angularVelocity;
         

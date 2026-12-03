@@ -1,0 +1,5072 @@
+{
+  "formatVersion": 1,
+  "game": "ohos-3d-prototype",
+  "water": {
+    "enabled": true,
+    "height": 11.8,
+    "size": 10,
+    "center": [
+      0,
+      0,
+      -71.7
+    ],
+    "halfExtents": [
+      3.2,
+      0,
+      5
+    ],
+    "roughness": 0.08,
+    "color": [
+      0.035,
+      0.2,
+      0.25
+    ]
+  },
+  "gameplay": {
+    "playerSpawn": [
+      0,
+      6.98,
+      0
+    ],
+    "enemyEnabled": false,
+    "demoPropsEnabled": false,
+    "groundEnabled": false,
+    "portals": [
+      {
+        "target": "scenes/main.json",
+        "label": "RETURN TO HUB",
+        "position": [
+          0,
+          6.98,
+          1.4
+        ],
+        "radius": 0.8,
+        "color": [
+          0.35,
+          0.18,
+          1
+        ],
+        "opacity": 0.32
+      },
+      {
+        "target": "scenes/main.json",
+        "label": "COURSE CLEAR - RETURN TO HUB",
+        "position": [
+          0,
+          13.28,
+          -82.3
+        ],
+        "radius": 0.8,
+        "color": [
+          0.35,
+          0.18,
+          1
+        ],
+        "opacity": 0.32
+      }
+    ],
+    "parkour": {
+      "fallY": 1,
+      "revision": 3,
+      "completionReward": 100,
+      "checkpoints": [
+        {
+          "spawn": [
+            0,
+            6.98,
+            0
+          ],
+          "halfExtents": [
+            2.4,
+            0.2,
+            2.4
+          ]
+        },
+        {
+          "spawn": [
+            0,
+            7.98,
+            -15.05
+          ],
+          "halfExtents": [
+            2,
+            0.2,
+            2
+          ]
+        },
+        {
+          "spawn": [
+            0,
+            8.28,
+            -26.5
+          ],
+          "halfExtents": [
+            2,
+            0.2,
+            2
+          ]
+        },
+        {
+          "spawn": [
+            0,
+            9.28,
+            -41.1
+          ],
+          "halfExtents": [
+            2.8,
+            0.2,
+            1.1
+          ]
+        },
+        {
+          "spawn": [
+            0,
+            13.28,
+            -59.4
+          ],
+          "halfExtents": [
+            2.8,
+            0.2,
+            2.2
+          ]
+        },
+        {
+          "spawn": [
+            0,
+            13.28,
+            -63.9
+          ],
+          "halfExtents": [
+            2.8,
+            0.2,
+            1.5
+          ]
+        },
+        {
+          "spawn": [
+            0,
+            13.28,
+            -81.3
+          ],
+          "halfExtents": [
+            2.8,
+            0.2,
+            1.9
+          ]
+        }
+      ]
+    },
+    "workshop": {
+      "crateId": 10001,
+      "gateId": 10002,
+      "liftId": 10003,
+      "plate": [
+        0,
+        8.34,
+        -48.6
+      ],
+      "liftTravel": 4,
+      "movingPlatforms": [
+        {
+          "entityId": 9550,
+          "travel": [
+            0,
+            0,
+            -2.5
+          ],
+          "period": 10
+        },
+        {
+          "entityId": 9570,
+          "travel": [
+            2,
+            0,
+            0
+          ],
+          "period": 8
+        },
+        {
+          "entityId": 9580,
+          "travel": [
+            -2.2,
+            0,
+            0
+          ],
+          "period": 9
+        },
+        {
+          "entityId": 9590,
+          "travel": [
+            2,
+            0,
+            0
+          ],
+          "period": 10
+        }
+      ]
+    },
+    "savePoints": [
+      [
+        -1.0,
+        6.98,
+        0
+      ],
+      [
+        -1.0,
+        7.98,
+        -15.05
+      ],
+      [
+        -1.0,
+        8.28,
+        -26.5
+      ],
+      [
+        -1.0,
+        9.28,
+        -41.1
+      ],
+      [
+        -1.0,
+        13.28,
+        -59.4
+      ],
+      [
+        -1.0,
+        13.28,
+        -63.9
+      ],
+      [
+        -1.0,
+        13.28,
+        -81.3
+      ]
+    ]
+  },
+  "entities": [
+    {
+      "id": 0,
+      "name": {
+        "name": "Main Camera [0]"
+      },
+      "transform": {
+        "position": [
+          -5.13074e-07,
+          2.19747,
+          -5.86889
+        ],
+        "rotation": [
+          4.34719e-08,
+          -4.56909e-09,
+          -0.994522,
+          -0.104528
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "camera": {
+        "fov": 60,
+        "nearPlane": 0.1,
+        "farPlane": 600,
+        "isMainCamera": true,
+        "isOrthographic": false,
+        "orthographicSize": 5,
+        "postProcessChain": "postprocess/physics_parkour.json",
+        "enableFrustumCulling": true,
+        "showFrustumWireframe": false,
+        "useSubMeshCulling": false,
+        "showBVHWireframe": false,
+        "showCollisionWireframe": false,
+        "useBVHCulling": false,
+        "thirdPersonEnabled": true,
+        "thirdPersonTargetName": "AnimationPlayer",
+        "thirdPersonTargetOffset": [
+          0,
+          0.95,
+          0
+        ],
+        "thirdPersonDistance": 6,
+        "thirdPersonMinDistance": 2,
+        "thirdPersonMaxDistance": 12,
+        "thirdPersonYaw": 180,
+        "thirdPersonPitch": 12,
+        "thirdPersonMinPitch": -25,
+        "thirdPersonMaxPitch": 70,
+        "thirdPersonOrbitSensitivity": 0.12,
+        "thirdPersonZoomSensitivity": 1,
+        "thirdPersonPositionDamping": 12,
+        "thirdPersonRotationDamping": 16,
+        "thirdPersonCaptureMouse": false,
+        "thirdPersonPreserveDistanceWhenOccluded": true,
+        "thirdPersonCollisionEnabled": true,
+        "thirdPersonCollisionRadius": 0.22,
+        "thirdPersonCollisionBuffer": 0.08,
+        "thirdPersonCollisionMinDistance": 0.75,
+        "thirdPersonCollisionDampingIn": 24,
+        "thirdPersonCollisionDampingOut": 6,
+        "thirdPersonCollisionSmoothingTime": 0.12,
+        "thirdPersonAimEnabled": true,
+        "thirdPersonAimShoulderOffset": 0.75,
+        "thirdPersonAimFov": 50,
+        "thirdPersonAimSensitivity": 0.08,
+        "thirdPersonAimPositionDamping": 18,
+        "thirdPersonAimRotationDamping": 20,
+        "thirdPersonLockOnEnabled": true,
+        "thirdPersonLockTargetName": "",
+        "thirdPersonLockOnMaxDistance": 25,
+        "thirdPersonLockOnLookAtBlend": 0.5
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 1,
+      "name": {
+        "name": "Directional Light [1]"
+      },
+      "transform": {
+        "position": [
+          0,
+          12,
+          10
+        ],
+        "rotation": [
+          0.5252016135416131,
+          0.7760249825228659,
+          -0.34921124213528965,
+          0.0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "light": {
+        "type": 0,
+        "color": [
+          1,
+          0.97,
+          0.92
+        ],
+        "intensity": 3,
+        "range": 10,
+        "spotAngle": 45,
+        "castShadow": true
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 2,
+      "name": {
+        "name": "Skybox [2]"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "skybox": {
+        "enabled": true,
+        "textureName": "ohos-prototype-skybox",
+        "tint": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 9500,
+      "name": {
+        "name": "Course_00 [9500]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          5.75,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2.6,
+          0.25,
+          2.6
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9501,
+      "name": {
+        "name": "Platform 1 moving light strip [9501]"
+      },
+      "transform": {
+        "position": [
+          -2.52,
+          6.012,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.52
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9502,
+      "name": {
+        "name": "Platform 1 moving light strip [9502]"
+      },
+      "transform": {
+        "position": [
+          2.52,
+          6.012,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.52
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9503,
+      "name": {
+        "name": "Platform 1 arrow [9503]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          6.015,
+          -0.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9504,
+      "name": {
+        "name": "Platform 1 arrow [9504]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          6.015,
+          -0.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9510,
+      "name": {
+        "name": "Course_01 [9510]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.05,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.25,
+          1.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9511,
+      "name": {
+        "name": "Platform 2 moving light strip [9511]"
+      },
+      "transform": {
+        "position": [
+          -1.22,
+          6.311999999999999,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.22
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9512,
+      "name": {
+        "name": "Platform 2 moving light strip [9512]"
+      },
+      "transform": {
+        "position": [
+          1.22,
+          6.311999999999999,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.22
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9513,
+      "name": {
+        "name": "Platform 2 arrow [9513]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          6.3149999999999995,
+          -4.8100000000000005
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9514,
+      "name": {
+        "name": "Platform 2 arrow [9514]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          6.3149999999999995,
+          -4.8100000000000005
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9520,
+      "name": {
+        "name": "Course_02 [9520]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.4,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9521,
+      "name": {
+        "name": "Platform 3 moving light strip [9521]"
+      },
+      "transform": {
+        "position": [
+          -1.1199999999999999,
+          6.662,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9522,
+      "name": {
+        "name": "Platform 3 moving light strip [9522]"
+      },
+      "transform": {
+        "position": [
+          1.1199999999999999,
+          6.662,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9523,
+      "name": {
+        "name": "Platform 3 arrow [9523]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          6.665,
+          -8.06
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9524,
+      "name": {
+        "name": "Platform 3 arrow [9524]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          6.665,
+          -8.06
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9530,
+      "name": {
+        "name": "Course_03 [9530]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.75,
+          -11.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.15,
+          0.25,
+          1.15
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9531,
+      "name": {
+        "name": "Platform 4 moving light strip [9531]"
+      },
+      "transform": {
+        "position": [
+          -1.0699999999999998,
+          7.012,
+          -11.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.0699999999999998
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9532,
+      "name": {
+        "name": "Platform 4 moving light strip [9532]"
+      },
+      "transform": {
+        "position": [
+          1.0699999999999998,
+          7.012,
+          -11.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.0699999999999998
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9533,
+      "name": {
+        "name": "Platform 4 arrow [9533]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.015,
+          -11.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9534,
+      "name": {
+        "name": "Platform 4 arrow [9534]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.015,
+          -11.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9540,
+      "name": {
+        "name": "Course_04 [9540]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.75,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2.2,
+          0.25,
+          2.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9541,
+      "name": {
+        "name": "Platform 5 moving light strip [9541]"
+      },
+      "transform": {
+        "position": [
+          -2.12,
+          7.012,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9542,
+      "name": {
+        "name": "Platform 5 moving light strip [9542]"
+      },
+      "transform": {
+        "position": [
+          2.12,
+          7.012,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9543,
+      "name": {
+        "name": "Platform 5 arrow [9543]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.015,
+          -15.21
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9544,
+      "name": {
+        "name": "Platform 5 arrow [9544]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.015,
+          -15.21
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9550,
+      "name": {
+        "name": "Course_05 [9550]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          7.05,
+          -19.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.5,
+          0.25,
+          1.5
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 9551,
+      "name": {
+        "name": "Platform 6 moving light strip [9551]"
+      },
+      "transform": {
+        "position": [
+          -1.42,
+          7.311999999999999,
+          -19.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.42
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9550
+    },
+    {
+      "id": 9552,
+      "name": {
+        "name": "Platform 6 moving light strip [9552]"
+      },
+      "transform": {
+        "position": [
+          1.42,
+          7.311999999999999,
+          -19.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.42
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9550
+    },
+    {
+      "id": 9553,
+      "name": {
+        "name": "Platform 6 arrow [9553]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.3149999999999995,
+          -19.66
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9550
+    },
+    {
+      "id": 9554,
+      "name": {
+        "name": "Platform 6 arrow [9554]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.3149999999999995,
+          -19.66
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9550
+    },
+    {
+      "id": 9560,
+      "name": {
+        "name": "Course_06 [9560]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          7.05,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2.2,
+          0.25,
+          2.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9561,
+      "name": {
+        "name": "Platform 7 moving light strip [9561]"
+      },
+      "transform": {
+        "position": [
+          -2.12,
+          7.311999999999999,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9562,
+      "name": {
+        "name": "Platform 7 moving light strip [9562]"
+      },
+      "transform": {
+        "position": [
+          2.12,
+          7.311999999999999,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9563,
+      "name": {
+        "name": "Platform 7 arrow [9563]"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.3149999999999995,
+          -26.66
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9564,
+      "name": {
+        "name": "Platform 7 arrow [9564]"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.3149999999999995,
+          -26.66
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9570,
+      "name": {
+        "name": "Course_07 [9570]"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          7.35,
+          -30.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 9571,
+      "name": {
+        "name": "Platform 8 moving light strip [9571]"
+      },
+      "transform": {
+        "position": [
+          -2.12,
+          7.611999999999999,
+          -30.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9570
+    },
+    {
+      "id": 9572,
+      "name": {
+        "name": "Platform 8 moving light strip [9572]"
+      },
+      "transform": {
+        "position": [
+          0.11999999999999988,
+          7.611999999999999,
+          -30.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9570
+    },
+    {
+      "id": 9573,
+      "name": {
+        "name": "Platform 8 arrow [9573]"
+      },
+      "transform": {
+        "position": [
+          -1.1400000000000001,
+          7.614999999999999,
+          -30.96
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9570
+    },
+    {
+      "id": 9574,
+      "name": {
+        "name": "Platform 8 arrow [9574]"
+      },
+      "transform": {
+        "position": [
+          -0.86,
+          7.614999999999999,
+          -30.96
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9570
+    },
+    {
+      "id": 9580,
+      "name": {
+        "name": "Course_08 [9580]"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          7.7,
+          -34.1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.1,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 9581,
+      "name": {
+        "name": "Platform 9 moving light strip [9581]"
+      },
+      "transform": {
+        "position": [
+          0.08000000000000007,
+          7.962,
+          -34.1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9580
+    },
+    {
+      "id": 9582,
+      "name": {
+        "name": "Platform 9 moving light strip [9582]"
+      },
+      "transform": {
+        "position": [
+          2.12,
+          7.962,
+          -34.1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9580
+    },
+    {
+      "id": 9583,
+      "name": {
+        "name": "Platform 9 arrow [9583]"
+      },
+      "transform": {
+        "position": [
+          0.9600000000000001,
+          7.965,
+          -34.26
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9580
+    },
+    {
+      "id": 9584,
+      "name": {
+        "name": "Platform 9 arrow [9584]"
+      },
+      "transform": {
+        "position": [
+          1.2400000000000002,
+          7.965,
+          -34.26
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9580
+    },
+    {
+      "id": 9590,
+      "name": {
+        "name": "Course_09 [9590]"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          8.05,
+          -37.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.1,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 9591,
+      "name": {
+        "name": "Platform 10 moving light strip [9591]"
+      },
+      "transform": {
+        "position": [
+          -2.02,
+          8.312000000000001,
+          -37.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9590
+    },
+    {
+      "id": 9592,
+      "name": {
+        "name": "Platform 10 moving light strip [9592]"
+      },
+      "transform": {
+        "position": [
+          0.020000000000000018,
+          8.312000000000001,
+          -37.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9590
+    },
+    {
+      "id": 9593,
+      "name": {
+        "name": "Platform 10 arrow [9593]"
+      },
+      "transform": {
+        "position": [
+          -1.1400000000000001,
+          8.315000000000001,
+          -37.559999999999995
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9590
+    },
+    {
+      "id": 9594,
+      "name": {
+        "name": "Platform 10 arrow [9594]"
+      },
+      "transform": {
+        "position": [
+          -0.86,
+          8.315000000000001,
+          -37.559999999999995
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "motionParent": 9590
+    },
+    {
+      "id": 9800,
+      "name": {
+        "name": "Start return left [9800]"
+      },
+      "transform": {
+        "position": [
+          -1.1,
+          7.4,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9801,
+      "name": {
+        "name": "Start return right [9801]"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          7.4,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9802,
+      "name": {
+        "name": "Start return lintel [9802]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.95,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9803,
+      "name": {
+        "name": "Start return pad [9803]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          5.975,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10000,
+      "name": {
+        "name": "Workshop lower floor [10000]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          7.950000000000001,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.35,
+          7.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10001,
+      "name": {
+        "name": "Workshop push crate [10001]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.950000000000001,
+          -45.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.6,
+          0.6,
+          0.6
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.4,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 10002,
+      "name": {
+        "name": "Workshop sliding gate [10002]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          9.9,
+          -52.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.15,
+          1.6,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 10003,
+      "name": {
+        "name": "Workshop lift [10003]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.05,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.4,
+          0.25,
+          1.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "friction": 0.55,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 10004,
+      "name": {
+        "name": "Workshop upper landing [10004]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.950000000000001,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.35,
+          2.8
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10005,
+      "name": {
+        "name": "Workshop left wall [10005]"
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          9.4,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.1,
+          7.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10006,
+      "name": {
+        "name": "Workshop right wall [10006]"
+      },
+      "transform": {
+        "position": [
+          3.4,
+          9.4,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.1,
+          7.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10008,
+      "name": {
+        "name": "Gate overhead frame [10008]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.8,
+          -52.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.6,
+          0.25,
+          0.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10009,
+      "name": {
+        "name": "Lift left guide [10009]"
+      },
+      "transform": {
+        "position": [
+          -1.7,
+          10.3,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          2.4,
+          0.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10010,
+      "name": {
+        "name": "Lift right guide [10010]"
+      },
+      "transform": {
+        "position": [
+          1.7,
+          10.3,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          2.4,
+          0.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10011,
+      "name": {
+        "name": "Upper left rail [10011]"
+      },
+      "transform": {
+        "position": [
+          -3.3,
+          12.75,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          0.45,
+          2.8
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10012,
+      "name": {
+        "name": "Upper right rail [10012]"
+      },
+      "transform": {
+        "position": [
+          3.3,
+          12.75,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          0.45,
+          2.8
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10014,
+      "name": {
+        "name": "Pressure plate [10014]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.325000000000001,
+          -48.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          0.025,
+          1.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10100,
+      "name": {
+        "name": "Workshop route marking [10100]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -42.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10101,
+      "name": {
+        "name": "Workshop route marking [10101]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -43.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10102,
+      "name": {
+        "name": "Workshop route marking [10102]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -46.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10103,
+      "name": {
+        "name": "Workshop route marking [10103]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -47.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10104,
+      "name": {
+        "name": "Workshop route marking [10104]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -50.1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10105,
+      "name": {
+        "name": "Workshop route marking [10105]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -51.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10106,
+      "name": {
+        "name": "Workshop route marking [10106]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          8.312000000000001,
+          -52.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10110,
+      "name": {
+        "name": "Plate edge light [10110]"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          8.350000000000001,
+          -48.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.025,
+          1.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 10111,
+      "name": {
+        "name": "Plate edge light [10111]"
+      },
+      "transform": {
+        "position": [
+          1.0,
+          8.350000000000001,
+          -48.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.025,
+          1.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11003,
+      "name": {
+        "name": "Pool approach checkpoint [11003]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          12.05,
+          -63.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.25,
+          2.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11004,
+      "name": {
+        "name": "Pool entry step [11004]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.5,
+          -66.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.3,
+          0.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11005,
+      "name": {
+        "name": "Pool floor [11005]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          9.75,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.25,
+          5.0
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11006,
+      "name": {
+        "name": "Pool left wall [11006]"
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          11.3,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.55,
+          5.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11007,
+      "name": {
+        "name": "Pool right wall [11007]"
+      },
+      "transform": {
+        "position": [
+          3.4,
+          11.3,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.55,
+          5.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11008,
+      "name": {
+        "name": "Final deck [11008]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.95,
+          -81.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.35,
+          2.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11009,
+      "name": {
+        "name": "Final back railing [11009]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          12.75,
+          -83.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.4,
+          0.45,
+          0.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11100,
+      "name": {
+        "name": "Pool exit stair [11100]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          10.600000000000001,
+          -76.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11101,
+      "name": {
+        "name": "Pool exit stair [11101]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          10.900000000000002,
+          -77.25
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11102,
+      "name": {
+        "name": "Pool exit stair [11102]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.200000000000001,
+          -77.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11103,
+      "name": {
+        "name": "Pool exit stair [11103]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.500000000000002,
+          -78.35000000000001
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11104,
+      "name": {
+        "name": "Pool exit stair [11104]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.8,
+          -78.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11200,
+      "name": {
+        "name": "Combined finish left [11200]"
+      },
+      "transform": {
+        "position": [
+          -1.1,
+          13.700000000000001,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11201,
+      "name": {
+        "name": "Combined finish right [11201]"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          13.700000000000001,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11202,
+      "name": {
+        "name": "Combined finish lintel [11202]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          15.25,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11203,
+      "name": {
+        "name": "Combined finish pad [11203]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          12.275,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/models/BaseModel/cube.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 60000,
+      "name": {
+        "name": "Course_00 collision [9500]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          5.75,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          5.2,
+          0.5,
+          5.2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60001,
+      "name": {
+        "name": "Course_01 collision [9510]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.05,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.6,
+          0.5,
+          2.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60002,
+      "name": {
+        "name": "Course_02 collision [9520]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.4,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.4,
+          0.5,
+          2.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60003,
+      "name": {
+        "name": "Course_03 collision [9530]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.75,
+          -11.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.3,
+          0.5,
+          2.3
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60004,
+      "name": {
+        "name": "Course_04 collision [9540]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          6.75,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          4.4,
+          0.5,
+          4.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60005,
+      "name": {
+        "name": "Course_06 collision [9560]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          7.05,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          4.4,
+          0.5,
+          4.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60006,
+      "name": {
+        "name": "Start return pad collision [9803]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          5.975,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.6,
+          0.05,
+          1.7
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60007,
+      "name": {
+        "name": "Workshop lower floor collision [10000]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          7.950000000000001,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.7,
+          14.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60008,
+      "name": {
+        "name": "Workshop upper landing collision [10004]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.950000000000001,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.7,
+          5.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60009,
+      "name": {
+        "name": "Workshop left wall collision [10005]"
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          9.4,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.4,
+          2.2,
+          14.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60010,
+      "name": {
+        "name": "Workshop right wall collision [10006]"
+      },
+      "transform": {
+        "position": [
+          3.4,
+          9.4,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.4,
+          2.2,
+          14.4
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60011,
+      "name": {
+        "name": "Gate overhead frame collision [10008]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.8,
+          -52.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          7.2,
+          0.5,
+          0.8
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60012,
+      "name": {
+        "name": "Lift left guide collision [10009]"
+      },
+      "transform": {
+        "position": [
+          -1.7,
+          10.3,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.24,
+          4.8,
+          0.24
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60013,
+      "name": {
+        "name": "Lift right guide collision [10010]"
+      },
+      "transform": {
+        "position": [
+          1.7,
+          10.3,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.24,
+          4.8,
+          0.24
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60014,
+      "name": {
+        "name": "Upper left rail collision [10011]"
+      },
+      "transform": {
+        "position": [
+          -3.3,
+          12.75,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.24,
+          0.9,
+          5.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60015,
+      "name": {
+        "name": "Upper right rail collision [10012]"
+      },
+      "transform": {
+        "position": [
+          3.3,
+          12.75,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.24,
+          0.9,
+          5.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60016,
+      "name": {
+        "name": "Pool approach checkpoint collision [11003]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          12.05,
+          -63.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.5,
+          4.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60017,
+      "name": {
+        "name": "Pool entry step collision [11004]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.5,
+          -66.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.6,
+          0.8
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60018,
+      "name": {
+        "name": "Pool floor collision [11005]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          9.75,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.5,
+          10.0
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60019,
+      "name": {
+        "name": "Pool left wall collision [11006]"
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          11.3,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.4,
+          3.1,
+          10.8
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60020,
+      "name": {
+        "name": "Pool right wall collision [11007]"
+      },
+      "transform": {
+        "position": [
+          3.4,
+          11.3,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          0.4,
+          3.1,
+          10.8
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60021,
+      "name": {
+        "name": "Final deck collision [11008]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.95,
+          -81.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.7,
+          4.8
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60022,
+      "name": {
+        "name": "Final back railing collision [11009]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          12.75,
+          -83.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.8,
+          0.9,
+          0.24
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60023,
+      "name": {
+        "name": "Pool exit stair collision [11100]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          10.600000000000001,
+          -76.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.4,
+          0.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60024,
+      "name": {
+        "name": "Pool exit stair collision [11101]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          10.900000000000002,
+          -77.25
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.4,
+          0.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60025,
+      "name": {
+        "name": "Pool exit stair collision [11102]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.200000000000001,
+          -77.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.4,
+          0.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60026,
+      "name": {
+        "name": "Pool exit stair collision [11103]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.500000000000002,
+          -78.35000000000001
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.4,
+          0.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60027,
+      "name": {
+        "name": "Pool exit stair collision [11104]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          11.8,
+          -78.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          6.4,
+          0.4,
+          0.6
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60028,
+      "name": {
+        "name": "Combined finish pad collision [11203]"
+      },
+      "transform": {
+        "position": [
+          0.0,
+          12.275,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2.6,
+          0.05,
+          1.7
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 0,
+        "restitution": 0,
+        "friction": 0.2,
+        "linearDamping": 0.05,
+        "angularDamping": 0.05,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "syncWithModel": false,
+        "autoFitToModel": false
+      }
+    },
+    {
+      "id": 60029,
+      "name": {
+        "name": "Source water surface"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.8,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "water": {
+        "enabled": true,
+        "size": [
+          6.4,
+          10
+        ],
+        "color": [
+          0.035,
+          0.2,
+          0.25
+        ],
+        "roughness": 0.08
+      }
+    }
+  ],
+  "uiDocuments": [
+    "ui/hud.ui.json"
+  ],
+  "sourceReference": {
+    "repository": "ForgottenCyanKnight/MikanEngine-ohos",
+    "commit": "26b899c040728b3ef3fc5af492f3d0b8d270b707",
+    "scene": "scenes/physics_parkour.json"
+  }
+}

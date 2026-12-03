@@ -20,7 +20,7 @@ void PushSubMeshMaterialParams(VkCommandBuffer cmd, VkPipelineLayout layout,
     }
     glm::vec4 mat(sm.metallic >= 0.0f ? sm.metallic : -1.0f,
                   sm.roughness >= 0.0f ? sm.roughness : -1.0f,
-                  sm.ao, sm.mrValid);
+                  sm.aoTextureValid ? -2.f-std::clamp(sm.aoStrength,0.f,1.f) : sm.ao, sm.mrValid);
     vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, &mat);
     static const bool hybrid=[](){const char* v=std::getenv("MIKAN_HWRT_HYBRID");const char* p=std::getenv("MIKAN_GPU_PROFILE");return v&&v[0]=='1'&&p&&p[0]=='1';}();
     glm::vec4 base=sm.baseColorFactor;

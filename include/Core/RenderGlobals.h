@@ -71,8 +71,12 @@ struct GameGraphicsOverrides {
     std::optional<bool> bloom;
     std::optional<bool> fxaa;
     bool wireframe = false;
+    // Reuse MRT attachment 3 for linear RGB emission instead of motion.
+    // Opt-in for non-temporal render pipelines; the default retains RG16F motion.
+    bool rgbEmissionBuffer = false;
 };
 
 MIKAN_API void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides);
 const GameGraphicsOverrides& GetGameGraphicsOverrides();
 int ScaleGameRenderDimension(int size);
+MIKAN_API bool IsRgbEmissionBufferActive();
