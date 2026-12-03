@@ -5,6 +5,7 @@
 #include "json.hpp"
 #include "Core/VulkanPresentation.h"
 #include "Core/CpuStageTrace.h"
+#include "Core/RuntimeDiagnostics.h"
 #include "Core/ProjectLoadProgress.h"
 #include "Core/DlssFrameGeneration.h"
 #include "Rendering/RayTracing/RayTracingQualityOptions.h"
@@ -483,12 +484,16 @@ namespace {
 
 using EngineCpuProfileClock = std::chrono::steady_clock;
 
-bool IsEngineCpuProfileEnabled() {
+bool IsEngineCpuProfileEnvironmentEnabled() {
     static const bool enabled = [] {
         const char* value = std::getenv("MIKAN_CPU_PROFILE");
         return (value != nullptr && value[0] != '\0' && value[0] != '0') || std::getenv("MIKAN_RUNTIME_BENCHMARK");
     }();
     return enabled;
+}
+
+bool IsEngineCpuProfileEnabled() {
+    return IsEngineCpuProfileEnvironmentEnabled() || Core::RuntimeDiagnosticsEnabled();
 }
 
 uint64_t g_engineCpuProfileFrames = 0;
@@ -519,11 +524,17 @@ void RecordEngineCpuProfile(EngineCpuProfileClock::time_point frameStart,
                             EngineCpuProfileClock::time_point afterRender,
                             EngineCpuProfileClock::time_point afterPresent,
                             double editorUiMs) {
-    ++g_engineCpuProfileFrames;
     const auto milliseconds = [](EngineCpuProfileClock::time_point begin,
                                  EngineCpuProfileClock::time_point end) {
         return std::chrono::duration<double, std::milli>(end - begin).count();
     };
+    Core::PublishRuntimeCpuFrame(milliseconds(frameStart, afterPresent),
+        milliseconds(frameStart, renderStart), milliseconds(renderStart, afterRender),
+        milliseconds(afterRender, afterPresent));
+    // Interactive diagnostics publish in memory only. Preserve the existing
+    // CSV/benchmark environment workflow without adding periodic runtime logs.
+    if (!IsEngineCpuProfileEnvironmentEnabled()) return;
+    ++g_engineCpuProfileFrames;
     g_engineCpuProfileTotalMs += milliseconds(frameStart, afterPresent);
     g_engineCpuProfileUpdateMs += milliseconds(frameStart, renderStart);
     g_engineCpuProfileRenderMs += milliseconds(renderStart, afterRender);

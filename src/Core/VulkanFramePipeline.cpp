@@ -15,6 +15,7 @@
 #include "Core/VulkanLightingCulling.h"
 #include "Core/VulkanManager.h"
 #include "Core/VulkanGpuProfiler.h"
+#include "Core/RuntimeDiagnostics.h"
 #include "Core/VulkanPostProcessHistory.h"
 #include "Core/VulkanPostProcessChains.h"
 #include "Core/VulkanRenderHelpers.h"
@@ -966,6 +967,9 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
 
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     {
+        if (Core::RuntimeDiagnosticsEnabled())
+            Core::RecordRuntimeRenderSizes(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
+                g_SwapChain.GetWorkingWidth(), g_SwapChain.GetWorkingHeight());
         VkViewport viewport = {};
         viewport.x = 0.0f; viewport.y = 0.0f;
         viewport.width = (float)wd->Width; viewport.height = (float)wd->Height;
@@ -1009,6 +1013,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
 
         // 物理天空（大气渲染）：合成 pass 前生成 skyRT（compute dispatch LUT + pano→cube IBL）
         if (renderGameplayScene && g_SkyboxRenderer.IsEnabled() && g_AtmosphereEnabled && g_AtmosphereRenderer.IsInitialized()) {
+            Core::VulkanGpuScope gpuTiming(commandBuffer, "mobile.atmosphere");
             g_AtmosphereRenderer.RenderCloudRT(
                 commandBuffer, sunDir, glm::vec3(glm::inverse(view)[3]),
                 g_SceneRenderer.GetRenderWorld());
@@ -1030,6 +1035,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
 
         // 必须先设置同一帧的 CSM UBO 槽，再由 RenderCascadeShadowMaps 更新级联矩阵并完成 depth→shader-read barrier。
         if (renderGameplayScene && csmGame0 && csmGame0->IsInitialized()) {
+            Core::VulkanGpuScope gpuTiming(commandBuffer, "mobile.shadows");
             csmGame0->SetFrameIndex((int)g_MainWindowData.FrameIndex);
             // 叶片级草剔除 dispatch（render pass 外；段 0 = 移动端游戏相机）。
             g_SceneRenderer.GetTerrainRenderer().RecordGrassBladeCull(commandBuffer, view, proj, 0);
@@ -1058,13 +1064,16 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
 
         // 几何 render pass（单 subpass）：GameRT 写 G-Buffer（4 颜色附件 + depth）
         // 跳过 z-prepass——几何 subpass 自身做深度测试，正确性不受影响（Adreno 多 subpass 的 vkCreateRenderPass 即崩）
-        g_GameRenderTarget.BeginRender(commandBuffer);
-        RenderGameContent(commandBuffer, view, proj, false, renderGameplayScene);
-        if (renderGameplayScene) RenderPmxMaterials(g_SceneRenderer,commandBuffer,g_GameRenderTarget.GetRenderPass(),
-            g_GameRenderTarget.GetWidth(),g_GameRenderTarget.GetHeight(),view,proj,
-            sunDir,lightColor*lightIntensity,g_CurrentTAAJitter,1);
-        g_GameRenderTarget.EndRender(commandBuffer);
-        GenerateGrassGameHiZ(commandBuffer, proj * view);
+        {
+            Core::VulkanGpuScope gpuTiming(commandBuffer, "mobile.geometry");
+            g_GameRenderTarget.BeginRender(commandBuffer);
+            RenderGameContent(commandBuffer, view, proj, false, renderGameplayScene);
+            if (renderGameplayScene) RenderPmxMaterials(g_SceneRenderer,commandBuffer,g_GameRenderTarget.GetRenderPass(),
+                g_GameRenderTarget.GetWidth(),g_GameRenderTarget.GetHeight(),view,proj,
+                sunDir,lightColor*lightIntensity,g_CurrentTAAJitter,1);
+            g_GameRenderTarget.EndRender(commandBuffer);
+            GenerateGrassGameHiZ(commandBuffer, proj * view);
+        }
         // 水面目标 RT（独立 pass）：水面已移出 G-buffer（deferred water compositing）。
         if (renderGameplayScene && !g_ShowTriangleDebug && g_SwapChain.UsesInput("watertarget")) {
             g_SceneRenderer.RenderWaterTargets(commandBuffer,
@@ -1074,10 +1083,13 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         }
 
         // 分离合成通道（独立单 subpass render pass）：全屏四边形 texture 采样 G-Buffer → 光照 → composite
-        g_GameRenderTarget.BeginCompositeRender(commandBuffer);
-        g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
-            glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view, glm::vec4(lightColor * lightIntensity, 1.0f));
-        g_GameRenderTarget.EndCompositeRender(commandBuffer);
+        {
+            Core::VulkanGpuScope gpuTiming(commandBuffer, "mobile.native_lighting");
+            g_GameRenderTarget.BeginCompositeRender(commandBuffer);
+            g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
+                glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view, glm::vec4(lightColor * lightIntensity, 1.0f));
+            g_GameRenderTarget.EndCompositeRender(commandBuffer);
+        }
         // PMX owns alpha/depth in the same dedicated forward pass as desktop.
         if (renderGameplayScene) {
             g_GameRenderTarget.BeginParticleRender(commandBuffer);

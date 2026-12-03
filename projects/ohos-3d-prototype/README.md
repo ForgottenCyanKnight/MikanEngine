@@ -85,6 +85,10 @@ python3 projects/ohos-3d-prototype/tools/import_reference.py \
 
 默认交付 Android APK；Linux 宿主用于内部诊断与编辑器验证，不默认生成 Linux 发行包。
 
+## 真机性能诊断
+
+玩法中的“设置 → 调试面板”可显示 CPU 阶段、同步等待、异步 GPU 时间戳、实际渲染尺寸、UI 提交、资源打开／解密和交换链重建统计。返回同一相机位置静置约 5 秒后记录，再切换渲染比例对比；`RENDER WALL` 包含等待，不能当作纯 CPU 计算量。当前移动端后处理仍使用窗口尺寸，渲染比例只缩小前面的 G-buffer。完整字段说明与测量限制见[真机性能诊断](../../docs/OHOS_3D_PROTOTYPE.md#6-真机性能诊断)。关闭调试面板后停止采样；桌面开发可用 `MIKAN_OHOS_DIAGNOSTICS=1` 临时开启。
+
 ## 验证范围与当前边界
 
 2026-12-02 的宿主检查包括六项原生基础 CTest（角色 motor、姿态交叉淡化、模型视觉参数、模型动画淡化、glTF skin 导入和移动 shader 合约）；独立的 UI 探针在 1280×720、2412×1084、720×1280 下核对源主菜单位置与命中，覆盖多指移动／视角／动作、取消、设置滚动、背包／成长／商店／存档入口，以及加载进度边界。IBL 六面／各级 mip 和原 BRDF 行序已通过 Vulkan GPU 读回逐字节检查，相关 shader 通过 Vulkan 1.0 SPIR-V 校验。

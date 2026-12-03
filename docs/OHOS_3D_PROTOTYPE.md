@@ -146,7 +146,18 @@ out/build/linux-runtime/MikanEngine \
 
 UI 的位置由源布局函数按 drawable 宽高同步，图形和命中共享同一几何；要持久调整某个控件，应修改 `games/ohos-3d-prototype/ui_source/` 对应函数，而不是只拖动会被运行时覆盖的初始矩形。液态玻璃读取当前视图的真实背景。接口和限制分别见 [LIQUID_GLASS](LIQUID_GLASS.md)、[MODEL_VISUAL_EFFECTS](MODEL_VISUAL_EFFECTS.md) 与项目 README。
 
-## 6. 已记录的验收与边界
+## 6. 真机性能诊断
+
+进入玩法后，在设置中开启“调试面板”，返回同一相机位置静置约 5 秒，再分别记录 100% 和 25% 渲染比例的画面。此开关启用公共 `Core/RuntimeDiagnostics.h` 快照；关闭后停止采样，不持续写入日志或 CSV。桌面内部验证可用 `MIKAN_OHOS_DIAGNOSTICS=1` 临时开启，不需要生成 Linux 发行包。
+
+- `CPU UPDATE`、`RENDER WALL`、`PRESENT` 是主线程阶段的墙钟耗时；`FENCE`、`ACQ` 单列同步等待。渲染墙钟时间包含等待，不能直接当作 CPU 计算量。逻辑、物理、世界更新、渲染快照和动画另列子项。
+- `GPU FRAME`、几何、阴影、天空、引擎基础光照、项目光照、场景合成、泛光、最终调色及 UI 使用 GPU 时间戳。读回不等待 GPU，显示来自较早提交帧；驱动未提供可用样本时显示 `--` 或 `PENDING / UNAVAILABLE`，不以 0 代替。
+- `SIZE G / POST` 显示实际 G-buffer 与后处理工作尺寸。当前移动端降低渲染比例只缩小前者，项目后处理仍按窗口尺寸运行。因此比例变化不明显，不能单凭这一现象排除 GPU 瓶颈。
+- `UI DRAWS / VERTS / VISIT` 是上一帧 UI 提交／遍历统计；`REBUILD/S`、`IDLE/S` 和累计值区分稳定运行与反复重建；`IO OPEN/S / DECRYPT KB/S` 检查是否持续打开、解密资源。切换设置或场景后应等这些瞬态操作结束再记录。
+
+这些测量存在父子嵌套和 CPU/GPU 异步关系，不应将全部行直接相加。诊断本身增加少量计时与文字绘制开销；应先用它定位，再关闭诊断复测优化结果。云端软件 Vulkan 只能验证采样与显示路径，不能代表 Android 真机性能。
+
+## 7. 已记录的验收与边界
 
 2026-12-03 云端构建基线 APK 为 **74,921,618 字节（71.45 MiB）**，SHA-256 为：
 
@@ -160,7 +171,7 @@ UI 的位置由源布局函数按 drawable 宽高同步，图形和命中共享�
 
 这些结果不代表四波战斗全通关、完整七检查点路线、全部编辑器保存重开操作或所有 Android 设备均已验收。Android 真机的画面、触摸、WebView 返回、后台恢复、热与性能仍需分别安装验证。源 CSM／玻璃的管线边界与主引擎存在已说明的区别，不宣称跨后端 100% 像素或逐帧一致。具体来源行为及当前宿主映射见 [SOURCE_PARITY_AUDIT](../projects/ohos-3d-prototype/games/ohos-3d-prototype/gameplay/SOURCE_PARITY_AUDIT.md)。
 
-## 7. 素材与许可证
+## 8. 素材与许可证
 
 项目的 [REFERENCE_ASSETS](../projects/ohos-3d-prototype/licenses/REFERENCE_ASSETS.md) 与 `licenses/` 保留源代码、模型、纹理和音效的实际来源与许可证副本。固定参考提交和导入哈希保存在 `assets/import-report.json`；转换后的源场景快照使用 `.source` 扩展名，以免构建依赖扫描器将快照内的旧路径当成运行资源。
 

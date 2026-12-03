@@ -39,6 +39,7 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/Core/RuntimeCapabilities.cpp
     ${PROJECT_ROOT}/src/Core/VulkanManager.cpp
     ${PROJECT_ROOT}/src/Core/VulkanGpuProfiler.cpp
+    ${PROJECT_ROOT}/src/Core/RuntimeDiagnostics.cpp
     ${PROJECT_ROOT}/src/Core/VulkanPresentation.cpp
     ${PROJECT_ROOT}/src/Core/VulkanStartupPasses.cpp
     ${PROJECT_ROOT}/src/Core/VulkanDeviceSetup.cpp

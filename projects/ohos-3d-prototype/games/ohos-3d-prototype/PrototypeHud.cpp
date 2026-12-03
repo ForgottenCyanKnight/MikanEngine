@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace OhosStudy {
 namespace {
@@ -114,7 +115,43 @@ void Hud::Build(const HudState& s,glm::vec2 viewport){
     const float radius=m*.11f;if(!stickActive)stickBase={w*.16f,h*.72f};const glm::vec2 knob=stickBase+glm::vec2(move.x,-move.y)*radius;
     const float stick[]={.30f,.32f,.36f,.40f},knobColor[]={stickActive?.78f:.60f,stickActive?.82f:.64f,stickActive?.90f:.72f,stickActive?.70f:.42f};rect(stickBase.x,stickBase.y,radius,radius,radius,stick);rect(knob.x,knob.y,radius*.55f,radius*.55f,radius*.55f,knobColor);hit("joystick","",SourceBox{stickBase.x,stickBase.y,radius*1.5f,radius*1.5f,radius*1.5f});
     const char* ids[]={"attack","jump","sprint","crouch"};for(int i=0;i<4;++i){auto b=ActionButton(i,w,h);const bool held=i==0?attackHeld:i==2?sprintHeld:i==3?crouchHeld:std::any_of(contacts.begin(),contacts.end(),[](const auto& p){return p.target=="jump";});const float color[]={held?.98f:.30f,held?.72f:.32f,held?.25f:.36f,held?.70f:.55f};rect(b.cx,b.cy,b.r+5,b.r+5,b.r+5,color);geometry.icons.push_back({{b.cx,b.cy},b.r,{held?1.f:.94f,held?.92f:.95f,held?.68f:.97f,held?.98f:.92f},i});hit(ids[i],ids[i],b,true);}
-    if(s.settingFps&&s.fpsAvgMs>0){char value[32];std::snprintf(value,sizeof(value),"FPS %.1f",1000/s.fpsAvgMs);geometry.texts.push_back({value,{46,38},90,Color(panel),false,false,true,false});geometry.texts.push_back({value,{40,32},90,Color(white),false,false,true,false});geometry.texts.push_back({s.animationState,{42,162},58,{1,.85f,.45f,.95f},false,false,true,false});}
+    if(s.settingFps){
+        const auto& d=s.diagnostics;
+        const auto timing=[](const auto& entries,uint32_t count,const char* name){
+            for(uint32_t i=0;i<std::min(count,uint32_t(entries.size()));++i)
+                if(std::strcmp(entries[i].name,name)==0)return entries[i].milliseconds;
+            return -1.;
+        };
+        const auto cpu=[&](const char* name){return timing(d.cpu,d.cpuCount,name);};
+        const auto gpu=[&](const char* name){return timing(d.gpu,d.gpuCount,name);};
+        const auto number=[](double ms){char result[24];if(ms<0)std::snprintf(result,sizeof(result),"--");else std::snprintf(result,sizeof(result),"%.2f",ms);return std::string(result);};
+        const float em=std::clamp(m*.027f,18.f,32.f);float y=24;
+        const auto line=[&](const char* value,glm::vec4 color=glm::vec4(1,1,1,.97f)){
+            geometry.texts.push_back({value,{24,y},em,color,false,true,true,false});y+=em*1.32f;
+        };
+        char value[180];
+        std::snprintf(value,sizeof(value),"FPS %.1f  FRAME %.2f ms",s.fpsAvgMs>0?1000/s.fpsAvgMs:0,d.frameMs);line(value);
+        std::snprintf(value,sizeof(value),"CPU UPDATE %.2f  RENDER WALL %.2f",d.updateMs,d.renderWallMs);line(value);
+        std::snprintf(value,sizeof(value),"CPU LOGIC %s  SNAP %s  ANIM %s",number(cpu("cpu.logic")).c_str(),number(cpu("cpu.snapshot")).c_str(),number(cpu("cpu.animation")).c_str());line(value);
+        std::snprintf(value,sizeof(value),"CPU PHYS %s  WORLD %s",number(cpu("cpu.physics")).c_str(),number(cpu("cpu.world")).c_str());line(value);
+        const double frameFence=cpu("swapchain.frame_fence"),sharedFence=cpu("swapchain.offscreen_fence");
+        const double fence=frameFence<0&&sharedFence<0?-1:std::max(0.,frameFence)+std::max(0.,sharedFence);
+        std::snprintf(value,sizeof(value),"CPU PRESENT %.2f  FENCE %s  ACQ %s",d.presentMs,number(fence).c_str(),number(cpu("swapchain.acquire")).c_str());line(value,{1,.88f,.48f,.98f});
+        std::snprintf(value,sizeof(value),"UI CPU COPY %s  DRAW %s",number(cpu("ui.capture.wall")).c_str(),number(cpu("ui.draw.wall")).c_str());line(value);
+        if(d.gpuSupported&&d.gpuCount){
+            std::snprintf(value,sizeof(value),"GPU FRAME %s ms  ASYNC",number(gpu("frame")).c_str());line(value,{.55f,1,.78f,.98f});
+            std::snprintf(value,sizeof(value),"GPU GEO %s  SHADOW %s  SKY %s",number(gpu("mobile.geometry")).c_str(),number(gpu("mobile.shadows")).c_str(),number(gpu("mobile.atmosphere")).c_str());line(value);
+            std::snprintf(value,sizeof(value),"GPU BASE %s  SOURCE %s",number(gpu("mobile.native_lighting")).c_str(),number(gpu("pp.source_lighting")).c_str());line(value);
+            double bloom=0;bool hasBloom=false;for(uint32_t i=0;i<d.gpuCount;++i)if(std::strncmp(d.gpu[i].name,"pp.bloom_",9)==0){bloom+=d.gpu[i].milliseconds;hasBloom=true;}
+            std::snprintf(value,sizeof(value),"GPU SCENE %s  BLOOM %s  TONE %s",number(gpu("pp.source_scene")).c_str(),number(hasBloom?bloom:-1).c_str(),number(gpu("pp.tonemap")).c_str());line(value);
+            std::snprintf(value,sizeof(value),"GPU UI COPY %s  DRAW %s",number(gpu("ui.capture")).c_str(),number(gpu("ui.draw")).c_str());line(value);
+        }else line("GPU TIMESTAMPS PENDING / UNAVAILABLE",{1,.88f,.48f,.98f});
+        std::snprintf(value,sizeof(value),"SIZE G %ux%u  POST %ux%u",d.gameWidth,d.gameHeight,d.postWidth,d.postHeight);line(value);
+        std::snprintf(value,sizeof(value),"UI DRAWS %u  VERTS %llu  VISIT %llu",s.uiDrawCalls,static_cast<unsigned long long>(s.uiVertices),static_cast<unsigned long long>(s.uiNodesVisited));line(value);
+        std::snprintf(value,sizeof(value),"REBUILD/S %.1f  IDLE/S %.1f  TOTAL %llu/%llu",s.rebuildsPerSecond,s.idlesPerSecond,static_cast<unsigned long long>(d.swapchainRebuilds),static_cast<unsigned long long>(d.deviceIdleCalls));line(value);
+        std::snprintf(value,sizeof(value),"IO OPEN/S %.1f  DECRYPT KB/S %.1f",s.assetOpensPerSecond,s.decryptKilobytesPerSecond);line(value);
+        line(s.animationState.c_str(),{1,.88f,.48f,.98f});
+    }
     auto set=menu(source_ui::Screen::Gameplay,0);box(set,panel);center("设置",set.cx,set.cy,set.hh*.58f,white);hit("pause","pause",set);auto bag=menu(source_ui::Screen::Gameplay,1);box(bag,panel);center("背包",bag.cx,bag.cy,bag.hh*.52f,white);hit("inventory","inventory",bag);auto shop=menu(source_ui::Screen::Gameplay,2);const float shopPanel[]={.55f,.42f,.12f,.60f};box(shop,shopPanel);center("商店",shop.cx,shop.cy,shop.hh*.52f,white);hit("shop","shop",shop);
 }
 

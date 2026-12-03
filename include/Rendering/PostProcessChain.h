@@ -138,6 +138,8 @@ public:
     bool SetPassEnabled(const std::string& name, bool enabled);
 
     bool IsBuilt() const { return m_Built; }
+    uint32_t GetWorkingWidth() const { return m_Width; }
+    uint32_t GetWorkingHeight() const { return m_Height; }
     bool UsesInput(std::string_view source) const;
     bool UsesHardwareRayTracing() const;
     bool UsesDirectRayTracingLighting() const { return m_DirectRayTracingLighting; }

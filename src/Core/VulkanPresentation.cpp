@@ -1,4 +1,5 @@
 #include "Core/CpuStageTrace.h"
+#include "Core/RuntimeDiagnostics.h"
 #include "Core/DlssFrameGeneration.h"
 #include "Core/VulkanManager.h"
 
@@ -79,6 +80,7 @@ void ConfigurePresentationQueue(VkQueue queue){
     }
 }
 VkResult WaitForDeviceIdle(VkDevice device){
+    RecordRuntimeDeviceIdle();
     const auto pending=DrainPresentationQueue();
     if(pending==VK_ERROR_OUT_OF_DATE_KHR)g_SwapChainRebuild=true;
     if(pending==VK_ERROR_DEVICE_LOST)check_vk_result(pending);

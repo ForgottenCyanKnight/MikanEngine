@@ -8,6 +8,7 @@
 #include "Core/VulkanContext.h"
 #include "Core/Log.h"
 #include "Core/VulkanManager.h"
+#include "Core/VulkanGpuProfiler.h"
 #include "Rendering/TexturePool.h"
 #include "Rendering/CloudNoise3D.h"
 #include "Core/RenderGlobals.h"   // g_TexturePool
@@ -19,6 +20,7 @@
 #include <sstream>
 #include <set>
 #include <unordered_map>
+#include <optional>
 
 // 内存类型查找（与 RenderTarget.cpp 同款，文件内 static）
 static uint32_t FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties)
@@ -1211,6 +1213,12 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
             LOGW("[PostProcessChain] pass '%s' SKIPPED (rp=%p fb=%p)", def.name.c_str(), (void*)rp, (void*)fb);
             continue;
         }
+
+        // Label only a pass that actually records GPU work. Avoid constructing
+        // dynamic labels while diagnostics are disabled.
+        std::optional<Core::VulkanGpuScope> gpuTiming;
+        if (Core::VulkanGpuProfiler::IsRequested())
+            gpuTiming.emplace(cmd, std::string("pp.") + def.name);
 
         VkRenderPassBeginInfo rpBegin = {};
         rpBegin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;

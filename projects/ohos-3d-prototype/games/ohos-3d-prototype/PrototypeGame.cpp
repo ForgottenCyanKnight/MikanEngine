@@ -11,6 +11,7 @@
 #include "Core/InputSystem.h"
 #include "Core/AudioManager.h"
 #include "Core/RunMode.h"
+#include "Core/RuntimeDiagnostics.h"
 #include "Platform/BundledWebPage.h"
 #include "ECS/SceneECS.h"
 #include "Rendering/SceneRenderer.h"
@@ -127,6 +128,7 @@ public:
         if(const char* path=std::getenv("MIKAN_OHOS_SAVE_ROOT")){std::filesystem::create_directories(path);saves.Open(std::string(path)+"/");}
         else if(char* path=SDL_GetPrefPath("MikanEngine","Ohos3DPrototype")){saves.Open(path);SDL_free(path);}
         BindInput();InitAudio();
+        if(const char* diagnostic=std::getenv("MIKAN_OHOS_DIAGNOSTICS"))settings.debug=diagnostic[0]=='1';
         ApplySettings();Renderer2D::GetInstance().SetBackdropEnabled(settings.glass);
         area="main";
         for(const auto& entry:index.items())if(ProjectManager::GetInstance().GetActiveScenePath().find("/"+entry.key()+".json")!=std::string::npos)area=entry.key();
@@ -140,6 +142,7 @@ public:
     void OnEditorStop()override{hud.ClearInput();screen=Screen::Menu;if(!editorStartScene.empty())ProjectManager::GetInstance().SetActiveScenePath(editorStartScene);}
     void OnGamePause()override{hud.ClearInput();}
     void OnGameStop()override{
+        Core::SetRuntimeDiagnosticsEnabled(false);
         hud.ClearInput();ReleaseActors();loaded=false;
         if(widget)UI::UnregisterWidgetType(widget);widget=0;
         for(const char* key:{"ohos.music","ohos.hit","ohos.pistol","ohos.spring"})AudioManager::GetInstance().UnloadAudio(key);
@@ -239,6 +242,7 @@ private:
         if(Ecs().IsAlive(player.mesh))Ecs().GetComponent<ECS::AnimatorComponent>(player.mesh.entity).playing=animate;for(auto& a:enemies)if(Ecs().IsAlive(a.mesh))Ecs().GetComponent<ECS::AnimatorComponent>(a.mesh.entity).playing=animate;}
     void Message(const std::string& text){status=text;statusUntil=SDL_GetTicks()/1000.f+3.5f;}
     void ApplySettings(){GameGraphicsOverrides graphics;graphics.renderScale=settings.RenderScale();graphics.directionalShadowSize=int(settings.ShadowResolution());graphics.bloom=settings.bloom;graphics.fxaa=settings.fxaa;graphics.wireframe=settings.wireframe;graphics.rgbEmissionBuffer=true;SetGameGraphicsOverrides(graphics);
+        Core::SetRuntimeDiagnosticsEnabled(settings.debug);
         Renderer2D::GetInstance().SetBackdropEnabled(settings.glass);
         for(auto e:Scene().GetHierarchyEntities())if(Ecs().HasComponent<ECS::LightComponent>(e)){auto& l=Ecs().GetComponent<ECS::LightComponent>(e);if(l.type==ECS::LightComponent::Type::Directional)l.castShadow=settings.Shadows();}}
     void BeginLoad(const saves::Record& record){session.activeSaveId=record.id;pendingLoad=record;pendingArea=record.scene;loadingDelay=2;loadingFinish=0;ChangeScreen(Screen::Loading);}
@@ -407,6 +411,22 @@ private:
         muzzleValid=pistol.equipped;
     }
     void RefreshHud(){display.screen=screen;display.area=area=="main"?"HALL":area=="physics_parkour"?"PHYSICS + PARKOUR":area=="arena"?"ARENA":area;
+        if(settings.debug){
+            display.diagnostics=Core::GetRuntimeDiagnosticsSnapshot();
+            const auto& ui=Renderer2D::GetInstance().GetPreviousFrameStatistics();
+            display.uiDrawCalls=ui.drawCalls;display.uiVertices=ui.vertices;
+            display.uiNodesVisited=UI::Canvas2D::GetInstance().GetRenderStats().uiNodesVisited;
+            static uint64_t sampledAt=0,previousRebuilds=0,previousIdles=0;static Core::AssetIO::Stats previous;
+            const auto now=SDL_GetTicks();const auto io=Core::AssetIO::GetStats();
+            if(!sampledAt){sampledAt=now;previous=io;previousRebuilds=display.diagnostics.swapchainRebuilds;previousIdles=display.diagnostics.deviceIdleCalls;}
+            else if(now-sampledAt>=500){const double seconds=(now-sampledAt)*.001;
+                display.assetOpensPerSecond=double(io.opens>=previous.opens?io.opens-previous.opens:0)/seconds;
+                display.decryptKilobytesPerSecond=double(io.decryptedBytes>=previous.decryptedBytes?io.decryptedBytes-previous.decryptedBytes:0)/1024./seconds;
+                display.rebuildsPerSecond=double(display.diagnostics.swapchainRebuilds-previousRebuilds)/seconds;
+                display.idlesPerSecond=double(display.diagnostics.deviceIdleCalls-previousIdles)/seconds;
+                previousRebuilds=display.diagnostics.swapchainRebuilds;previousIdles=display.diagnostics.deviceIdleCalls;
+                previous=io;sampledAt=now;}
+        }
         display.health=health;display.maxHealth=100;display.gold=gold;display.level=inventory.growth.level;display.inventory=&inventory;
         if(statusUntil>0&&SDL_GetTicks()/1000.f>statusUntil){status.clear();statusUntil=0;}
         display.pistolEquipped=pistol.equipped;display.swordDrawn=sword.drawn;display.aiming=pistol.aiming;display.ammo=pistol.ammo;display.reserve=pistol.reserve;display.potions=inventory.PotionCount();display.status=status;

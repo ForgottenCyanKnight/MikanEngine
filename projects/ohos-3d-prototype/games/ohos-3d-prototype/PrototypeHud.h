@@ -1,5 +1,6 @@
 #pragma once
 #include "UI/CustomWidget.h"
+#include "Core/RuntimeDiagnostics.h"
 #include <glm/glm.hpp>
 #include <vulkan/vulkan.h>
 #include <array>
@@ -46,6 +47,11 @@ struct HudState {
     bool loadingScreen=false;
     std::string loadingLabel="加载场景";
     float loadingProgress=0;
+    Core::RuntimeDiagnosticsSnapshot diagnostics;
+    uint32_t uiDrawCalls=0;
+    uint64_t uiVertices=0,uiNodesVisited=0;
+    double assetOpensPerSecond=0,decryptKilobytesPerSecond=0;
+    double rebuildsPerSecond=0,idlesPerSecond=0;
 };
 struct SourceBox {float cx=0,cy=0,hw=0,hh=0,r=0;};
 struct SourceShape {SourceBox box;glm::vec4 color{1};};

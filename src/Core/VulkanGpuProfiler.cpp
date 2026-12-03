@@ -1,10 +1,13 @@
 #include "Core/Log.h"
 #include "Core/VulkanGpuProfiler.h"
 #include "Core/VulkanContext.h"
+#include "Core/RuntimeDiagnostics.h"
 
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cstdio>
+#include <cstring>
 #include <iomanip>
 #include <locale>
 #include <utility>
@@ -14,13 +17,19 @@ namespace Core {
 
 VulkanGpuProfiler g_VulkanGpuProfiler;
 
-bool VulkanGpuProfiler::IsRequested()
-{
+namespace {
+bool EnvironmentProfileRequested() {
     static const bool requested = [] {
         const char* value = std::getenv("MIKAN_GPU_PROFILE");
         return value != nullptr && value[0] != '\0' && value[0] != '0';
     }();
     return requested;
+}
+}
+
+bool VulkanGpuProfiler::IsRequested()
+{
+    return EnvironmentProfileRequested() || RuntimeDiagnosticsEnabled();
 }
 
 bool VulkanGpuProfiler::EnsureInitialized(VkDevice device,
@@ -28,6 +37,8 @@ bool VulkanGpuProfiler::EnsureInitialized(VkDevice device,
                                           VkAllocationCallbacks* allocator,
                                           uint32_t frameCount)
 {
+    if (m_Disabled && RuntimeDiagnosticsEnabled())
+        PublishRuntimeGpuFrame(0, nullptr, 0, false);
     if (!IsRequested() || m_Disabled || device == VK_NULL_HANDLE ||
         physicalDevice == VK_NULL_HANDLE || frameCount == 0) {
         return false;
@@ -55,6 +66,7 @@ bool VulkanGpuProfiler::EnsureInitialized(VkDevice device,
         LOGW(
                      "[VulkanManager][GPU] timestamp queries unavailable; profiler disabled");
         m_Disabled = true;
+        if (RuntimeDiagnosticsEnabled()) PublishRuntimeGpuFrame(0, nullptr, 0, false);
         return false;
     }
 
@@ -62,7 +74,7 @@ bool VulkanGpuProfiler::EnsureInitialized(VkDevice device,
     m_Allocator = allocator;
     m_TimestampPeriodNs = static_cast<double>(properties.limits.timestampPeriod);
     m_TimestampMask = validBits >= 64 ? UINT64_MAX : (uint64_t{1} << validBits) - 1;
-    const char* warmup = std::getenv("MIKAN_GPU_PROFILE_WARMUP");
+    const char* warmup = EnvironmentProfileRequested() ? std::getenv("MIKAN_GPU_PROFILE_WARMUP") : nullptr;
     m_WarmupFrames = warmup ? std::strtoull(warmup, nullptr, 10) : 0;
     m_Frames.resize(frameCount);
 
@@ -80,11 +92,12 @@ bool VulkanGpuProfiler::EnsureInitialized(VkDevice device,
             m_Device = VK_NULL_HANDLE;
             m_Allocator = nullptr;
             m_Disabled = true;
+            if (RuntimeDiagnosticsEnabled()) PublishRuntimeGpuFrame(0, nullptr, 0, false);
             return false;
         }
     }
 
-    const char* csvPath = std::getenv("MIKAN_GPU_PROFILE_CSV");
+    const char* csvPath = EnvironmentProfileRequested() ? std::getenv("MIKAN_GPU_PROFILE_CSV") : nullptr;
     if (!m_Csv.is_open() && csvPath != nullptr && csvPath[0] != '\0') {
         m_Csv.open(csvPath, std::ios::binary | std::ios::trunc);
         if (m_Csv.is_open()) {
@@ -97,7 +110,7 @@ bool VulkanGpuProfiler::EnsureInitialized(VkDevice device,
     }
 
     m_Initialized = true;
-    LOGI("[VulkanManager][GPU] enabled timestamp_period_ns=%.3f frame_slots=%u valid_bits=%u warmup_frames=%llu",
+    if (EnvironmentProfileRequested()) LOGI("[VulkanManager][GPU] enabled timestamp_period_ns=%.3f frame_slots=%u valid_bits=%u warmup_frames=%llu",
                 m_TimestampPeriodNs, frameCount, validBits,
                 static_cast<unsigned long long>(m_WarmupFrames));
     return true;
@@ -124,7 +137,7 @@ void VulkanGpuProfiler::Shutdown()
         for (FrameData& frame : m_Frames) {
             ReadFrame(frame);
         }
-        if (m_CompletedFrames > m_LastReportedFrames) {
+        if (EnvironmentProfileRequested() && m_CompletedFrames > m_LastReportedFrames) {
             Report();
         }
         if (m_Csv.is_open()) {
@@ -174,7 +187,10 @@ bool VulkanGpuProfiler::ReadFrame(FrameData& frame)
         return false;
     }
 
-    if (m_CompletedFrames >= m_WarmupFrames) for (const ScopeRecord& scope : frame.scopes) {
+    const bool runtimeRequested = RuntimeDiagnosticsEnabled();
+    std::array<DiagnosticTiming, 64> runtimeTimings{};
+    size_t runtimeCount = 0;
+    for (const ScopeRecord& scope : frame.scopes) {
         if (scope.beginQuery >= frame.queryCount ||
             scope.endQuery >= frame.queryCount) {
             continue;
@@ -182,6 +198,19 @@ bool VulkanGpuProfiler::ReadFrame(FrameData& frame)
         const uint64_t ticks = (timestamps[scope.endQuery] - timestamps[scope.beginQuery]) & m_TimestampMask;
         const double milliseconds =
             (static_cast<double>(ticks) * m_TimestampPeriodNs) / 1'000'000.0;
+        if (runtimeRequested) {
+            const char* label = scope.label == "frame_total" ? "frame" : scope.label.c_str();
+            size_t index = 0;
+            while (index < runtimeCount && std::strcmp(runtimeTimings[index].name, label) != 0) ++index;
+            if (index < runtimeTimings.size()) {
+                if (index == runtimeCount) {
+                    std::snprintf(runtimeTimings[index].name, sizeof(runtimeTimings[index].name), "%s", label);
+                    ++runtimeCount;
+                }
+                runtimeTimings[index].milliseconds += milliseconds;
+            }
+        }
+        if (!EnvironmentProfileRequested() || m_CompletedFrames < m_WarmupFrames) continue;
         if (m_Csv.is_open()) {
             m_Csv << frame.serial << ',' << scope.label << ',' << milliseconds << '\n';
         }
@@ -190,13 +219,14 @@ bool VulkanGpuProfiler::ReadFrame(FrameData& frame)
         aggregate.maxMs = std::max(aggregate.maxMs, milliseconds);
         ++aggregate.samples;
     }
+    if (runtimeRequested) PublishRuntimeGpuFrame(frame.serial, runtimeTimings.data(), runtimeCount, true);
 
     frame.hasSubmission = false;
     frame.queryCount = 0;
     frame.scopes.clear();
     ++m_CompletedFrames;
     // CSV capture keeps periodic console and log file output off the frame path.
-    if (!m_Csv.is_open() && (m_CompletedFrames % 60u) == 0u) {
+    if (EnvironmentProfileRequested() && !m_Csv.is_open() && (m_CompletedFrames % 60u) == 0u) {
         Report();
     }
     return true;
@@ -213,6 +243,9 @@ void VulkanGpuProfiler::BeginFrame(VkCommandBuffer commandBuffer,
 
     FrameData& frame = m_Frames[frameIndex];
     ReadFrame(frame);
+    // Turning the panel off only drains retired submissions. Query pools stay
+    // alive until the normal device-idle teardown; no new queries are recorded.
+    if (!IsRequested()) return;
     if (frame.hasSubmission) {
         return;
     }
@@ -231,7 +264,7 @@ VulkanGpuProfiler::ScopeId VulkanGpuProfiler::BeginScope(VkCommandBuffer command
                                                          const char* label,
                                                          VkPipelineStageFlagBits beginStage)
 {
-    if (!m_Initialized || m_ActiveFrame == nullptr ||
+    if (!IsRequested() || !m_Initialized || m_ActiveFrame == nullptr ||
         commandBuffer == VK_NULL_HANDLE ||
         m_NextQuery + m_ActiveScopes.size() + 2 > kMaxQueriesPerFrame) {
         return InvalidScope;

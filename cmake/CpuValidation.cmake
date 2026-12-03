@@ -71,7 +71,7 @@ add_subdirectory(dependencies/SDL3_image EXCLUDE_FROM_ALL)
 include("${PROJECT_SOURCE_DIR}/cmake/ImageIO.cmake")
 mikan_add_image_io("${PROJECT_SOURCE_DIR}" SDL3-static SDL3_image::SDL3_image-static)
 
-add_library(MikanCpuCore STATIC src/Core/ProjectManager.cpp src/Core/Log.cpp src/Core/JobSystem.cpp
+add_library(MikanCpuCore STATIC src/Core/ProjectManager.cpp src/Core/Log.cpp src/Core/JobSystem.cpp src/Core/RuntimeDiagnostics.cpp
     src/Core/Physics2DManager.cpp src/Core/RuntimeCapabilities.cpp)
 target_link_libraries(MikanCpuCore PUBLIC MikanCpuHeaders SDL3::SDL3-static Threads::Threads Box2D)
 target_link_libraries(MikanCpuCore PUBLIC MikanAssetIO)

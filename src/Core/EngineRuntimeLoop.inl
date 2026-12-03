@@ -929,7 +929,14 @@ static int RunEngineLoop(SDL_Window* window,
                     EngineCpuProfileClock::now() - engineCpuAnimationStart).count()
                 : 0.0;
 
-            if (engineCpuProfileEnabled) {
+            if (engineCpuProfileEnabled && Core::RuntimeDiagnosticsEnabled()) {
+                Core::RecordRuntimeCpuStage("cpu.physics",engineCpuPhysicsMs);
+                Core::RecordRuntimeCpuStage("cpu.world",engineCpuWorldMs);
+                Core::RecordRuntimeCpuStage("cpu.logic",engineCpuLogicMs);
+                Core::RecordRuntimeCpuStage("cpu.snapshot",engineCpuRenderWorldBuildMs);
+                Core::RecordRuntimeCpuStage("cpu.animation",engineCpuAnimationMs);
+            }
+            if (IsEngineCpuProfileEnvironmentEnabled()) {
                 ++engineCpuStageProfileFrames;
                 engineCpuStageEventsMs += engineCpuEventsMs;
                 engineCpuStageCameraMs += engineCpuCameraMs;

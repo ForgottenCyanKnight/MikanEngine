@@ -1,4 +1,5 @@
 #include "Core/VulkanPresentation.h"
+#include "Core/RuntimeDiagnostics.h"
 #include <cstdlib>
 // Swapchain recreation coordinator.
 
@@ -77,6 +78,10 @@ void RecreateSwapChain(int width, int height)
         LOGE("ERROR: Surface is VK_NULL_HANDLE! Cannot recreate swapchain.");
         return;
     }
+
+    // Count actual recreation attempts, excluding initial swapchain creation
+    // and requests rejected before a valid surface is available.
+    Core::RecordRuntimeSwapchainRebuild();
 
     if (g_Standalone2DRuntime) {
         const auto result = Core::WaitForDeviceIdle(g_Device);

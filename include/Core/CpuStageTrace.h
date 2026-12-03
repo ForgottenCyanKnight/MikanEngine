@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/RuntimeDiagnostics.h"
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -24,6 +25,8 @@ class CpuStageTrace {
     static bool Enabled(){static const bool enabled=[](){const char* p=std::getenv("MIKAN_CPU_STAGE_TRACE");return p&&*p;}();return enabled;}
     const char* stage;
     bool active;
+    bool csvActive;
+    bool runtimeActive;
     Clock::time_point start;
     Clock::time_point end{};
 public:
@@ -35,18 +38,24 @@ public:
         writer.file<<std::quoted(name)<<','<<serial<<','<<std::fixed<<std::setprecision(6)
             <<std::chrono::duration<double,std::milli>(time-writer.epoch).count()<<",0\n";
     }
-    explicit CpuStageTrace(const char* name):stage(name),active(Enabled()){
-        if(active){(void)Output();start=Clock::now();}
+    explicit CpuStageTrace(const char* name):stage(name),active(false),csvActive(Enabled()),
+        runtimeActive(RuntimeDiagnosticsEnabled()){
+        active=csvActive||runtimeActive;
+        if(active){if(csvActive)(void)Output();start=Clock::now();}
     }
     // End measurement early while leaving the CSV write to the enclosing scope.
     void Stop(){if(active&&end==Clock::time_point{})end=Clock::now();}
     ~CpuStageTrace(){
         if(!active)return;
-        Stop();auto& writer=Output();
+        Stop();
+        const auto duration=std::chrono::duration<double,std::milli>(end-start).count();
+        if(runtimeActive)RecordRuntimeCpuStage(stage,duration);
+        if(!csvActive)return;
+        auto& writer=Output();
         std::lock_guard lock(writer.mutex);if(!writer.file)return;
         writer.file<<std::quoted(stage)<<','<<++writer.calls[stage]<<','<<std::fixed<<std::setprecision(6)
             <<std::chrono::duration<double,std::milli>(start-writer.epoch).count()<<','
-            <<std::chrono::duration<double,std::milli>(end-start).count()<<'\n';
+            <<duration<<'\n';
     }
     CpuStageTrace(const CpuStageTrace&)=delete;
     CpuStageTrace& operator=(const CpuStageTrace&)=delete;

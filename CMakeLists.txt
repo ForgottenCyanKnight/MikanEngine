@@ -204,6 +204,7 @@ set(GAME_SOURCES
     src/Core/ScreenshotCapture.cpp
     src/Core/PipelineCapture.cpp
     src/Core/VulkanGpuProfiler.cpp
+    src/Core/RuntimeDiagnostics.cpp
     src/Core/GameplayRuntime.cpp
     src/Core/GameplayTestMain.cpp
     src/Core/RuntimeCapabilities.cpp

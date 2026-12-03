@@ -12,7 +12,8 @@ namespace Core {
 
 // Optional GPU timestamp profiler for diagnosing frame cost on real hardware.
 // Enable it with MIKAN_GPU_PROFILE=1 and optionally set MIKAN_GPU_PROFILE_CSV to
-// a file path for per-frame results. Readback uses the renderer's existing fences.
+// a file path for per-frame results, or the runtime diagnostics switch. Readback
+// uses the renderer's existing fences and never waits for query availability.
 class VulkanGpuProfiler {
 public:
     using ScopeId = uint32_t;
