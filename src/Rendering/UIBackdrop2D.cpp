@@ -102,6 +102,7 @@ struct UIBackdrop2D::Impl {
     }
 };
 
+UIBackdrop2D::UIBackdrop2D() = default;
 UIBackdrop2D& UIBackdrop2D::GetInstance() { static UIBackdrop2D instance; return instance; }
 UIBackdrop2D::~UIBackdrop2D() = default; // Renderer2D owns the safe GPU teardown point.
 void UIBackdrop2D::SetEnabled(bool enabled) { m_Enabled = enabled; if (!enabled) ResetActive(); }

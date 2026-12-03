@@ -27,7 +27,7 @@ public:
     void Cleanup();
     ~UIBackdrop2D();
 private:
-    UIBackdrop2D() = default;
+    UIBackdrop2D();
     UIBackdrop2D(const UIBackdrop2D&) = delete;
     UIBackdrop2D& operator=(const UIBackdrop2D&) = delete;
     struct Impl;
