@@ -41,6 +41,19 @@ jobs:
           submodules: false
           lfs: false
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Validate our wrappers before fetching upstream example wrappers. This
+      # workflow uses installed Gradle and never runs dependency wrapper jars.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
       - name: Fetch pinned Android source dependencies
         run: |
           git submodule update --init --depth 1 -- \
@@ -52,12 +65,6 @@ jobs:
         run: |
           git lfs install --local
           git lfs pull --include='projects/ohos-3d-prototype/**,android/app/libs/SDL3_image-3.4.0.aar,android/app/libs/arm64-v8a/libassimp.so,android/app/src/main/res/drawable-nodpi/mikan_engine_splash.png,engine/ui/mikan_engine_splash.png,engine/textures/end_sky.png,engine/textures/skybox/EnvironmentMap/snow_field_puresky_1k.hdr' --exclude=''
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -76,11 +83,6 @@ jobs:
           sudo apt-get install --no-install-recommends -y cmake ninja-build glslang-tools
           python -m pip install Pillow cryptography
           sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
 
       - name: Compile engine and example shaders
         run: |
