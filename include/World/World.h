@@ -114,6 +114,11 @@ public:
     std::vector<Chunk*> GetActiveChunks();
     void PlaceBlock(const glm::ivec3& position, int blockType);
     void Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frustumPlanes);
+    // Settings-driven distance changes load nearby chunks first over several updates.
+    void SetStreamingRadius(int radius, bool incremental) {
+        renderRadius = radius;
+        incrementalStreaming = incremental;
+    }
     void CollectPointLights();
     struct PointLight {
         glm::vec3 position;
@@ -164,6 +169,10 @@ private:
     uint64_t discardedRasterRevision = 0;
     void RecordRasterMeshChange(const std::pair<int, int>& coordinate);
     int streamedRadius = 0;
+    size_t nextStreamOffset = 0;
+    bool incrementalStreaming = false;
+    // Preserve edits even when reducing the radius evicts a chunk from the bounded cache.
+    std::unordered_map<std::pair<int, int>, std::unordered_map<int, uint8_t>, ChunkCoordinateHash> blockEdits;
     std::mutex meshJobsMutex;
     std::vector<JobSystem::JobHandle> meshJobs;
     std::mutex instanceMutex;

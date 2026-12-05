@@ -26,6 +26,11 @@ constexpr VkDeviceSize kSharedBonePaletteSize =
 
 VulkanBuffer g_SharedBonePalette;
 std::unordered_map<const void*, uint32_t> g_SharedBonePaletteBases;
+struct GeometryPalettes {
+    uint64_t serial = UINT64_MAX;
+    std::unordered_map<const ModelRenderer*, uint32_t> bases;
+};
+std::array<GeometryPalettes, ModelRenderData::MAX_FRAMES_IN_FLIGHT> g_GeometryPalettes;
 size_t g_SharedBonePaletteCursor = 0;
 uint64_t g_SharedBonePaletteFrameSerial = UINT64_MAX;
 bool g_SharedBonePaletteOverflowReported = false;
@@ -65,10 +70,26 @@ void EnsureSharedBonePalette()
 
 void BeginSharedBonePaletteFrame()
 {
-    g_SharedBonePaletteFrameSerial = GetCurrentFrameSerial();
+    const uint64_t serial = GetCurrentFrameSerial();
+    if (g_SharedBonePaletteFrameSerial == serial) return;
+    g_SharedBonePaletteFrameSerial = serial;
+    auto& geometry = g_GeometryPalettes[serial % g_GeometryPalettes.size()];
+    geometry.serial = serial;
+    geometry.bases.clear();
     g_SharedBonePaletteCursor = 0;
     g_SharedBonePaletteBases.clear();
     g_SharedBonePaletteOverflowReported = false;
+}
+
+void ResetSharedBonePaletteMotion()
+{
+    for (auto& frame : g_GeometryPalettes) frame.bases.clear();
+}
+
+void ForgetSharedBonePaletteMotion(const ModelRenderer* renderer)
+{
+    if (!g_SharedBonePaletteNeedsCleanup) return;
+    for (auto& frame : g_GeometryPalettes) frame.bases.erase(renderer);
 }
 
 void ReleaseSharedBonePalette()
@@ -80,6 +101,7 @@ void ReleaseSharedBonePalette()
     g_SharedBonePaletteNeedsCleanup = false;
     ReleaseModelFrameUniforms();
     g_SharedBonePaletteBases.clear();
+    ResetSharedBonePaletteMotion();
     g_SharedBonePaletteCursor = 0;
     g_SharedBonePaletteFrameSerial = UINT64_MAX;
     g_SharedBonePaletteOverflowReported = false;
@@ -126,7 +148,10 @@ uint32_t GetSharedBonePaletteBase(const ModelRenderer* renderer)
         return kInvalidSharedBonePaletteBase;
     }
 
-    const uint32_t frameIndex = GetCurrentFrameIndex() % ModelRenderData::MAX_FRAMES_IN_FLIGHT;
+    // FrameRender waits for the last shared render fence before writing this
+    // buffer. A serial-based ring keeps the previous draw's palette readable
+    // even if acquire returns the same swapchain image on consecutive frames.
+    const size_t frameIndex = frameSerial % ModelRenderData::MAX_FRAMES_IN_FLIGHT;
     const size_t matrixBase = static_cast<size_t>(frameIndex) * kSharedBonePaletteMatricesPerFrame +
                               g_SharedBonePaletteCursor * MAX_BONES;
     const uint32_t paletteBase = static_cast<uint32_t>(matrixBase);
@@ -141,12 +166,29 @@ uint32_t GetSharedBonePaletteBase(const ModelRenderer* renderer)
     return paletteBase;
 }
 
-void ApplySharedBonePalette(ModelInstanceData& instance, const ModelRenderer* renderer)
+void ApplySharedBonePalette(ModelInstanceData& instance, const ModelRenderer* renderer,
+                            bool recordMotion)
 {
     instance.skinData.x = instance.skinData.y = 0;
     const uint32_t paletteBase = GetSharedBonePaletteBase(renderer);
     if (paletteBase == kInvalidSharedBonePaletteBase) return;
-    instance.skinData.x = paletteBase;instance.skinData.y = 1u;
+    instance.skinData.x = paletteBase;
+    instance.skinData.y = 1u;
+    if (!recordMotion) return;
+
+    const uint64_t serial = g_SharedBonePaletteFrameSerial;
+    g_GeometryPalettes[serial % g_GeometryPalettes.size()].bases.insert_or_assign(renderer, paletteBase);
+    if (serial == 0) return;
+    const auto& previous = g_GeometryPalettes[(serial - 1) % g_GeometryPalettes.size()];
+    if (previous.serial != serial - 1) return;
+    const auto last = previous.bases.find(renderer);
+    if (last == previous.bases.end()) return;
+
+    // An unchanged pose needs no second skinning calculation. The palette is
+    // already mapped on the CPU and padded to MAX_BONES on upload.
+    const auto* palettes = static_cast<const glm::mat4*>(g_SharedBonePalette.GetMappedPtr());
+    if (std::memcmp(palettes + paletteBase, palettes + last->second, MAX_BONES * sizeof(glm::mat4)) != 0)
+        instance.skinData.y = last->second + 2u;
 }
 
 } // namespace ModelRendererDetail

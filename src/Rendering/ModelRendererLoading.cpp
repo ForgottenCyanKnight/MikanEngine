@@ -1,4 +1,5 @@
 #include "ModelRenderer.h"
+#include "Rendering/ModelRendererInternals.h"
 #include "ModelTlasValidation.h"
 #include "Core/Log.h"
 #include "Core/VulkanContext.h"
@@ -33,6 +34,7 @@ static uint64_t ComputeGeometryHash(const void* verts, size_t vertCount, size_t 
 
 void ModelRenderer::LoadModel(const std::string& path)
 {
+    ModelRendererDetail::ForgetSharedBonePaletteMotion(this);
     m_AnimationOnly = false;
     m_ModelData.mmdDeformed = false;
     m_ModelData.mmdUploadPending = false;
@@ -243,6 +245,7 @@ void ModelRenderer::LoadModel(const std::string& path)
 
 bool ModelRenderer::LoadAnimationOnly(const std::string& path)
 {
+    ModelRendererDetail::ForgetSharedBonePaletteMotion(this);
     m_AnimationOnly = true;
     m_AnimationPose.reset();
     m_AnimationCrossFade.Reset();m_AnimationRequestRevision=0;m_AnimationBlendPaused=false;

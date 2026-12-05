@@ -51,6 +51,30 @@ Android 项目打包会在构建目录将原生遮罩和引擎内开屏转换为
 选择是否可用。高级光追/可见性功能保留较高版本要求，不能因此认定完整
 3D 管线在所有 Vulkan 1.0 设备上都兼容。
 
+### 体素沙盒 NSS
+
+体素沙盒通过 `nativeDependencies.nss` 选择 Arm Neural Graphics SDK。先运行
+`bash tools/fetch_arm_nss.sh`，再按常规的体素 APK 构建流程打包。脚本固定拉取
+官方 v1.1.1，并核对 Git LFS 二进制的 SHA-256。
+
+该配置要求 Android 13（API 33）、ARM64 和 Vulkan 1.3 或更高版本。原生 NSS 需要驱动暴露
+`VK_ARM_tensors`、`VK_ARM_data_graph` 及其依赖。NSS 使用
+Balanced 预设，将 50% 场景输入重建为显示分辨率。现有 FSR 2、FXAA 和无 AA
+选项可以独立选择。APK 内的 `META-INF/mikan/arm-nss` 提供 SDK 与模型许可。
+
+可为 ARM64 APK 加入 Arm v0.11.0 的实验性 ML 模拟层。使用 CMake 3.25+、Ninja、
+Python 3 和 Android NDK，在仓库根目录运行 `bash tools/build_arm_nss_emulation.sh`，
+然后给 Gradle 加上 `-PmikanNssEmulationDir=../out/arm-nss-emulation/android`。
+构建脚本固定上游源码版本，打包会将两个层库纳入 APK 的完整性校验。
+
+Vulkan 启动时先检查原生张量和数据图。若缺少其中一项，引擎会按 Graph、Tensor
+的顺序加载层，重新检查设备能力。设置中的 `NSS Emulated` 表示在使用兼容路径。
+设备同时支持 FP16 算术及两项所需的 16 位缓冲区存储能力时，NSS 使用 FP16，
+缺少任一项时自动使用 FP32。设置会显示当前精度。模拟层仍需要 Vulkan 1.3
+和 NSS 所用的基础着色器能力。如果模拟层
+初始化失败，引擎继续使用原生设备。如果 NSS 上下文创建失败，或兼容路径执行出错，
+会尝试 FSR 2，仍不可用时使用 FXAA。
+
 第三方预编译 `.so` 不会因修改 `minSdk` 自动变得兼容。构建后可检查全部
 原生库的强符号导入及依赖，尤其是在使用自定义 Assimp 库时：
 

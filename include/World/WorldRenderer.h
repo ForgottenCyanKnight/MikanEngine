@@ -12,8 +12,13 @@
 
 struct WorldPushConstants {
     glm::mat4 projView;
+    glm::vec4 previousClipX;
+    glm::vec4 previousClipY;
+    glm::vec4 previousClipW;
+    glm::vec2 jitter;
     glm::vec2 facePageOrigin;
 };
+static_assert(sizeof(WorldPushConstants) == 128);
 
 class MIKAN_API WorldRenderer : public BaseRenderer {
 public:
@@ -39,11 +44,19 @@ public:
     World* GetWorld() const { return m_World; }
     bool IsInitialized() const { return m_Initialized; }
 
+    struct ViewStats {
+        uint64_t serial = 0;
+        size_t residentChunks = 0;
+        uint64_t visibleChunks = 0, faces = 0, apiDraws = 0, indirectDraws = 0;
+    };
+    const ViewStats& GetGameViewStats() const { return m_GameViewStats; }
+
     // 渲染世界（带视锥剔除）；frustumPlanes 用于剔除 chunk
     void RenderWorld(VkCommandBuffer commandBuffer, int width, int height,
                      const glm::mat4& view, const glm::mat4& proj,
                      const glm::vec3& cameraPos, const std::array<Plane, 6>& frustumPlanes,
-                     int viewSlot = 0, int probeFace = 0);
+                     int viewSlot = 0, int probeFace = 0,
+                     const glm::mat4* previousProjView = nullptr, glm::vec2 jitter = {});
     bool EnsureWaterTargetPipeline(VkRenderPass renderPass);
     bool HasPreparedWater(VkCommandBuffer commandBuffer, int viewSlot) const;
     void DrawWaterToTarget(VkCommandBuffer commandBuffer, const glm::mat4& projView,
@@ -58,6 +71,7 @@ private:
 
     World* m_World = nullptr;
     bool m_Initialized = false;
+    ViewStats m_GameViewStats;
 
     // 缓冲
     VkBuffer m_QuadVertexBuffer = VK_NULL_HANDLE;

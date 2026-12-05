@@ -173,6 +173,26 @@ void DriveValidation(){
             click("settings8","settings8");step(18);break;
         case 18:
             check("settings_restored",settings.fxaa==v.originalSettings.fxaa&&settings.bloom==v.originalSettings.bloom&&settings.opacityIndex==v.originalSettings.opacityIndex);
+            if(Rendering::IsRasterFsr2Supported()){
+                settings.resolutionIndex=1;ApplySettings();
+                scrollToSetting(12);step(25);break;
+            }
+            check("fsr2_inactive_on_unsupported_device",!g_SwapChain.IsFsr2Active());
+            step(29);break;
+        case 25:
+            click("settings12","settings12");step(26);break;
+        case 26:
+            if(age<5)break;
+            check("fsr2_setting_activates_temporal_pass",settings.fsr2&&g_SwapChain.IsFsr2Active());
+            check("fsr2_suspends_fxaa",!g_SwapChain.IsPassEnabled("fxaa"));
+            click("settings12","settings12");step(27);break;
+        case 27:
+            if(age<2)break;
+            check("fsr2_setting_restores_fxaa",!settings.fsr2&&!g_SwapChain.IsFsr2Active()&&
+                g_SwapChain.IsPassEnabled("fxaa")==v.originalSettings.fxaa);
+            settings.resolutionIndex=v.originalSettings.resolutionIndex;ApplySettings();
+            step(29);break;
+        case 29:
             check("pause_freezes_character_and_game_clock",Game::GameManager::GetInstance().IsWorldPaused()&&glm::distance(player.motor->GetPosition(),v.pausedFeet)<.0001f&&elapsed==v.pausedElapsed);
             click("settings0","settings0");step(19);break;
         case 19:

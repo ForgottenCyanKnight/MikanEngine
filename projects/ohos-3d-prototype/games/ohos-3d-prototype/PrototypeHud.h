@@ -29,6 +29,7 @@ struct HudState {
     std::vector<glm::vec3> enemyPositions;
     // Exact original settings values; root owns application and persistence.
     bool glassEnabled=true,settingFps=false,bloomEnabled=true,fxaaEnabled=true,wireframe=false;
+    bool fsr2Available=false,fsr2Requested=false,fsr2Active=false;
     float lookSensitivityScale=1,renderScale=1,uiOpacity=.8f,settingsScroll=0,fpsAvgMs=0;
     int shadowQuality=2;
     bool weaponAvailable=true,swordAvailable=true,reloading=false,playerSwimming=false;

@@ -63,7 +63,9 @@
 
 `postprocess/<area>.json` 选择项目专有的源渲染通道，`postprocess.json` 为大厅链入口。`source_lighting.frag` 直接读取原生 G-buffer、真实 CSM 深度数组与级联矩阵，以源 Lambert / GGX / Smith / Schlick、原 irradiance、GGX prefilter 和 BRDF LUT 计算光照；不从已有画面颜色反推阴影。转换的太阳参数采用源实际 shader 的方向 `normalize(.45,1,.55)`、暖色 `(1,.97,.92)` 和亮度 3，原 JSON 快照仍保留旧序列化值。源 `scene_water.frag` 的世界射线重建、水下吸收、菲涅尔、传送门波纹、蓝色存档幕、固定发光球及七颗枪口粒子保留原公式。每个区域的传送门与检查点常量由原场景生成；编辑器和游戏视图用同一场景选择参数。
 
-`WaterNormalMip.bin` 的九级 RGBA8 梯度逐字节写入无损图集，项目 shader 重现 Repeat、双线性和三线性采样，避免运行时重新生成非周期 mip。本项目启用公共 `rgbEmissionBuffer` 渲染配置，在移动端四个 MRT 范围内用 RGBA16F 替代未使用的运动矢量附件，保留原发光 RGB 贴图及 HDR factor；这一配置使用 FXAA，不混用 TAA / motion。源照明以原 shader 的倍率 3 合成 RGB emission，诊断材质与消融边缘也保留其原生标签。
+`WaterNormalMip.bin` 的九级 RGBA8 梯度逐字节写入无损图集，项目 shader 重现 Repeat、双线性和三线性采样，避免运行时重新生成非周期 mip。第四个 MRT 附件存放 `RG16F` 运动向量。源照明用基础色与材质附件的标量自发光合成，沿用倍率 3，诊断材质与消融边缘保留其原生标签。
+
+设置中的「FSR 2」可按渲染比例重建线性 HDR 场景，随后进行泛光和色调映射，UI 仍按输出分辨率绘制。开启时由 FSR 2 提供时域抗锯齿，关闭后恢复 FXAA 设置。FSR 2 默认关闭，设备满足 Vulkan 1.1 和所需存储图像能力时可开启。
 
 HDR 后处理保留源阈值 1 / 软膝 .5、六级 downsample、五级 upsample，最终使用源 AgX（曝光 1.3、bloom 强度 .1）、抖动与 FXAA。AgX / bloom 合成只执行一次，独立 FXAA 读取缓存的 LDR 结果；两者遵从运行时独立开关。项目显式替代引擎基础光照，移动端中间后处理跟随渲染比例，最终输出与 UI 保持屏幕尺寸。
 

@@ -10,6 +10,10 @@ precision highp int;
 
 layout(push_constant) uniform PushConstants {
     mat4 projView;
+    vec4 previousClipX;
+    vec4 previousClipY;
+    vec4 previousClipW;
+    vec2 jitter;
     vec2 facePageOrigin;
 } pc;
 
@@ -25,6 +29,8 @@ layout(location = 4) flat out vec2 outTexScale;
 layout(location = 5) flat out int outFaceIndex;
 layout(location = 6) flat out int outBlockType;
 layout(location = 7) flat out int outTextureIndex;
+layout(location = 8) out vec3 outCurrentClipXYW;
+layout(location = 9) out vec3 outPreviousClipXYW;
 
 void main() {
     uint faceDir = aPackedData & uint(0xFF);
@@ -64,5 +70,10 @@ void main() {
 
     vec3 worldPos = rotatedPos + unpackFaceCenter(aPackedPosition, pc.facePageOrigin);
     outWorldPos = worldPos;
-    gl_Position = pc.projView * vec4(worldPos, 1.0);
+    vec4 world = vec4(worldPos, 1.0);
+    gl_Position = pc.projView * world;
+    outCurrentClipXYW = gl_Position.xyw;
+    outPreviousClipXYW = vec3(dot(pc.previousClipX, world), dot(pc.previousClipY, world),
+                              dot(pc.previousClipW, world));
+    gl_Position.xy += pc.jitter * gl_Position.w;
 }

@@ -1,11 +1,12 @@
 # Core world, text, startup, and composite resources
 data/blocks.csv
-fonts/simhei.ttf
 textures/Blocks.png
 textures/black.png
 textures/white.png
 textures/skybox/EnvironmentMap/snow_field_puresky_1k.hdr
 ui/mikan_engine_splash.png
+ui/voxel_hud_font.png
+ui/voxel_hud_font.OFL.txt
 
 # World geometry, composite, tonemap, and HUD
 shaders/spv/shader-build-plan.txt
@@ -16,6 +17,8 @@ shaders/spv/gbuffer/fullscreen.frag.spv
 shaders/spv/postprocess/water_composite.frag.spv
 shaders/spv/postprocess/tonemap.frag.spv
 shaders/spv/postprocess/tonemap.frag.spv.triangle_debug_display.spv
+shaders/spv/postprocess/fxaa.frag.spv
+shaders/spv/postprocess/fsr2_raster_depth.comp.spv
 shaders/spv/ui/ui2d.vert.spv
 shaders/spv/ui/ui2d.frag.spv
 shaders/spv/ui/ui2d_sdf.frag.spv

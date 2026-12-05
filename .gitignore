@@ -175,6 +175,7 @@ projects/engine-samples/test/log/
 
 # DLSS SDK payload downloaded by tools/initialize_submodules.ps1.
 /dependencies/DLSS/
+/dependencies/arm-neural-graphics-sdk/
 
 # Redundant third-party SDK parts: retain locally, exclude from distribution.
 /dependencies/dxc.zip

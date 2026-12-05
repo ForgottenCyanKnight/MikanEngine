@@ -17,8 +17,8 @@ VkImage g_GameTAAHistory = VK_NULL_HANDLE;
 VkDeviceMemory g_GameTAAHistoryMem = VK_NULL_HANDLE;
 VkImageView g_GameTAAHistoryView = VK_NULL_HANDLE;
 VkSampler g_TAAHistorySampler = VK_NULL_HANDLE;
-uint32_t g_TAAHistoryW = 0, g_TAAHistoryH = 0;
-bool g_TAAHistoryNeedsClear = true;   // 创建后首帧 clear（UNDEFINED 内容 → 0，防 NaN 传染）
+static VkExtent2D s_SceneTaaHistorySize{};
+static VkExtent2D s_GameTaaHistorySize{};
 bool g_SceneTAAHistoryNeedsClear = true;
 bool g_GameTAAHistoryNeedsClear = true;
 
@@ -518,23 +518,37 @@ void CopyCloudHistory(VkCommandBuffer cmd, VkImage cloudImg, VkImage history,
                          0, 0, nullptr, 0, nullptr, 1, &tail);
 }
 
-void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history);   // 前向声明（PrepareTAAHistoryForRead 先使用）
-void EnsureTAAHistoryTexture(uint32_t w, uint32_t h)
+static void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history);
+
+void ReleaseGameTAAHistory()
 {
-    if (g_SceneTAAHistory != VK_NULL_HANDLE && g_TAAHistoryW == w && g_TAAHistoryH == h) return;
-    if (g_SceneTAAHistory != VK_NULL_HANDLE) {
-        vkDestroyImageView(g_Device, g_SceneTAAHistoryView, g_Allocator);
-        vkDestroyImage(g_Device, g_SceneTAAHistory, g_Allocator);
-        vkFreeMemory(g_Device, g_SceneTAAHistoryMem, g_Allocator);
-        vkDestroyImageView(g_Device, g_GameTAAHistoryView, g_Allocator);
-        vkDestroyImage(g_Device, g_GameTAAHistory, g_Allocator);
-        vkFreeMemory(g_Device, g_GameTAAHistoryMem, g_Allocator);
-        g_SceneTAAHistory = g_GameTAAHistory = VK_NULL_HANDLE;
-    }
-    g_TAAHistoryW = w; g_TAAHistoryH = h;
-    g_TAAHistoryNeedsClear = true;
-    g_SceneTAAHistoryNeedsClear = true;
+    DestroyHistoryImage(g_GameTAAHistory, g_GameTAAHistoryMem, g_GameTAAHistoryView);
+    s_GameTaaHistorySize = {};
     g_GameTAAHistoryNeedsClear = true;
+}
+
+void CleanupTAAHistoryTextures()
+{
+    if (!g_Device) return;
+    ReleaseGameTAAHistory();
+    DestroyHistoryImage(g_SceneTAAHistory, g_SceneTAAHistoryMem, g_SceneTAAHistoryView);
+    s_SceneTaaHistorySize = {};
+    g_SceneTAAHistoryNeedsClear = true;
+    if (g_TAAHistorySampler) vkDestroySampler(g_Device, g_TAAHistorySampler, g_Allocator);
+    g_TAAHistorySampler = VK_NULL_HANDLE;
+}
+
+void EnsureTAAHistoryTexture(bool sceneView, uint32_t w, uint32_t h)
+{
+    auto& image = sceneView ? g_SceneTAAHistory : g_GameTAAHistory;
+    auto& memory = sceneView ? g_SceneTAAHistoryMem : g_GameTAAHistoryMem;
+    auto& view = sceneView ? g_SceneTAAHistoryView : g_GameTAAHistoryView;
+    auto& size = sceneView ? s_SceneTaaHistorySize : s_GameTaaHistorySize;
+    auto& needsClear = sceneView ? g_SceneTAAHistoryNeedsClear : g_GameTAAHistoryNeedsClear;
+    if (image && size.width == w && size.height == h) return;
+    DestroyHistoryImage(image, memory, view);
+    size = {w, h};
+    needsClear = true;
     VkImageCreateInfo ii = {};
     ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ii.imageType = VK_IMAGE_TYPE_2D;
@@ -544,33 +558,32 @@ void EnsureTAAHistoryTexture(uint32_t w, uint32_t h)
     ii.arrayLayers = 1;
     ii.samples = VK_SAMPLE_COUNT_1_BIT;
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    for (int i = 0; i < 2; i++) {
-        VkImage* img = i == 0 ? &g_SceneTAAHistory : &g_GameTAAHistory;
-        VkDeviceMemory* mem = i == 0 ? &g_SceneTAAHistoryMem : &g_GameTAAHistoryMem;
-        VkImageView* view = i == 0 ? &g_SceneTAAHistoryView : &g_GameTAAHistoryView;
-        vkCreateImage(g_Device, &ii, g_Allocator, img);
-        VkMemoryRequirements mr;
-        vkGetImageMemoryRequirements(g_Device, *img, &mr);
-        VkMemoryAllocateInfo ai = {};
-        ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        ai.allocationSize = mr.size;
-        ai.memoryTypeIndex = 0;
-        VkPhysicalDeviceMemoryProperties mp;
-        vkGetPhysicalDeviceMemoryProperties(g_PhysicalDevice, &mp);
-        for (uint32_t m = 0; m < mp.memoryTypeCount; m++) {
-            if ((mr.memoryTypeBits & (1u << m)) && (mp.memoryTypes[m].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) { ai.memoryTypeIndex = m; break; }
-        }
-        vkAllocateMemory(g_Device, &ai, g_Allocator, mem);
-        vkBindImageMemory(g_Device, *img, *mem, 0);
-        VkImageViewCreateInfo vi = {};
-        vi.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        vi.image = *img;
-        vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        vi.format = VK_FORMAT_R16G16B16A16_SFLOAT;
-        vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-        vkCreateImageView(g_Device, &vi, g_Allocator, view);
+    if (vkCreateImage(g_Device, &ii, g_Allocator, &image) != VK_SUCCESS) return;
+    VkMemoryRequirements requirements{};
+    vkGetImageMemoryRequirements(g_Device, image, &requirements);
+    VkPhysicalDeviceMemoryProperties properties{};
+    vkGetPhysicalDeviceMemoryProperties(g_PhysicalDevice, &properties);
+    uint32_t memoryType = 0;
+    for (; memoryType < properties.memoryTypeCount; ++memoryType) {
+        if ((requirements.memoryTypeBits & (1u << memoryType)) &&
+            (properties.memoryTypes[memoryType].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) break;
+    }
+    VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    allocation.allocationSize = requirements.size;
+    allocation.memoryTypeIndex = memoryType;
+    VkImageViewCreateInfo imageView{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    imageView.image = image;
+    imageView.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    imageView.format = ii.format;
+    imageView.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    if (memoryType == properties.memoryTypeCount ||
+        vkAllocateMemory(g_Device, &allocation, g_Allocator, &memory) != VK_SUCCESS ||
+        vkBindImageMemory(g_Device, image, memory, 0) != VK_SUCCESS ||
+        vkCreateImageView(g_Device, &imageView, g_Allocator, &view) != VK_SUCCESS) {
+        DestroyHistoryImage(image, memory, view);
+        return;
     }
     if (g_TAAHistorySampler == VK_NULL_HANDLE) {
         VkSamplerCreateInfo si = {};
@@ -608,6 +621,7 @@ void PrepareTAAHistoryForRead(VkCommandBuffer cmd, VkImage history, VkImage prev
         vkCmdClearColorImage(cmd, history, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &cc, 1, &rng);
         needsClear = false;
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
@@ -617,22 +631,10 @@ void PrepareTAAHistoryForRead(VkCommandBuffer cmd, VkImage history, VkImage prev
     }
 }
 
-void PrepareTAAHistoryForRead(VkCommandBuffer cmd, VkImage history, VkImage prevTaaOutput)
+static void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history)
 {
-    PrepareTAAHistoryForRead(cmd, history, prevTaaOutput, g_TAAHistoryNeedsClear);
-}
-
-// 链后：taa pass 输出 → 历史（下帧累积用）
-void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history)
-{
-    // [TAA-DIAG] 首 3 次打印链路状态；使用 LOGI 以便 Android logcat 能看到句柄是否有效。
-    static int s_taaDiag = 0;
-    if (s_taaDiag < 3) {
-        s_taaDiag++;
-        LOGI("[TAA-DIAG] CopyTAAHistory taaImg=%p history=%p (w=%u h=%u needsClear=%d)",
-            (void*)taaImg, (void*)history, g_TAAHistoryW, g_TAAHistoryH, g_TAAHistoryNeedsClear ? 1 : 0);
-    }
     if (!taaImg || !history) return;
+    const auto size = history == g_SceneTAAHistory ? s_SceneTaaHistorySize : s_GameTaaHistorySize;
     VkImageMemoryBarrier bs[2] = {};
     bs[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     bs[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -640,7 +642,7 @@ void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history)
     bs[0].srcQueueFamilyIndex = bs[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     bs[0].image = taaImg;
     bs[0].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-    bs[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    bs[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
     bs[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     bs[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
     bs[1].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -650,11 +652,12 @@ void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history)
     bs[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     bs[1].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
     bs[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, bs);
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, bs);
     VkImageCopy region = {};
     region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
     region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
-    region.extent = { g_TAAHistoryW, g_TAAHistoryH, 1 };
+    region.extent = {size.width, size.height, 1};
     vkCmdCopyImage(cmd, taaImg, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, history, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     // 两张图都恢复为 SHADER_READ_ONLY：history 供下一帧 TAA 采样，taaImg
     // 作为链中的中间附件在下一帧仍会被同一个 pass 复用，不能残留 TRANSFER_SRC 布局。

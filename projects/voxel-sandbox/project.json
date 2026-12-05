@@ -5,6 +5,9 @@
   "game": "",
   "resourceRoot": ".",
   "codeRoot": "games",
+  "runtimeSettingsOverlay": true,
+  "nativeDependencies": { "fsr2": true, "nss": true },
+  "android": { "assetPack": { "enabled": true, "encrypted": true } },
   "editorPostProcessChain": "postprocess_raster.json",
   "assets": [
     "scenes/main.json",

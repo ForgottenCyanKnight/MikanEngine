@@ -59,7 +59,7 @@ jobs:
           git submodule update --init --depth 1 -- \
             dependencies/JoltPhysics dependencies/glm dependencies/box2d \
             dependencies/FastNoiseLite dependencies/SDL3 dependencies/SDL3_image \
-            dependencies/vulkan dependencies/meshoptimizer dependencies/zlib
+            dependencies/vulkan dependencies/meshoptimizer dependencies/zlib dependencies/FidelityFX-FSR2
 
       - name: Fetch example and required Android LFS resources
         run: |

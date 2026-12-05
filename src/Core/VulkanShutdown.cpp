@@ -15,6 +15,7 @@
 #include "Core/VulkanContext.h"
 #include "Core/VulkanFrameLoop.h"
 #include "Core/VulkanGpuProfiler.h"
+#include "Core/VulkanPostProcessHistory.h"
 #include "Core/VulkanRuntimeResources.h"
 #include "DescriptorSetCache.h"
 #include "Rendering/CloudNoise3D.h"
@@ -32,6 +33,7 @@ void CleanupVulkan()
     }
     ResetFrameLoopSynchronizationState();
     CleanupParticleResources();
+    CleanupTAAHistoryTextures();
     if (!g_Standalone2DRuntime) {
         GetCloudNoise3D().Cleanup();
         DescriptorSetCache::GetInstance().Cleanup();

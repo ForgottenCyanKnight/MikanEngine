@@ -1,5 +1,6 @@
 #include "Core/AssetIO.h"
 #include "Rendering/PostProcessChain.h"
+#include "World/WorldGlobals.h"
 #include <json.hpp>
 #include <cmath>
 #include "Core/EngineGlobal.h"
@@ -278,7 +279,7 @@ VkImage PostProcessChain::GetPassOutputImage(const std::string& passName) const
 VkImageView PostProcessChain::GetPassOutputView(const std::string& passName) const
 {
     for (const auto& rt : m_Runtime) {
-        if (rt.passIndex < m_Passes.size() && m_Passes[rt.passIndex].name == passName) return rt.view;
+        if (rt.passIndex < m_Passes.size() && m_Passes[rt.passIndex].name == passName) return rt.ReadView();
     }
     return VK_NULL_HANDLE;
 }
@@ -286,7 +287,7 @@ VkImageView PostProcessChain::GetPassOutputView(const std::string& passName) con
 bool PostProcessChain::IsPassEnabled(const std::string& name) const
 {
     for (const auto& def : m_Passes) {
-        if (def.name == name) return def.enabled;
+        if (def.name == name) return IsPassActive(def);
     }
     return false;
 }
@@ -322,7 +323,7 @@ bool PostProcessChain::IsGroupEnabled(const std::string& group) const
 {
     // 组内任一 pass 启用即视为组开启（bloom 这类同开同关的组不会出现半开状态）
     for (const auto& def : m_Passes) {
-        if (def.group == group && def.enabled) return true;
+        if (def.group == group && IsPassActive(def)) return true;
     }
     return false;
 }
@@ -380,7 +381,7 @@ int PostProcessChain::GetEnabledPassCount() const
 {
     int count = 0;
     for (const auto& def : m_Passes) {
-        if (def.enabled) ++count;
+        if (IsPassActive(def)) ++count;
     }
     return count;
 }
@@ -620,14 +621,63 @@ bool PostProcessChain::LoadFromJson(const std::string& path, bool preserveRuntim
     return !m_Passes.empty();
 }
 
+void PostProcessChain::ConfigureUpscaler(bool fsr2, bool nss, VkExtent2D renderSize, VkExtent2D outputSize)
+{
+    m_Fsr2Requested = fsr2;
+    m_NssRequested = nss;
+    m_UpscalerRenderSize = renderSize;
+    m_UpscalerOutputSize = outputSize;
+}
+
+glm::vec2 PostProcessChain::UpscalerJitter(uint32_t index) const
+{
+    if (m_Nss) return m_Nss->Jitter(index);
+    return m_Fsr2 ? m_Fsr2->Jitter(index) : glm::vec2(0.0f);
+}
+
+void PostProcessChain::ResetUpscalerHistory()
+{
+    if (m_Nss) m_Nss->ResetHistory();
+    if (m_Fsr2) m_Fsr2->ResetHistory();
+}
+
 bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRenderPass finalRenderPass)
 {
     LOGD("[PostProcessChain] Build begin");
     Cleanup();
-    if (m_Passes.empty()) return false;
+    if (m_Passes.empty() || GetEnabledPassCount() == 0) return false;
+    auto temporalPass = m_Passes.end();
+    const auto findUpscaler = [&](std::string_view shader) {
+        const auto pass = std::find_if(m_Passes.begin(), m_Passes.end(), [&](const PassDef& def) {
+            return def.enabled && def.shader == shader;
+        });
+        if (pass == m_Passes.begin() || pass == m_Passes.end()) return m_Passes.end();
+        const bool hasOutput = std::any_of(pass + 1, m_Passes.end(), [](const PassDef& def) {
+            return def.enabled && def.shader != "builtin:fsr2" && def.shader != "builtin:nss";
+        });
+        return hasOutput ? pass : m_Passes.end();
+    };
+    if (m_NssRequested) {
+        temporalPass = findUpscaler("builtin:nss");
+        if (temporalPass != m_Passes.end()) {
+            auto upscaler = std::make_unique<Rendering::NssRaster>();
+            if (upscaler->Init(m_UpscalerRenderSize)) m_Nss = std::move(upscaler);
+        }
+    }
+    if (m_Fsr2Requested && !m_Nss) {
+        temporalPass = findUpscaler("builtin:fsr2");
+        if (temporalPass != m_Passes.end()) {
+            auto upscaler = std::make_unique<Rendering::Fsr2Raster>();
+            if (upscaler->Init(m_UpscalerRenderSize, m_UpscalerOutputSize)) m_Fsr2 = std::move(upscaler);
+        }
+    }
+    if (IsTemporalUpscalerActive()) {
+        workingWidth = m_UpscalerRenderSize.width;
+        workingHeight = m_UpscalerRenderSize.height;
+    }
     // Explicit file inputs are loaded before command recording consumes them.
     // Cache by resolved path so projects with equal asset names do not collide.
-    for (const auto& pass : m_Passes) if (pass.enabled) for (const auto& input : pass.inputs) {
+    for (const auto& pass : m_Passes) if (IsPassActive(pass)) for (const auto& input : pass.inputs) {
         if (input.source.rfind("texture:", 0) != 0) continue;
         const auto path=ProjectManager::GetInstance().ResolveAssetPath(input.source.substr(8));
         const auto name="postprocess:"+path;
@@ -649,21 +699,25 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
         rt.passIndex = i;   // 不复制 PassDef（本环境 string/vector 拷贝入 PassRuntime 崩溃，已定位）
         const PassDef& def = m_Passes[i];
 
-        if (!def.enabled) continue;
+        if (!IsPassActive(def)) continue;
+        if (def.shader == "builtin:fsr2" || def.shader == "builtin:nss") continue;
 
         // 末 pass 判定：最后一个启用的 pass 用 finalRenderPass（显示附件）——enable=false 的尾部 pass 不影响
         if (def.parameterCount>3) rt.quad.SetStaticParameters(def.parameters+3,def.parameterCount-3);
         bool isLast = true;
         for (size_t j = i + 1; j < n; j++) {
-            if (m_Passes[j].enabled) { isLast = false; break; }
+            if (IsPassActive(m_Passes[j])) { isLast = false; break; }
         }
 
         if (!isLast) {
             // 中间附件（per-pass format：默认 R16G16B16A16_SFLOAT 线性 HDR；LDR 效果 pass 可在 JSON 声明 r8 等省带宽）
             const VkFormat outFmt = def.outputFormat;
             rt.usesFinalTarget = false;
-            rt.width = (uint32_t)glm::max(1, (int)(workingWidth * def.scale));
-            rt.height = (uint32_t)glm::max(1, (int)(workingHeight * def.scale));
+            const bool afterUpscaler = IsTemporalUpscalerActive() && m_Passes.begin() + i > temporalPass;
+            const uint32_t width = afterUpscaler ? m_UpscalerOutputSize.width : workingWidth;
+            const uint32_t height = afterUpscaler ? m_UpscalerOutputSize.height : workingHeight;
+            rt.width = (uint32_t)glm::max(1, (int)(width * def.scale));
+            rt.height = (uint32_t)glm::max(1, (int)(height * def.scale));
             const uint32_t pw = rt.width;
             const uint32_t ph = rt.height;
             VkImageCreateInfo imageInfo = {};
@@ -797,6 +851,9 @@ void PostProcessChain::Cleanup()
         rt = PassRuntime{};
     }
     m_Runtime.clear();
+    m_Fsr2.reset();
+    m_Nss.reset();
+    m_UpscalerScenePath.clear();
     m_FinalRenderPass = VK_NULL_HANDLE;
     m_Built = false;
 }
@@ -841,9 +898,9 @@ bool PostProcessChain::ResolveSource(const PassInput& in, const ExternalInputs& 
         // pass 的旧/空附件当作输入，否则切换后会出现一帧黑图或残留内容。
         for (size_t p = currentPassIndex; p > 0; --p) {
             const PassRuntime& prev = m_Runtime[p - 1];
-            if (prev.passIndex >= m_Passes.size() || !m_Passes[prev.passIndex].enabled) continue;
-            if (prev.view != VK_NULL_HANDLE) {
-                out.view = prev.view;
+            if (prev.passIndex >= m_Passes.size() || !IsPassActive(m_Passes[prev.passIndex])) continue;
+            if (prev.ReadView() != VK_NULL_HANDLE) {
+                out.view = prev.ReadView();
                 out.sampler = SamplerFor(in);
                 return true;
             }
@@ -1079,9 +1136,9 @@ bool PostProcessChain::ResolveSource(const PassInput& in, const ExternalInputs& 
         if (anchor != SIZE_MAX) {
             for (size_t p = anchor + 1; p > 0; --p) {
                 const PassRuntime& prev = m_Runtime[p - 1];
-                if (prev.passIndex >= m_Passes.size() || !m_Passes[prev.passIndex].enabled) continue;
-                if (prev.view != VK_NULL_HANDLE) {
-                    out.view = prev.view;
+                if (prev.passIndex >= m_Passes.size() || !IsPassActive(m_Passes[prev.passIndex])) continue;
+                if (prev.ReadView() != VK_NULL_HANDLE) {
+                    out.view = prev.ReadView();
                     out.sampler = SamplerFor(in);
                     return true;
                 }
@@ -1128,7 +1185,7 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
 
     bool usesCloudNoise = false;
     for (const PassDef& pass : m_Passes) {
-        if (!pass.enabled) continue;
+        if (!IsPassActive(pass)) continue;
         for (const PassInput& input : pass.inputs) {
             if (input.source == "cloud_noise" ||
                 input.source == "cloud_base_shape" ||
@@ -1144,11 +1201,32 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
     }
     if (usesCloudNoise) EnsureCloudNoise();
 
+    Rendering::Fsr2Raster::Image litFrame;
+    VkExtent2D litFrameSize{};
     for (size_t i = 0; i < m_Runtime.size(); i++) {
         PassRuntime& rt = m_Runtime[i];
         const PassDef& def = m_Passes[rt.passIndex];
 
-        if (!def.enabled) continue;
+        if (!IsPassActive(def)) continue;
+        if (def.shader == "builtin:fsr2" || def.shader == "builtin:nss") {
+            rt.sampledView = VK_NULL_HANDLE;
+            if (litFrameSize.width == m_UpscalerRenderSize.width &&
+                litFrameSize.height == m_UpscalerRenderSize.height && ext.gbufferMotionImage) {
+                const bool nss = def.shader == "builtin:nss";
+                Core::VulkanGpuScope timing(cmd, nss ? "pp.nss" : "pp.fsr2");
+                const auto scenePath = ProjectManager::GetInstance().GetActiveScenePath();
+                const Rendering::Fsr2Raster::Frame frame{litFrame, ext.depthView,
+                    {ext.gbufferMotionImage, ext.gbufferMotionView, VK_FORMAT_R16G16_SFLOAT},
+                    ext.cameraUBO.view, ext.cameraUBO.proj, ext.rasterJitter,
+                    scenePath != m_UpscalerScenePath, GetGameGraphicsOverrides().fsr2Sharpening};
+                // The HDR input already contains the scene radiance scaling.
+                const auto result = nss ? m_Nss->Record(cmd, frame, 1.0f)
+                                        : m_Fsr2->Record(cmd, frame);
+                rt.sampledView = result.view;
+                m_UpscalerScenePath = scenePath;
+            }
+            continue;
+        }
 
         // 1) 输入 barrier：本 pass 的所有输入（外部源 + 前方 pass 输出）从写入转片元采样可见
         //    已知输入 image 的来源：
@@ -1164,7 +1242,7 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
                 std::string target = in.source.substr(5);
                 for (PassRuntime& prev : m_Runtime) {
                     if (prev.passIndex < m_Passes.size() &&
-                        m_Passes[prev.passIndex].enabled &&
+                        IsPassActive(m_Passes[prev.passIndex]) &&
                         m_Passes[prev.passIndex].name == target &&
                         prev.image != VK_NULL_HANDLE) {
                         barrierImages.push_back(prev.image);
@@ -1260,6 +1338,16 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
             passPush.frameInfo.y = static_cast<float>(pw);
             passPush.frameInfo.z = static_cast<float>(ph);
         }
+        if (def.name == "taa" && passPush.parameters[0].x > 0.5f) {
+            passPush.parameters[0].y = 0.5f * ext.rasterJitter.x;
+            passPush.parameters[0].z = 0.5f * ext.rasterJitter.y;
+        }
+        if (def.shader == "water_composite.frag.spv") {
+            const bool voxelTaa = g_World && IsPassEnabled("taa");
+            const glm::vec2 jitter = IsTemporalUpscalerActive() || voxelTaa ? ext.rasterJitter : glm::vec2(0.0f);
+            passPush.frameInfo.y = jitter.x;
+            passPush.frameInfo.z = jitter.y;
+        }
         rt.quad.Render(cmd, (int)pw, (int)ph, &passPush);
         vkCmdEndRenderPass(cmd);
 
@@ -1269,12 +1357,16 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
         if (m_PassHook && def.name == m_HookAfterPass && rt.image != VK_NULL_HANDLE && rt.view != VK_NULL_HANDLE) {
             m_PassHook(cmd, rt.view, rt.image);
         }
+        if (IsTemporalUpscalerActive()) {
+            litFrame = {rt.image, rt.view, def.outputFormat};
+            litFrameSize = {pw, ph};
+        }
     }
 }
 
 bool PostProcessChain::UsesInput(std::string_view source) const
 {
-    for (const auto& pass : m_Passes) if (pass.enabled)
+    for (const auto& pass : m_Passes) if (IsPassActive(pass))
         for (const auto& input : pass.inputs) if (input.source == source) return true;
     return false;
 }

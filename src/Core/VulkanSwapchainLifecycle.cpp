@@ -54,8 +54,8 @@ void InitViewportRenderTargets(int viewportWidth, int viewportHeight)
     int gameHeight = ScaleGameRenderDimension(viewportHeight);
 #ifdef __ANDROID__
     if (EngineAssets::IsAndroidVoxelPrototype() && window.Width > 0 && window.Height > 0) {
-        gameWidth = window.Width;
-        gameHeight = window.Height;
+        gameWidth = ScaleGameRenderDimension(window.Width);
+        gameHeight = ScaleGameRenderDimension(window.Height);
     }
 #endif
     g_SceneRenderTarget.Init(viewportWidth, viewportHeight, true);
@@ -108,7 +108,10 @@ void RecreateSwapChain(int width, int height)
 #endif
     int gameWidth = ScaleGameRenderDimension(targetWidth), gameHeight = ScaleGameRenderDimension(targetHeight);
 #ifdef __ANDROID__
-    if (EngineAssets::IsAndroidVoxelPrototype()) { gameWidth = width; gameHeight = height; }
+    if (EngineAssets::IsAndroidVoxelPrototype()) {
+        gameWidth = ScaleGameRenderDimension(width);
+        gameHeight = ScaleGameRenderDimension(height);
+    }
 #endif
     const bool viewportChanged =
         ViewportResolution::NeedsRebuild(g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight(), targetWidth, targetHeight) ||
@@ -181,19 +184,7 @@ void RecreateSwapChain(int width, int height)
     g_GameCMAA2.Cleanup();
     g_SwapCMAA2.Cleanup();
     CleanupAOAndSSGIHistoryTextures();
-    if (g_SceneTAAHistory) {
-        vkDestroyImageView(g_Device, g_SceneTAAHistoryView, g_Allocator);
-        vkDestroyImage(g_Device, g_SceneTAAHistory, g_Allocator);
-        vkFreeMemory(g_Device, g_SceneTAAHistoryMem, g_Allocator);
-        vkDestroyImageView(g_Device, g_GameTAAHistoryView, g_Allocator);
-        vkDestroyImage(g_Device, g_GameTAAHistory, g_Allocator);
-        vkFreeMemory(g_Device, g_GameTAAHistoryMem, g_Allocator);
-        g_SceneTAAHistory = g_GameTAAHistory = VK_NULL_HANDLE;
-    }
-    if (g_TAAHistorySampler) {
-        vkDestroySampler(g_Device, g_TAAHistorySampler, g_Allocator);
-        g_TAAHistorySampler = VK_NULL_HANDLE;
-    }
+    CleanupTAAHistoryTextures();
     g_GameCompositeQuad.Cleanup();
     g_SceneChain.Cleanup();
     g_GameChain.Cleanup();

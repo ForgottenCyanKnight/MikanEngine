@@ -196,7 +196,8 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
 
                 if (entityIdx < group.animationRenderers.size()) {
                     ModelRendererDetail::ApplySharedBonePalette(
-                        ved.instanceData, group.animationRenderers[entityIdx]);
+                        ved.instanceData, group.animationRenderers[entityIdx],
+                        !sceneRenderer.m_SuppressViewHistory);
                 }
                 Rendering::ApplyModelVisualEffects(ved.instanceData,
                     entityData->hasMaterial ? &entityData->material : nullptr);
@@ -309,7 +310,8 @@ void SceneGeometryPass::Render(SceneRenderer& sceneRenderer, RenderFrameContext&
 
                 if (entityIdx < group.animationRenderers.size()) {
                     ModelRendererDetail::ApplySharedBonePalette(
-                        data, group.animationRenderers[entityIdx]);
+                        data, group.animationRenderers[entityIdx],
+                        !sceneRenderer.m_SuppressViewHistory);
                 }
                 Rendering::ApplyModelVisualEffects(data,
                     entityData->hasMaterial ? &entityData->material : nullptr);

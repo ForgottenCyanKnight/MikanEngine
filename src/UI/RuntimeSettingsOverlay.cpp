@@ -1,18 +1,28 @@
 #include "UI/RuntimeSettingsOverlay.h"
 
+#include "Core/EngineAssets.h"
 #include "Core/InputGlobals.h"
+#include "Core/ProjectManager.h"
 #include "Core/RenderGlobals.h"
+#include "Core/RuntimeDiagnostics.h"
+#include "Core/Utf8.h"
 #include "Core/VulkanContext.h"
 #include "Core/VulkanManager.h"
+#include "Core/VulkanPostProcessChains.h"
 #include "Rendering/PostProcessChain.h"
 #include "Rendering/Renderer2D.h"
+#include "Rendering/RenderTarget.h"
 #include "Rendering/TextRenderer.h"
 #include "Rendering/RayTracing/RayTracingQualityOptions.h"
+#include "World/WorldGlobals.h"
+#include "World/WorldRenderer.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <span>
 #include <string>
 
 namespace UI {
@@ -33,6 +43,81 @@ constexpr float kRowGap = 10.0f;
 constexpr float kContentTop = 92.0f;
 constexpr float kContentBottomPadding = 24.0f;
 constexpr float kScrollDragThreshold = 10.0f;
+constexpr float kVoxelRowHeight = 43.0f;
+constexpr float kVoxelRowGap = 5.0f;
+constexpr float kVoxelContentTop = 70.0f;
+constexpr std::array kVoxelScales{1.0f, 0.75f, 0.5f, 0.25f};
+constexpr std::array kVoxelScaleLabels{"100%", "75%", "50%", "25%"};
+constexpr std::array kVoxelAaLabels{"无 AA", "FXAA", "FSR 2", "NSS"};
+constexpr std::array kVoxelDistances{12, 18, 32};
+constexpr std::array kVoxelDistanceLabels{"12 区块", "18 区块", "32 区块"};
+constexpr std::array kVoxelToggleLabels{"关闭", "开启"};
+enum VoxelRow { VoxelAA, VoxelResolution, VoxelDistance, VoxelSharpen, VoxelDiagnostics };
+struct VoxelSetting {
+    const char* label;
+    std::span<const char* const> options;
+};
+constexpr VoxelSetting kVoxelSettings[] = {
+    {"抗锯齿", kVoxelAaLabels}, {"渲染比例", kVoxelScaleLabels}, {"区块视距", kVoxelDistanceLabels},
+    {"FSR 2 锐化", kVoxelToggleLabels}, {"性能面板", kVoxelToggleLabels},
+};
+
+constexpr auto kVoxelFontName = "voxel_hud_font";
+constexpr auto kVoxelFontPath = "ui/voxel_hud_font.png";
+constexpr glm::vec2 kVoxelFontAtlasSize(448, 252);
+constexpr float kVoxelFontCell = 28.0f;
+// Atlas cells 0-94 are printable ASCII. The remaining cells use this order.
+constexpr std::u32string_view kVoxelChineseGlyphs =
+    U"不使例关制前化区启围图块备开当形性抗持控支无未板染比流渲用置能范视设距送锐锯闭面齿，";
+
+float VoxelAdvance(uint32_t codepoint)
+{
+    return codepoint < 128 ? 14.0f : 24.0f;
+}
+
+float MeasureVoxelText(std::string_view text, float size)
+{
+    float width = 0.0f;
+    for (uint32_t cp : Core::DecodeUtf8(text)) width += VoxelAdvance(cp);
+    return width * size / 24.0f;
+}
+
+void DrawVoxelText(Renderer2D& renderer, std::string_view text, float x, float top,
+                   float size, const glm::vec4& color, int layer)
+{
+    const auto texture = renderer.GetTexture(kVoxelFontName);
+    if (!texture || texture == renderer.GetWhiteTexture()) return;
+    const float scale = size / 24.0f;
+    for (uint32_t cp : Core::DecodeUtf8(text)) {
+        const auto chinese = kVoxelChineseGlyphs.find(char32_t(cp));
+        const size_t glyph = cp >= 32 && cp <= 126 ? cp - 32 :
+            chinese == std::u32string_view::npos ? '?' - 32 : 95 + chinese;
+        if (cp != ' ') {
+            const glm::vec2 cell = kVoxelFontCell * glm::vec2(glyph % 16, glyph / 16);
+            const glm::vec2 start = cell / kVoxelFontAtlasSize;
+            const glm::vec2 end = (cell + kVoxelFontCell) / kVoxelFontAtlasSize;
+            renderer.DrawSprite({x - 2.0f * scale, top}, glm::vec2(kVoxelFontCell * scale), texture,
+                                {start.x, 1.0f - end.y}, {end.x, 1.0f - start.y}, color, layer);
+        }
+        x += VoxelAdvance(cp) * scale;
+    }
+}
+
+bool UsesVoxelSettings()
+{
+    return EngineAssets::IsAndroidVoxelPrototype() || (g_EnableVoxelWorld && g_World);
+}
+
+glm::vec2 MousePositionInOverlay(glm::vec2 position, SDL_WindowID id, int width, int height)
+{
+    int windowWidth = 0, windowHeight = 0;
+    if (auto* window = SDL_GetWindowFromID(id);
+        window && SDL_GetWindowSize(window, &windowWidth, &windowHeight) &&
+        windowWidth > 0 && windowHeight > 0) {
+        position *= glm::vec2(float(width) / windowWidth, float(height) / windowHeight);
+    }
+    return position;
+}
 
 float RightSafeMargin(float width, float height)
 {
@@ -83,12 +168,14 @@ glm::vec4 ApplyUIOpacity(glm::vec4 color)
 void DrawText(Renderer2D& renderer, const std::string& text, float x, float top,
               float size, const glm::vec4& color, int layer)
 {
-    (void)renderer;
+    if (UsesVoxelSettings()) {
+        DrawVoxelText(renderer, text, x, top, size, ApplyUIOpacity(color), layer);
+        return;
+    }
     TextRenderer& textRenderer = TextRenderer::GetInstance();
     if (!textRenderer.IsReady()) return;
-    // TextRenderer 的 y 是 baseline；RuntimeSettingsOverlay 的布局 y 是顶部坐标。
-    textRenderer.DrawStringMsdf(text, x, top + size * 0.82f, size,
-                                ApplyUIOpacity(color), layer);
+    const float baseline = top + size * 0.82f;
+    textRenderer.DrawStringMsdf(text, x, baseline, size, ApplyUIOpacity(color), layer);
 }
 
 } // namespace
@@ -97,6 +184,12 @@ RuntimeSettingsOverlay& RuntimeSettingsOverlay::GetInstance()
 {
     static RuntimeSettingsOverlay instance;
     return instance;
+}
+
+bool RuntimeSettingsOverlay::IsEnabledForGame()
+{
+    return EngineAssets::IsAndroidVoxelPrototype() ||
+           ProjectManager::GetInstance().GetManifest().runtimeSettingsOverlay;
 }
 
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::GearRect() const
@@ -112,6 +205,12 @@ RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::GearRect() const
 
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::PanelRect() const
 {
+    if (UsesVoxelSettings()) {
+        const float scale = VoxelScale();
+        const float width = 592.0f * scale;
+        const float height = 316.0f * scale;
+        return {(m_Width - width) * 0.5f, (m_Height - height) * 0.5f, width, height};
+    }
     const float width = std::min(kPanelMaxWidth,
                                  std::max(320.0f, static_cast<float>(m_Width) - 2.0f * kScreenMargin));
     const float height = std::min(kPanelMaxHeight,
@@ -126,6 +225,11 @@ RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::PanelRect() const
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::ContentRect() const
 {
     const Rect panel = PanelRect();
+    if (UsesVoxelSettings()) {
+        const float scale = VoxelScale();
+        return {panel.x + 16 * scale, panel.y + kVoxelContentTop * scale,
+                panel.w - 32 * scale, panel.h - (kVoxelContentTop + 8) * scale};
+    }
     return Rect{
         panel.x + 20.0f,
         panel.y + kContentTop - 8.0f,
@@ -135,6 +239,7 @@ RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::ContentRect() const
 
 float RuntimeSettingsOverlay::MaxScrollOffset() const
 {
+    if (UsesVoxelSettings()) return 0.0f;
     const Rect panel = PanelRect();
     const float contentHeight = static_cast<float>(kRowCount) * kRowHeight +
                                 static_cast<float>(kRowCount - 1) * kRowGap;
@@ -151,18 +256,210 @@ void RuntimeSettingsOverlay::ScrollBy(float delta)
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::CloseRect() const
 {
     const Rect panel = PanelRect();
+    if (UsesVoxelSettings()) {
+        const float scale = VoxelScale();
+        return {panel.x + panel.w - 113 * scale, panel.y + 16 * scale, 96 * scale, 42 * scale};
+    }
     return Rect{panel.x + panel.w - 126.0f, panel.y + 22.0f, 96.0f, 42.0f};
 }
 
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::RowRect(int row) const
 {
     const Rect panel = PanelRect();
+    if (UsesVoxelSettings()) {
+        const float scale = VoxelScale();
+        return {panel.x + 16 * scale, panel.y + (kVoxelContentTop + row * (kVoxelRowHeight + kVoxelRowGap)) * scale,
+                panel.w - 32 * scale, kVoxelRowHeight * scale};
+    }
     return Rect{
         panel.x + 28.0f,
         panel.y + kContentTop - m_ScrollOffset +
             static_cast<float>(row) * (kRowHeight + kRowGap),
         panel.w - 56.0f,
         kRowHeight};
+}
+
+float RuntimeSettingsOverlay::VoxelScale() const
+{
+    return std::min({m_Width / 640.0f, m_Height / 360.0f, 2.5f});
+}
+
+RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::VoxelOptionRect(int row, int option, int count) const
+{
+    const Rect bounds = RowRect(row);
+    const float scale = VoxelScale();
+    const float gap = 6.0f * scale;
+    const float width = (bounds.w - 145.0f * scale - (count - 1) * gap) / count;
+    return {bounds.x + 137.0f * scale + option * (width + gap), bounds.y + 2.0f * scale,
+            width, bounds.h - 4.0f * scale};
+}
+
+void RuntimeSettingsOverlay::RenderVoxelOptions(Renderer2D& renderer) const
+{
+    const auto& graphics = GetGameGraphicsOverrides();
+    const int activeAa = ActivePassEnabled("fsr2") ? 2 : ActivePassEnabled("nss") ? 3 :
+                         ActivePassEnabled("fxaa") ? 1 : 0;
+    const bool fsrAvailable = Rendering::IsRasterFsr2Supported();
+    const bool nssAvailable = Rendering::IsRasterNssSupported();
+    const float scale = VoxelScale();
+    const int distance = graphics.voxelViewDistanceChunks > 0 ? graphics.voxelViewDistanceChunks
+        : g_World ? g_World->renderRadius : kVoxelDistances.front();
+    for (int row = 0; row < int(std::size(kVoxelSettings)); ++row) {
+        const auto& setting = kVoxelSettings[row];
+        const Rect bounds = RowRect(row);
+        renderer.DrawRect({bounds.x, bounds.y}, {bounds.w, bounds.h}, ApplyUIOpacity(kRowColor), 204);
+        DrawText(renderer, setting.label, bounds.x + 12.0f * scale, bounds.y + 10.0f * scale,
+                 20.0f * scale, kTextPrimary, 205);
+        const int count = int(setting.options.size());
+        for (int option = 0; option < count; ++option) {
+            const Rect button = VoxelOptionRect(row, option, count);
+            bool selected = false;
+            switch (row) {
+            case VoxelAA: selected = option == activeAa; break;
+            case VoxelResolution: selected = std::abs(graphics.renderScale - kVoxelScales[option]) < 0.01f; break;
+            case VoxelDistance: selected = distance == kVoxelDistances[option]; break;
+            case VoxelSharpen: selected = graphics.fsr2Sharpening == (option != 0); break;
+            case VoxelDiagnostics: selected = m_VoxelDiagnostics == (option != 0); break;
+            }
+            const bool unavailable = (row == VoxelAA && option == 2 && !fsrAvailable) ||
+                                     (row == VoxelAA && option == 3 && !nssAvailable) ||
+                                     (row == VoxelResolution && activeAa == 3 && option != 2) ||
+                                     (row == VoxelSharpen && activeAa != 2);
+            const glm::vec4 color = selected ? glm::vec4(0.20f, 0.44f, 0.35f, 0.98f)
+                                              : glm::vec4(0.19f, 0.20f, 0.22f, 0.94f);
+            renderer.DrawRect({button.x, button.y}, {button.w, button.h}, ApplyUIOpacity(color), 206);
+            const char* label = setting.options[option];
+            const float fontSize = 18.0f * scale;
+            const float textWidth = MeasureVoxelText(label, fontSize);
+            DrawText(renderer, label, button.x + (button.w - textWidth) * 0.5f, button.y + 8.0f * scale,
+                     fontSize, unavailable ? glm::vec4(0.52f, 0.54f, 0.57f, 1.0f) : kTextPrimary, 207);
+        }
+    }
+}
+
+void RuntimeSettingsOverlay::RenderVoxelDiagnostics(Renderer2D& renderer) const
+{
+    const float scale = VoxelScale();
+    glm::vec2 origin(12.0f * scale);
+    if (auto* window = SDL_GetKeyboardFocus()) {
+        SDL_Rect safe{};
+        int width = 0, height = 0;
+        if (SDL_GetWindowSafeArea(window, &safe) && SDL_GetWindowSize(window, &width, &height) &&
+            width > 0 && height > 0) {
+            origin += glm::vec2(safe.x * float(m_Width) / width, safe.y * float(m_Height) / height);
+        }
+    }
+    constexpr int layer = 198;
+    if (!m_VoxelDiagnostics) {
+        if (g_ShowFPS && g_FPS > 0.0f) {
+            char fps[24];
+            std::snprintf(fps, sizeof(fps), "%.0f FPS", g_FPS);
+            DrawVoxelText(renderer, fps, origin.x + scale, origin.y + scale, 16 * scale,
+                          {0, 0, 0, 0.9f}, layer - 1);
+            DrawVoxelText(renderer, fps, origin.x, origin.y, 16 * scale, kTextPrimary, layer);
+        }
+        return;
+    }
+
+    const auto d = Core::GetRuntimeDiagnosticsSnapshot();
+    const auto find = [](const auto& timings, uint32_t count, const char* key) {
+        for (uint32_t i = 0; i < count; ++i)
+            if (std::strcmp(timings[i].name, key) == 0) return timings[i].milliseconds;
+        return -1.0;
+    };
+    const auto number = [](double value) {
+        std::array<char, 20> result{};
+        if (value >= 0.0) std::snprintf(result.data(), result.size(), "%.2f", value);
+        else std::memcpy(result.data(), "--", 3);
+        return result;
+    };
+    const auto cpu = [&](const char* key) { return number(find(d.cpu, d.cpuCount, key)); };
+    const auto gpu = [&](const char* key, const char* fallback = nullptr) {
+        const double value = find(d.gpu, d.gpuCount, key);
+        return number(value >= 0.0 || !fallback ? value : find(d.gpu, d.gpuCount, fallback));
+    };
+    const auto& graphics = GetGameGraphicsOverrides();
+    const bool fsr2 = ActivePassEnabled("fsr2");
+    const bool nss = ActivePassEnabled("nss");
+    const auto& chain = g_EditorActive ? g_GameChain : g_SwapChain;
+    const auto stats = g_WorldRenderer ? g_WorldRenderer->GetGameViewStats() : WorldRenderer::ViewStats{};
+    const bool hasStats = stats.serial == GetCurrentFrameSerial();
+    const int sceneRadius = g_World->renderRadius;
+    const int radius = graphics.voxelViewDistanceChunks > 0
+        ? std::min(graphics.voxelViewDistanceChunks, sceneRadius) : sceneRadius;
+
+    constexpr float lineHeight = 17.0f;
+    constexpr float panelWidth = 416.0f;
+    float y = origin.y + 6.0f * scale;
+    const auto line = [&](const char* value, glm::vec4 color = kTextPrimary) {
+        DrawVoxelText(renderer, value, origin.x + 9.0f * scale, y, 16.0f * scale, color, layer);
+        y += lineHeight * scale;
+    };
+    const glm::vec4 cpuColor(1.0f, 0.86f, 0.58f, 1.0f);
+    const glm::vec4 gpuColor(0.61f, 1.0f, 0.83f, 1.0f);
+    char value[96];
+    std::snprintf(value, sizeof(value), "FPS %.1f   FRAME %s ms   %s", g_FPS,
+                  number(d.cpuFrames ? d.frameMs : -1.0).data(),
+                  fsr2 ? "FSR 2" : nss ? "NSS" : ActivePassEnabled("fxaa") ? "FXAA" : "NO AA");
+    line(value);
+    std::snprintf(value, sizeof(value), "CPU UPDATE %s   RENDER WALL %s",
+                  number(d.cpuFrames ? d.updateMs : -1.0).data(), number(d.cpuFrames ? d.renderWallMs : -1.0).data());
+    line(value, cpuColor);
+    std::snprintf(value, sizeof(value), "WORLD %s   LOGIC %s   PHYS %s",
+                  cpu("cpu.world").data(), cpu("cpu.logic").data(), cpu("cpu.physics").data());
+    line(value);
+    std::snprintf(value, sizeof(value), "CULL %s   RECORD %s   SUBMIT %s",
+                  cpu("raster.voxel_cull").data(), cpu("raster.voxel_record").data(), cpu("swapchain.queue_submit").data());
+    line(value);
+    const double frameFence = find(d.cpu, d.cpuCount, "swapchain.frame_fence");
+    const double sharedFence = find(d.cpu, d.cpuCount, "swapchain.offscreen_fence");
+    std::snprintf(value, sizeof(value), "FENCE %s   ACQ %s   PRESENT %s",
+                  number(frameFence < 0 && sharedFence < 0 ? -1.0 : std::max(0.0, frameFence) + std::max(0.0, sharedFence)).data(),
+                  cpu("swapchain.acquire").data(), number(d.cpuFrames ? d.presentMs : -1.0).data());
+    line(value);
+    if (d.gpuCount) {
+        std::snprintf(value, sizeof(value), "GPU FRAME %s ms   1/%u   AGE %.1fs", gpu("frame").data(),
+                      d.gpuSampleIntervalFrames, d.gpuReadbackAgeMs * 0.001);
+        line(value, gpuColor);
+    } else {
+        line("GPU TIMESTAMPS PENDING / UNAVAILABLE", gpuColor);
+    }
+    std::snprintf(value, sizeof(value), "GEO %s   VOXEL %s   SHADOW %s", gpu("mobile.geometry", "raster.gbuffer_geometry").data(),
+                  gpu("raster.voxel").data(), gpu("mobile.shadows", "raster.shadows").data());
+    line(value);
+    std::snprintf(value, sizeof(value), "LIGHT %s   WATER MASK %s   WATER %s", gpu("mobile.native_lighting", "raster.lighting").data(),
+                  gpu("raster.voxel_water_mask").data(), gpu("pp.water").data());
+    line(value);
+    if (nss) {
+        std::snprintf(value, sizeof(value), "NSS %s   DEP %s   BALANCED 2X", gpu("pp.nss").data(), gpu("nss.depth").data());
+    } else {
+        std::snprintf(value, sizeof(value), "FSR2 %s  DEP %s  SDK %s  RCAS %s", gpu("pp.fsr2").data(), gpu("fsr2.depth").data(),
+                      gpu("fsr2.reconstruct").data(), fsr2 ? (graphics.fsr2Sharpening ? "ON" : "OFF") : "--");
+    }
+    line(value);
+    std::snprintf(value, sizeof(value), "TONE %s  FXAA %s  UI CPU/GPU %s/%s", gpu("pp.tonemap").data(), gpu("pp.fxaa").data(),
+                  cpu("ui.draw.wall").data(), gpu("ui.draw").data());
+    line(value);
+    std::snprintf(value, sizeof(value), "G %ux%u   PP %ux%u   OUT %dx%d", g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
+                  chain.GetWorkingWidth(), chain.GetWorkingHeight(), m_Width, m_Height);
+    line(value);
+    std::snprintf(value, sizeof(value), "DIST %d CHUNKS   LOADED %zu/%zu", radius,
+                  g_World->chunks.size(), g_World->streamOffsets.size());
+    line(value);
+    if (hasStats) {
+        std::snprintf(value, sizeof(value), "CHUNKS VIS/RES %llu/%zu",
+                      static_cast<unsigned long long>(stats.visibleChunks), stats.residentChunks);
+        line(value);
+        std::snprintf(value, sizeof(value), "FACES %llu   DRAWS %llu/%llu",
+                      static_cast<unsigned long long>(stats.faces), static_cast<unsigned long long>(stats.apiDraws),
+                      static_cast<unsigned long long>(stats.indirectDraws));
+        line(value);
+    }
+    std::snprintf(value, sizeof(value), "SWAP REBUILDS %llu   DEVICE IDLES %llu",
+                  static_cast<unsigned long long>(d.swapchainRebuilds), static_cast<unsigned long long>(d.deviceIdleCalls));
+    line(value);
+    renderer.DrawRect(origin, {panelWidth * scale, y - origin.y + 4.0f * scale},
+                      {0.055f, 0.07f, 0.09f, 0.90f}, layer - 1);
 }
 
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::OpacitySliderRect() const
@@ -210,6 +507,20 @@ void RuntimeSettingsOverlay::SetOpen(bool open)
     m_TouchDragging = false;
     m_TouchOpacityDragging = false;
     m_ScrollOffset = 0.0f;
+}
+
+void RuntimeSettingsOverlay::Reset()
+{
+    SetOpen(false);
+    if (UsesVoxelSettings() && GetGameGraphicsOverrides().voxelViewDistanceChunks != 0) {
+        auto graphics = GetGameGraphicsOverrides();
+        graphics.voxelViewDistanceChunks = 0;
+        SetGameGraphicsOverrides(graphics);
+    }
+    if (m_VoxelDiagnostics) {
+        Core::SetRuntimeDiagnosticsEnabled(false);
+        m_VoxelDiagnostics = false;
+    }
 }
 
 bool RuntimeSettingsOverlay::ActivePassEnabled(const char* name) const
@@ -337,6 +648,42 @@ bool RuntimeSettingsOverlay::HandleClick(glm::vec2 position)
     }
 
     if(!ContentRect().Contains(position))return true;
+    if (UsesVoxelSettings()) {
+        auto graphics = GetGameGraphicsOverrides();
+        for (int row = 0; row < int(std::size(kVoxelSettings)); ++row) {
+            if (!RowRect(row).Contains(position)) continue;
+            const int count = int(kVoxelSettings[row].options.size());
+            for (int option = 0; option < count; ++option) {
+                if (!VoxelOptionRect(row, option, count).Contains(position)) continue;
+                switch (row) {
+                case VoxelAA:
+                    if (option == 2 && !Rendering::IsRasterFsr2Supported()) return true;
+                    if (option == 3 && !Rendering::IsRasterNssSupported()) return true;
+                    graphics.fsr2 = option == 2;
+                    graphics.nss = option == 3;
+                    graphics.fxaa = option != 0; // Fallback if the selected upscaler cannot initialize.
+                    break;
+                case VoxelResolution:
+                    if (ActivePassEnabled("nss") && option != 2) return true;
+                    graphics.renderScale = kVoxelScales[option];
+                    break;
+                case VoxelDistance: graphics.voxelViewDistanceChunks = kVoxelDistances[option]; break;
+                case VoxelSharpen:
+                    if (!ActivePassEnabled("fsr2")) return true;
+                    graphics.fsr2Sharpening = option != 0;
+                    break;
+                case VoxelDiagnostics:
+                    m_VoxelDiagnostics = option != 0;
+                    Core::SetRuntimeDiagnosticsEnabled(m_VoxelDiagnostics);
+                    return true;
+                }
+                SetGameGraphicsOverrides(graphics);
+                return true;
+            }
+            return true;
+        }
+        return true;
+    }
     for (int row = 0; row < kRowCount; ++row) {
         if (!RowRect(row).Contains(position)) continue;
         switch (row) {
@@ -363,6 +710,13 @@ bool RuntimeSettingsOverlay::HandleClick(glm::vec2 position)
 bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
 {
     if (event.type == SDL_EVENT_KEY_DOWN) {
+        if (UsesVoxelSettings() && event.key.key == SDLK_F3) {
+            if (!event.key.repeat) {
+                m_VoxelDiagnostics = !m_VoxelDiagnostics;
+                Core::SetRuntimeDiagnosticsEnabled(m_VoxelDiagnostics);
+            }
+            return true;
+        }
         if (event.key.key == SDLK_F10 || (m_Open && event.key.key == SDLK_ESCAPE)) {
             SetOpen(!m_Open);
             return true;
@@ -378,7 +732,8 @@ bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
         // 的那次释放误判为“点面板外”，导致菜单刚打开就关闭。
         if (event.button.which == SDL_TOUCH_MOUSEID) return m_Open;
         if (event.button.button != SDL_BUTTON_LEFT) return m_Open;
-        const glm::vec2 position(event.button.x, event.button.y);
+        const auto position = MousePositionInOverlay({event.button.x, event.button.y},
+                                                     event.button.windowID, m_Width, m_Height);
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             if (!m_Open) {
                 if (!GearRect().Contains(position)) return false;
@@ -391,7 +746,7 @@ bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
             m_MousePressed = true;
             m_MouseDownPosition = position;
             m_MouseDownScrollOffset = m_ScrollOffset;
-            m_MouseOpacityDragging = ContentRect().Contains(position) &&
+            m_MouseOpacityDragging = !UsesVoxelSettings() && ContentRect().Contains(position) &&
                                      OpacitySliderRect().Contains(position);
             if (m_MouseOpacityDragging) {
                 SetUIOpacityFromPosition(position.x);
@@ -426,12 +781,13 @@ bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
 
     if (event.type == SDL_EVENT_MOUSE_MOTION) {
         if (event.motion.which == SDL_TOUCH_MOUSEID) return m_Open;
+        const auto position = MousePositionInOverlay({event.motion.x, event.motion.y},
+                                                     event.motion.windowID, m_Width, m_Height);
         if (m_Open && m_MousePressed && m_MouseOpacityDragging) {
-            SetUIOpacityFromPosition(event.motion.x);
+            SetUIOpacityFromPosition(position.x);
             return m_Open;
         }
         if (m_Open && m_MousePressed && m_MouseScrollCandidate) {
-            const glm::vec2 position(event.motion.x, event.motion.y);
             const float deltaY = position.y - m_MouseDownPosition.y;
             if (!m_MouseDragging && std::fabs(deltaY) >= kScrollDragThreshold) {
                 m_MouseDragging = true;
@@ -474,7 +830,7 @@ bool RuntimeSettingsOverlay::ProcessEvent(const SDL_Event& event)
             m_TouchFinger = finger;
             m_TouchDownPosition = position;
             m_TouchDownScrollOffset = m_ScrollOffset;
-            m_TouchOpacityDragging = ContentRect().Contains(position) &&
+            m_TouchOpacityDragging = !UsesVoxelSettings() && ContentRect().Contains(position) &&
                                      OpacitySliderRect().Contains(position);
             if (m_TouchOpacityDragging) {
                 SetUIOpacityFromPosition(position.x);
@@ -539,8 +895,14 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
     if (viewWidth <= 0 || viewHeight <= 0) return;
     m_Width = viewWidth;
     m_Height = viewHeight;
+    const bool voxel = UsesVoxelSettings();
+    if (voxel && !m_VoxelFontLoadFailed && renderer.GetTexture(kVoxelFontName) == renderer.GetWhiteTexture()) {
+        m_VoxelFontLoadFailed = !renderer.LoadTexture(kVoxelFontName,
+            ProjectManager::GetInstance().GetEngineAssetPath(kVoxelFontPath));
+    }
 
     if (!m_Open) {
+        if (voxel && g_World) RenderVoxelDiagnostics(renderer);
         const Rect gear = GearRect();
         renderer.DrawRect({gear.x + 2.0f, gear.y + 4.0f}, {gear.w, gear.h},
                           ApplyUIOpacity(glm::vec4(0.05f, 0.05f, 0.06f, 0.62f)), 200);
@@ -559,6 +921,33 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
                       ApplyUIOpacity(glm::vec4(0.03f, 0.03f, 0.04f, 0.58f)), 201);
     renderer.DrawRect({panel.x, panel.y}, {panel.w, panel.h}, ApplyUIOpacity(kPanelColor), 202);
     renderer.DrawRect({panel.x, panel.y}, {panel.w, 6.0f}, ApplyUIOpacity(kAccent), 203);
+    if (voxel) {
+        const float scale = VoxelScale();
+        DrawText(renderer, "图形设置", panel.x + 22.0f * scale, panel.y + 10.0f * scale,
+                 30.0f * scale, kTextPrimary, 204);
+        const auto& graphics = GetGameGraphicsOverrides();
+        const char* nssUnavailable = Rendering::GetRasterNssUnavailableReason();
+        const bool nssEmulated = Rendering::IsRasterNssEmulated();
+        const char* status = graphics.nss ? (ActivePassEnabled("fsr2") ? "NSS unavailable / FSR 2" : "NSS unavailable / FXAA")
+            : graphics.fsr2 && !ActivePassEnabled("fsr2") ? "FSR 2 未启用，使用 FXAA"
+            : nssUnavailable ? nssUnavailable
+            : nssEmulated ? "NSS Emulation available"
+            : "区块视距控制流送范围";
+        if (ActivePassEnabled("nss")) {
+            const bool fp16 = Rendering::IsRasterNssFp16Enabled();
+            status = nssEmulated ? (fp16 ? "NSS Emulated FP16 / 50%" : "NSS Emulated FP32 / 50%")
+                                 : (fp16 ? "NSS FP16 / 50%" : "NSS FP32 / 50%");
+        }
+        DrawText(renderer, status, panel.x + 22.0f * scale, panel.y + 45.0f * scale,
+                 17.0f * scale, kTextSecondary, 204);
+        const Rect close = CloseRect();
+        renderer.DrawRect({close.x, close.y}, {close.w, close.h}, ApplyUIOpacity(kRowOnColor), 204);
+        const float size = 20.0f * scale;
+        DrawText(renderer, "关闭", close.x + (close.w - MeasureVoxelText("关闭", size)) * 0.5f,
+                 close.y + 8.0f * scale, size, kTextPrimary, 205);
+        RenderVoxelOptions(renderer);
+        return;
+    }
     DrawText(renderer, "图形设置", panel.x + 28.0f, panel.y + 24.0f, 34.0f, kTextPrimary, 204);
     DrawText(renderer, "修改会在下一帧安全应用", panel.x + 30.0f, panel.y + 61.0f,
              18.0f, kTextSecondary, 204);

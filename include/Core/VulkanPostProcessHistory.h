@@ -11,9 +11,6 @@ extern VkImage g_GameTAAHistory;
 extern VkDeviceMemory g_GameTAAHistoryMem;
 extern VkImageView g_GameTAAHistoryView;
 extern VkSampler g_TAAHistorySampler;
-extern uint32_t g_TAAHistoryW;
-extern uint32_t g_TAAHistoryH;
-extern bool g_TAAHistoryNeedsClear;
 extern bool g_SceneTAAHistoryNeedsClear;
 extern bool g_GameTAAHistoryNeedsClear;
 
@@ -76,9 +73,8 @@ void PrepareCloudHistoryForRead(VkCommandBuffer cmd, VkImage history, bool& need
 void CopyCloudHistory(VkCommandBuffer cmd, VkImage cloudImg, VkImage history,
                       uint32_t width, uint32_t height);
 
-void EnsureTAAHistoryTexture(uint32_t w, uint32_t h);
-void PrepareTAAHistoryForRead(VkCommandBuffer cmd, VkImage history,
-                              VkImage prevTaaOutput);
+void EnsureTAAHistoryTexture(bool sceneView, uint32_t w, uint32_t h);
+void CleanupTAAHistoryTextures();
+void ReleaseGameTAAHistory();
 void PrepareTAAHistoryForRead(VkCommandBuffer cmd, VkImage history,
                               VkImage prevTaaOutput, bool& needsClear);
-void CopyTAAHistory(VkCommandBuffer cmd, VkImage taaImg, VkImage history);

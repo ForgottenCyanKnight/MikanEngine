@@ -20,6 +20,16 @@
 namespace {
 bool BuildForView(PostProcessChain& chain, uint32_t width, uint32_t height, VkRenderPass renderPass)
 {
+    const auto& graphics = GetGameGraphicsOverrides();
+    const auto& window = g_MainWindowData;
+    const VkExtent2D renderSize{g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight()};
+    const VkExtent2D outputSize = &chain == &g_SwapChain
+        ? VkExtent2D{uint32_t(std::max(window.Width, 0)), uint32_t(std::max(window.Height, 0))}
+        : VkExtent2D{width, height};
+    const bool canUpscale = (&chain == &g_SwapChain || &chain == &g_GameChain) &&
+                            !graphics.rgbEmissionBuffer && !chain.UsesHardwareRayTracing();
+    chain.ConfigureUpscaler(canUpscale && (graphics.fsr2 || graphics.nss),
+                            canUpscale && graphics.nss, renderSize, outputSize);
 #if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
     // Keep the final swapchain/UI at output resolution; only intermediate
     // images opt into the same resolution as the geometry they consume.
@@ -77,6 +87,7 @@ std::string s_CachedEditorPostProcessChainFallback;
 std::string s_CachedEditorPostProcessChainAssetsRoot;
 std::string s_CachedEditorPostProcessChainPath;
 std::string s_LastMissingEditorPostProcessChain;
+
 
 std::string DefaultPostProcessChainPath()
 {

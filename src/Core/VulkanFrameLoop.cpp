@@ -93,7 +93,6 @@ void InvalidateFrameCachesAfterResize()
     // swapchain-dependent images. Invalidate temporal inputs before the first
     // frame that consumes those new images; otherwise a static camera can
     // keep sampling cleared history/old reprojection matrices until it moves.
-    g_TAAHistoryNeedsClear = true;
     g_SceneTAAHistoryNeedsClear = true;
     g_GameTAAHistoryNeedsClear = true;
     g_SceneAOHistoryNeedsClear = true;
@@ -142,7 +141,7 @@ static void RebuildPostProcessChainsIfRequested()
 #endif
 
     // AA/时序 pass 切换后丢弃旧历史，避免关闭后重新开启时把不同链路的结果混合。
-    g_TAAHistoryNeedsClear = true;
+    if (!g_GameChain.IsPassEnabled("taa") && !g_SwapChain.IsPassEnabled("taa")) ReleaseGameTAAHistory();
     g_SceneTAAHistoryNeedsClear = true;
     g_GameTAAHistoryNeedsClear = true;
     g_PreviousTAAJitterGame = glm::vec2(0.0f);
@@ -173,7 +172,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
     if (previousTriangleDebug != g_ShowTriangleDebug) {
         previousTriangleDebug = g_ShowTriangleDebug;
         ResetFramePipelineTemporalState();
-        g_TAAHistoryNeedsClear = g_SceneTAAHistoryNeedsClear = g_GameTAAHistoryNeedsClear = true;
+        g_SceneTAAHistoryNeedsClear = g_GameTAAHistoryNeedsClear = true;
         g_SceneAOHistoryNeedsClear = g_GameAOHistoryNeedsClear = true;
         g_SceneSSGIHistoryNeedsClear = g_GameSSGIHistoryNeedsClear = true;
         g_SceneCloudHistoryNeedsClear = g_GameCloudHistoryNeedsClear = true;

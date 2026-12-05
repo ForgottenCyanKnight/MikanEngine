@@ -33,6 +33,10 @@ python3 tools/asset_pack.py keygen --key-file out/asset-pack.key
 普通资源文件。音频先经过 [音频压缩](AUDIO_COMPRESSION.md)，JSON、文本、
 SPIR-V 在有体积收益时先做 zlib 压缩，再加密；音频和图像保留现有编码。
 
+只为 Android 启用时，可将同一配置放在 `android.assetPack`。Gradle 打包和
+Android 原生构建均优先读这个配置，桌面仍使用顶层 `assetPack`。体素沙盒使用
+`-PmikanVoxelPrototype=true` 选择精简资源清单，生成的场景和启动标记一并封入包。
+
 开启后，Linux 的 `MikanProject` 安装组件、Android 资源同步和 Windows
 项目发布会自动创建包，并移除打包目录中的对应资源副本。源项目不被删除。
 Linux 包覆盖 `engine/` 和发布项目目录；Android 包覆盖所选 APK 资源。

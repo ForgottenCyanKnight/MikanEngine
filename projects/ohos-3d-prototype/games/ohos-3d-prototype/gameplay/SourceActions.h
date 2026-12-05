@@ -91,7 +91,7 @@ inline WeaponPose SourceWeaponPose(const SourcePlayerActions& body,const PlayerA
 }
 
 struct SourceSettings {
-    bool debug=false,bloom=true,glass=true,fxaa=true,wireframe=false;
+    bool debug=false,bloom=true,glass=true,fxaa=true,wireframe=false,fsr2=false;
     int sensitivityIndex=1,resolutionIndex=0,opacityIndex=1,shadowQuality=2;
     static constexpr float Sensitivities[3]={.5f,1,2},Scales[4]={1,.75f,.5f,.25f},Opacities[5]={1,.8f,.6f,.4f,.2f};
     float Sensitivity()const{return Sensitivities[sensitivityIndex];}
@@ -106,6 +106,7 @@ struct SourceSettings {
         case 3:bloom=!bloom;break;case 4:resolutionIndex=(resolutionIndex+1)%4;return true;
         case 5:opacityIndex=(opacityIndex+1)%5;break;case 6:shadowQuality=(shadowQuality+1)%4;return true;
         case 7:glass=!glass;break;case 8:fxaa=!fxaa;break;case 11:wireframe=!wireframe;break;
+        case 12:fsr2=!fsr2;break;
         default:break;
         }
         return false;

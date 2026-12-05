@@ -9,12 +9,12 @@ inline float MaxScroll(float w,float h){float mn=std::min(w,h);return std::max(0
 inline Button Layout(int i,float w,float h,float scroll){float mn=std::min(w,h);
     if(i==0)return {w*.5f+mn*.39f,h*.19f,mn*.042f,mn*.042f,mn*.018f};
     if(i==9)return {w*.5f,h*.86f,mn*.30f,mn*.040f,mn*.014f};
-    if(i==10)i=9;else if(i==11)i=10;
+    if(i==12)i=9;
     return {w*.5f+mn*.23f,h*.28f+mn*.045f+(i-1)*mn*.105f-scroll,mn*.13f,mn*.035f,mn*.009f};
 }
 inline bool Visible(int i,float w,float h,float scroll){auto b=Layout(i,w,h,scroll);return i==0 || i==9 || (b.cy-b.hh>=h*.28f && b.cy+b.hh<=h*.78f);}
 template<class Rect,class Text>
-void Draw(float w,float h,float scroll,const char values[8][32],bool glass,Rect rect,Text text){
+void Draw(float w,float h,float scroll,const char values[8][32],const char* fsr2,bool glass,Rect rect,Text text){
     float mn=std::min(w,h),left=w*.5f-mn*.36f;
     float panelCy=h*.5f+mn*.0125f,panelHalfHeight=mn*.4025f;
     const float bg[4]={.015f,.025f,.045f,.38f},rim[4]={.68f,.82f,.94f,.82f};
@@ -30,6 +30,13 @@ void Draw(float w,float h,float scroll,const char values[8][32],bool glass,Rect 
         auto b=Layout(i,w,h,scroll);rect(w*.5f,b.cy,mn*.405f,mn*.044f,mn*.010f,row);
         rect(b.cx,b.cy,b.hw,b.hh,b.r,control);
         text(labels[i-1],left,b.cy,mn*.028f,white,false);text(values[i-1],b.cx,b.cy,mn*.027f,white,true);
+    }
+    if(Visible(12,w,h,scroll)){
+        const auto b=Layout(12,w,h,scroll);
+        rect(w*.5f,b.cy,mn*.405f,mn*.044f,mn*.010f,row);
+        rect(b.cx,b.cy,b.hw,b.hh,b.r,control);
+        text("FSR 2",left,b.cy,mn*.028f,white,false);
+        text(fsr2,b.cx,b.cy,mn*.027f,white,true);
     }
     if(Visible(10,w,h,scroll)){
         auto b=Layout(10,w,h,scroll);rect(w*.5f,b.cy,mn*.405f,mn*.044f,mn*.010f,row);

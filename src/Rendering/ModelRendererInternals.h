@@ -41,9 +41,12 @@ void ReleaseInstanceUploads(const ModelRenderer* renderer);
 inline constexpr uint32_t kInvalidSharedBonePaletteBase = UINT32_MAX;
 MIKAN_API void EnsureSharedBonePalette();
 void BeginSharedBonePaletteFrame();
+void ResetSharedBonePaletteMotion();
+void ForgetSharedBonePaletteMotion(const ModelRenderer* renderer);
 void ReleaseSharedBonePalette();
 VkBuffer GetSharedBonePaletteBuffer();
 uint32_t GetSharedBonePaletteBase(const ModelRenderer* renderer);
-void ApplySharedBonePalette(ModelInstanceData& instance, const ModelRenderer* renderer);
+void ApplySharedBonePalette(ModelInstanceData& instance, const ModelRenderer* renderer,
+                            bool recordMotion = false);
 
 } // namespace ModelRendererDetail

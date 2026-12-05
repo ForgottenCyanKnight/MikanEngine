@@ -1,6 +1,8 @@
 #pragma once
 #include "Platform/Export.h"
 #include "Rendering/PostProcessQuad.h"
+#include "Rendering/Denoising/Fsr2Raster.h"
+#include "Rendering/Denoising/NssRaster.h"
 
 #include <vulkan/vulkan.h>
 #include <string>
@@ -50,6 +52,12 @@ public:
     // 这样可以让 G-Buffer/后处理保持内部 1080p，同时把最后一个 pass 输出到
     // 与窗口或 swapchain 一致的尺寸。
     bool Build(uint32_t workingWidth, uint32_t workingHeight, VkRenderPass finalRenderPass);
+    void ConfigureUpscaler(bool fsr2, bool nss, VkExtent2D renderSize, VkExtent2D outputSize);
+    bool IsFsr2Active() const { return m_Fsr2 != nullptr; }
+    bool IsNssActive() const { return m_Nss != nullptr; }
+    bool IsTemporalUpscalerActive() const { return IsFsr2Active() || IsNssActive(); }
+    glm::vec2 UpscalerJitter(uint32_t index) const;
+    void ResetUpscalerHistory();
 
     void Cleanup();
     void Resize(uint32_t w, uint32_t h);
@@ -87,6 +95,8 @@ public:
         // MRT3: RG16F motion normally, or RGBA16F raw linear RGB emission
         // for the explicit rgbEmissionBuffer profile (input="emission").
         VkImageView gbufferMotionView = VK_NULL_HANDLE;
+        VkImage gbufferMotionImage = VK_NULL_HANDLE;
+        glm::vec2 rasterJitter{0.0f};
         VkImageView csmShadowView = VK_NULL_HANDLE;       // 2026-：CSM 阴影 2D array（gtao 半分辨率体积光采样）
         VkSampler csmShadowSampler = VK_NULL_HANDLE;     // 硬件 shadow sampler（compareOp=LESS）
         VkImageView ssgiHistoryView = VK_NULL_HANDLE;     // 2026-：SSGI 历史（半分辨率 RGBA8，跨帧累积降噪）
@@ -155,6 +165,13 @@ public:
     VkImageView GetPassOutputView(const std::string& passName) const;
 
 private:
+    bool IsPassActive(const PassDef& pass) const {
+        if (pass.shader == "builtin:fsr2") return pass.enabled && IsFsr2Active();
+        if (pass.shader == "builtin:nss") return pass.enabled && IsNssActive();
+        if (IsTemporalUpscalerActive() && (pass.name == "taa" || pass.name == "fxaa" ||
+            pass.group.starts_with("aa."))) return false;
+        return pass.enabled;
+    }
     struct PassRuntime {
         size_t passIndex = 0;            // 指向 m_Passes[passIndex]（不复制 PassDef——本环境 string/vector 拷贝入 PassRuntime 崩溃，已定位）
         VkRenderPass renderPass = VK_NULL_HANDLE;   // 中间 pass 输出（末 pass 用调用方 final render pass）
@@ -162,6 +179,8 @@ private:
         VkImage image = VK_NULL_HANDLE;             // 中间附件（末 pass 无）
         VkDeviceMemory memory = VK_NULL_HANDLE;
         VkImageView view = VK_NULL_HANDLE;
+        VkImageView sampledView = VK_NULL_HANDLE; // Output owned by a built-in pass.
+        VkImageView ReadView() const { return sampledView ? sampledView : view; }
         uint32_t width = 0, height = 0;
         bool usesFinalTarget = false;
         PostProcessQuad quad;
@@ -176,6 +195,11 @@ private:
     bool m_NativeLighting = true;
     bool m_UseRenderResolution = false;
     std::vector<PassRuntime> m_Runtime;
+    std::unique_ptr<Rendering::Fsr2Raster> m_Fsr2;
+    std::unique_ptr<Rendering::NssRaster> m_Nss;
+    bool m_Fsr2Requested = false, m_NssRequested = false;
+    VkExtent2D m_UpscalerRenderSize{}, m_UpscalerOutputSize{};
+    std::string m_UpscalerScenePath;
     PostProcessQuad m_TriangleDebugDisplay;
     // AA 互斥槽位（顶层 "aaProfiles": { name: [pass...] }）+ 当前选中项（空 = JSON 默认）
     std::vector<std::pair<std::string, std::vector<std::string>>> m_AaProfiles;

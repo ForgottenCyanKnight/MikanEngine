@@ -60,6 +60,7 @@ const FixedEntry kVoxelPrototypeFiles[] = {
     { "texture", "white.png" },
     { "texture", "black.png" },
     { "config", "postprocess_raster.json" },
+    { "config", "ui/voxel_hud_font.png" },
 };
 
 const FixedEntry kAndroid2DFiles[] = {

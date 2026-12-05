@@ -7,6 +7,7 @@
 #include "Core/Log.h"
 #include "Rendering/Denoising/DiffuseDenoiser.h"
 #include "Rendering/Denoising/DlssRayReconstruction.h"
+#include "Rendering/Denoising/NssRaster.h"
 #include "Core/LogStream.h"
 #include "Core/RenderGlobals.h"
 #include "Core/VulkanManager.h"
@@ -20,6 +21,9 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#if defined(__ANDROID__) && MIKAN_ENABLE_RASTER_NSS
+#include <SDL3/SDL_messagebox.h>
+#endif
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -48,153 +52,184 @@ int CompareCaseInsensitive(const char* lhs, const char* rhs)
     return ::strcasecmp(lhs, rhs);
 #endif
 }
+
+#if MIKAN_ENABLE_RASTER_NSS
+struct NssDeviceFeatures {
+    VkPhysicalDeviceTensorFeaturesARM tensor{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TENSOR_FEATURES_ARM};
+    VkPhysicalDeviceDataGraphFeaturesARM graph{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DATA_GRAPH_FEATURES_ARM};
+    VkPhysicalDeviceShaderReplicatedCompositesFeaturesEXT replicated{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_REPLICATED_COMPOSITES_FEATURES_EXT};
+    VkPhysicalDeviceMaintenance5FeaturesKHR maintenance{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_5_FEATURES_KHR};
+    VkPhysicalDeviceSynchronization2Features sync{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES};
+    VkPhysicalDeviceVulkanMemoryModelFeatures memory{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES};
+    VkPhysicalDevice8BitStorageFeatures storage8{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES};
+    VkPhysicalDevice16BitStorageFeatures storage16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES};
+    bool fp16Enabled = false;
+
+    const char* Enable(const ImVector<VkExtensionProperties>& available, ImVector<const char*>& enabled,
+                       VkPhysicalDeviceShaderFloat16Int8Features& floatInt, void*& chain,
+                       VkQueueFlags queueFlags, bool emulated)
+    {
+        constexpr struct {
+            const char* name;
+            const char* unavailable;
+        } required[] = {
+            {VK_ARM_TENSORS_EXTENSION_NAME, "NSS missing " VK_ARM_TENSORS_EXTENSION_NAME},
+            {VK_ARM_DATA_GRAPH_EXTENSION_NAME, "NSS missing " VK_ARM_DATA_GRAPH_EXTENSION_NAME},
+        };
+        if (g_VulkanApiVersion < VK_API_VERSION_1_3) return "NSS needs Vulkan 1.3";
+        for (const auto& extension : required) {
+            if (!IsExtensionAvailable(available, extension.name)) return extension.unavailable;
+        }
+        const bool needsMaintenanceExtension = g_VulkanApiVersion < VK_API_VERSION_1_4;
+        const bool hasMaintenance5 = !needsMaintenanceExtension ||
+            IsExtensionAvailable(available, VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
+        const bool hasReplicated = IsExtensionAvailable(available, VK_EXT_SHADER_REPLICATED_COMPOSITES_EXTENSION_NAME);
+        const bool hasDeferred = IsExtensionAvailable(available, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+        // The ML layers consume the graph, including its replicated constants,
+        // before issuing ordinary Vulkan compute work on the underlying driver.
+        if (!emulated && !hasReplicated) return "NSS missing replicated composites";
+        if (!emulated && !hasDeferred) return "NSS missing deferred host operations";
+        if (!emulated && !hasMaintenance5) return "NSS missing VK_KHR_maintenance5";
+        if (!(queueFlags & VK_QUEUE_COMPUTE_BIT)) return "NSS needs a graphics compute queue";
+        if (!(queueFlags & VK_QUEUE_DATA_GRAPH_BIT_ARM)) return "NSS needs a graphics data graph queue";
+
+        VkPhysicalDeviceShaderFloat16Int8Features numeric{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
+        VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        features.pNext = &tensor;
+        tensor.pNext = &graph;
+        graph.pNext = hasReplicated ? static_cast<void*>(&replicated)
+                                    : hasMaintenance5 ? static_cast<void*>(&maintenance) : &sync;
+        replicated.pNext = hasMaintenance5 ? static_cast<void*>(&maintenance) : &sync;
+        maintenance.pNext = &sync;
+        sync.pNext = &memory;
+        memory.pNext = &storage8;
+        storage8.pNext = &storage16;
+        storage16.pNext = &numeric;
+        const auto getFeatures = LoadPhysicalDeviceFeatures2(g_Instance);
+        if (!getFeatures) return "NSS feature query unavailable";
+        getFeatures(g_PhysicalDevice, &features);
+        if (!tensor.tensors || !tensor.shaderTensorAccess) return "NSS needs shader tensor access";
+        if (!graph.dataGraph || !graph.dataGraphShaderModule) return "NSS needs data graph shaders";
+        if (!emulated && !replicated.shaderReplicatedComposites) return "NSS needs replicated composites";
+        if (!emulated && !maintenance.maintenance5) return "NSS needs maintenance5";
+        if (!sync.synchronization2) return "NSS needs synchronization2";
+        if (!memory.vulkanMemoryModel || !memory.vulkanMemoryModelDeviceScope) return "NSS needs Vulkan device memory model";
+        if (!numeric.shaderInt8 || !storage8.storageBuffer8BitAccess) return "NSS needs shader INT8 and 8-bit storage";
+        if (!features.features.shaderInt16) return "NSS needs shader INT16";
+        if (!features.features.fragmentStoresAndAtomics) return "NSS needs fragment stores and atomics";
+        if (!features.features.shaderStorageImageExtendedFormats) return "NSS needs extended storage image formats";
+        // FP16 arithmetic and buffer storage are independent Vulkan features.
+        // NSS must use its FP32 shaders if any of the FP16 features is missing.
+        fp16Enabled = numeric.shaderFloat16 && storage16.storageBuffer16BitAccess &&
+                      storage16.uniformAndStorageBuffer16BitAccess;
+
+        VkFormatProperties color{};
+        vkGetPhysicalDeviceFormatProperties(g_PhysicalDevice, VK_FORMAT_B10G11R11_UFLOAT_PACK32, &color);
+        constexpr auto colorFeatures = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+                                       VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if ((color.optimalTilingFeatures & colorFeatures) != colorFeatures) return "NSS needs an R11G11B10 HDR target";
+
+        const auto add = [&](const char* extension) {
+            const bool present = std::any_of(enabled.begin(), enabled.end(),
+                [&](const char* name) { return std::strcmp(name, extension) == 0; });
+            if (!present) enabled.push_back(extension);
+        };
+        for (const auto& extension : required) add(extension.name);
+        if (hasReplicated && replicated.shaderReplicatedComposites) add(VK_EXT_SHADER_REPLICATED_COMPOSITES_EXTENSION_NAME);
+        if (hasDeferred) add(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+        if (needsMaintenanceExtension && maintenance.maintenance5) add(VK_KHR_MAINTENANCE_5_EXTENSION_NAME);
+        graph.pNext = &sync;
+        if (maintenance.maintenance5) graph.pNext = &maintenance;
+        if (replicated.shaderReplicatedComposites) {
+            replicated.pNext = graph.pNext;
+            graph.pNext = &replicated;
+        }
+        // Replace the existing numeric carrier if DLSS already put it in the chain.
+        if (chain == &floatInt) chain = floatInt.pNext;
+        floatInt.shaderFloat16 = numeric.shaderFloat16;
+        floatInt.shaderInt8 = VK_TRUE;
+        floatInt.pNext = chain;
+        storage16.pNext = &floatInt;
+        storage8.pNext = fp16Enabled ? static_cast<void*>(&storage16) : &floatInt;
+        chain = &tensor;
+        return nullptr;
+    }
+};
+#endif
+
+bool EnumerateDeviceExtensions(VkPhysicalDevice device, ImVector<VkExtensionProperties>& properties)
+{
+    uint32_t count = 0;
+    if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr) != VK_SUCCESS) return false;
+    properties.resize(static_cast<int>(count));
+    if (vkEnumerateDeviceExtensionProperties(device, nullptr, &count, properties.Data) != VK_SUCCESS) return false;
+    properties.resize(static_cast<int>(count));
+    return true;
 }
 
-// 初始化 Vulkan 实例、物理设备、逻辑设备以及全局基础命令资源。
-// 该模块只负责设备级启动；窗口 surface/swapchain 生命周期由窗口模块负责。
-void SetupVulkan(ImVector<const char*> instance_extensions)
+#if defined(__ANDROID__) && MIKAN_ENABLE_RASTER_NSS
+VkInstance CreateNssEmulationInstance(const VkInstanceCreateInfo& nativeInfo, const char*& unavailable)
 {
-    VkResult err;
+    constexpr const char* graph = "VK_LAYER_ML_Graph_Emulation";
+    constexpr const char* tensor = "VK_LAYER_ML_Tensor_Emulation";
+    unavailable = "NSS ML layers unavailable";
+    uint32_t count = 0;
+    if (vkEnumerateInstanceLayerProperties(&count, nullptr) != VK_SUCCESS || count == 0)
+        return VK_NULL_HANDLE;
+    std::vector<VkLayerProperties> available(count);
+    if (vkEnumerateInstanceLayerProperties(&count, available.data()) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
+    const auto hasLayer = [&](const char* name) {
+        return std::any_of(available.begin(), available.begin() + count, [&](const VkLayerProperties& layer) {
+            return std::strcmp(layer.layerName, name) == 0;
+        });
+    };
+    if (!hasLayer(graph) || !hasLayer(tensor)) {
+        LOGW("[Arm NSS] Android Vulkan loader did not discover both ML emulation layers");
+        return VK_NULL_HANDLE;
+    }
 
-    // 创建Vulkan实例
-    VkInstanceCreateInfo create_info = {};
-    create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    uint32_t loaderVersion=VK_API_VERSION_1_0;
-    const auto enumerateVersion=reinterpret_cast<PFN_vkEnumerateInstanceVersion>(vkGetInstanceProcAddr(VK_NULL_HANDLE,"vkEnumerateInstanceVersion"));
-    if (enumerateVersion && enumerateVersion(&loaderVersion) != VK_SUCCESS)
-        loaderVersion = VK_API_VERSION_1_0;
-    VkApplicationInfo application{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    application.pApplicationName = "MikanEngine";
-    // The standalone 2D path needs no 1.1 core features. Request 1.0 even on
-    // modern loaders so its normal startup exercises the compatibility path.
-    uint32_t requestedVersion = g_Standalone2DRuntime ? VK_API_VERSION_1_0 : VK_API_VERSION_1_2;
-#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
-    // Baseline mobile raster projects must not inherit the desktop 1.2 request.
-    requestedVersion = VK_API_VERSION_1_0;
-    LOGI("[VulkanCompatibility] mobile baseline request: Vulkan 1.0");
+    // Let emulation translate ML calls before older validation layers see them.
+    std::vector<const char*> layers{graph, tensor};
+    for (uint32_t i = 0; i < nativeInfo.enabledLayerCount; ++i)
+        layers.push_back(nativeInfo.ppEnabledLayerNames[i]);
+    VkInstanceCreateInfo info = nativeInfo;
+    info.enabledLayerCount = static_cast<uint32_t>(layers.size());
+    info.ppEnabledLayerNames = layers.data();
+    VkInstance instance = VK_NULL_HANDLE;
+    const VkResult result = vkCreateInstance(&info, g_Allocator, &instance);
+    if (result != VK_SUCCESS) {
+        LOGW("[Arm NSS] ML emulation instance creation failed: %d", result);
+        unavailable = "NSS ML instance creation failed";
+        return VK_NULL_HANDLE;
+    }
+    return instance;
+}
 #endif
-    if (const char* version = std::getenv("MIKAN_VULKAN_API_VERSION")) {
-        if (std::strcmp(version, "1.0") == 0) requestedVersion = VK_API_VERSION_1_0;
-    }
-    application.apiVersion = std::min(loaderVersion, requestedVersion);
-    create_info.pApplicationInfo=&application;
 
-    // 枚举实例扩展
-    uint32_t properties_count;
-    ImVector<VkExtensionProperties> properties;
-    vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, nullptr);
-    properties.resize(properties_count);
-    err = vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, properties.Data);
-    check_vk_result(err);
-
-    // 添加必要的扩展
-    if (!g_Standalone2DRuntime &&
-        IsExtensionAvailable(properties, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME))
-        instance_extensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
-
-    // 添加 RenderDoc 支持扩展
-    if (IsExtensionAvailable(properties, VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
-        instance_extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-
-    if (IsExtensionAvailable(properties, VK_EXT_DEBUG_REPORT_EXTENSION_NAME))
-        instance_extensions.push_back(VK_EXT_DEBUG_REPORT_EXTENSION_NAME);
-
-    // 检查是否有 RenderDoc 层注入
-    // RenderDoc 会通过环境变量或其他方式注入其层
-    // 我们需要让 create_info.enabledLayerCount 为 0，让系统使用环境变量指定的层
-    create_info.enabledLayerCount = 0;
-    create_info.ppEnabledLayerNames = nullptr;
-
-    // MIKAN_VK_VALIDATION=1：启用 Khronos 验证层（诊断布局/用法错误，如管线
-    // 预览采样 G-buffer 附件显示黑色这类问题）。仅在 SDK 安装了该层时生效。
-    const char* wantValidation = std::getenv("MIKAN_VK_VALIDATION");
-    if (wantValidation && wantValidation[0] == '1') {
-        uint32_t layerCount = 0;
-        if (vkEnumerateInstanceLayerProperties(&layerCount, nullptr) == VK_SUCCESS && layerCount > 0) {
-            std::vector<VkLayerProperties> layers(layerCount);
-            if (vkEnumerateInstanceLayerProperties(&layerCount, layers.data()) == VK_SUCCESS) {
-                for (const auto& l : layers) {
-                    if (strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) {
-                        static const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
-                        create_info.enabledLayerCount = 1;
-                        create_info.ppEnabledLayerNames = &kValidationLayer;
-                        LOGI("[VulkanManager] Validation layer enabled (MIKAN_VK_VALIDATION=1)");
-                        break;
-                    }
-                }
-            }
-        }
-        if (create_info.enabledLayerCount == 0) {
-            LOGW("[VulkanManager] MIKAN_VK_VALIDATION=1 but VK_LAYER_KHRONOS_validation not installed");
-        }
-    }
-
-    // 尝试获取环境变量，检查是否有 RenderDoc 层
-    const char* renderDocLayer = std::getenv("VK_INSTANCE_LAYERS");
-    if (renderDocLayer) {
-        LOGI("[VulkanManager] VK_INSTANCE_LAYERS: %s", renderDocLayer);
-    }
-
-    create_info.enabledExtensionCount = (uint32_t)instance_extensions.Size;
-    create_info.ppEnabledExtensionNames = instance_extensions.Data;
-
-    // 尝试创建实例，如果失败，尝试不使用任何层
-    err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
-    if (err != VK_SUCCESS) {
-        LOGE("[VulkanManager] Failed to create instance: %d", err);
-
-        // 尝试不使用任何层
-        create_info.enabledLayerCount = 0;
-        create_info.ppEnabledLayerNames = nullptr;
-        err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
-        if (err != VK_SUCCESS) {
-            LOGE("[VulkanManager] Failed to create instance without layers: %d", err);
-            check_vk_result(err);
-        } else {
-            LOGI("[VulkanManager] Created instance without layers");
-        }
-    } else {
-        LOGI("[VulkanManager] Created instance successfully");
-    }
-
-    // 选择物理设备
-    g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
+VkResult SetupVulkanDevice(uint32_t instanceApiVersion, const ImVector<const char*>& instance_extensions,
+                           bool emulated, const char*& unavailable, bool& nssFp16Enabled)
+{
+    unavailable = nullptr;
+    nssFp16Enabled = false;
     if (g_PhysicalDevice == VK_NULL_HANDLE) {
-        LOGE("Failed to select physical device!");
-        std::exit(-1);
-    }
-    // Profiling/A-B override: force a device by class (IGPU/DGPU) or name
-    // substring, e.g. MIKAN_GPU_PREFERENCE=IGPU or MIKAN_GPU_PREFERENCE=780M.
-    if (const char* pref = std::getenv("MIKAN_GPU_PREFERENCE")) {
-        uint32_t count = 0;
-        if (vkEnumeratePhysicalDevices(g_Instance, &count, nullptr) == VK_SUCCESS && count > 0) {
-            std::vector<VkPhysicalDevice> gpus(count);
-            if (vkEnumeratePhysicalDevices(g_Instance, &count, gpus.data()) == VK_SUCCESS) {
-                VkPhysicalDevice found = VK_NULL_HANDLE;
-                VkPhysicalDeviceProperties props {};
-                for (VkPhysicalDevice device : gpus) {
-                    vkGetPhysicalDeviceProperties(device, &props);
-                    if ((CompareCaseInsensitive(pref, "IGPU") == 0 || CompareCaseInsensitive(pref, "INTEGRATED") == 0) &&
-                        props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) { found = device; break; }
-                    if ((CompareCaseInsensitive(pref, "DGPU") == 0 || CompareCaseInsensitive(pref, "DISCRETE") == 0) &&
-                        props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) { found = device; break; }
-                    if (std::strstr(props.deviceName, pref)) { found = device; break; }
-                }
-                if (found) {
-                    g_PhysicalDevice = found;
-                    vkGetPhysicalDeviceProperties(found, &props);
-                    LOGI("GPU preference override '%s': using %s", pref, props.deviceName);
-                } else {
-                    LOGW("GPU preference '%s' matched nothing; using default selection", pref);
-                }
-            }
-        }
+        unavailable = "Vulkan physical device unavailable";
+        return VK_ERROR_INITIALIZATION_FAILED;
     }
 
     // 打印物理设备信息
     VkPhysicalDeviceProperties deviceProps;
     vkGetPhysicalDeviceProperties(g_PhysicalDevice, &deviceProps);
-    g_VulkanApiVersion = std::min(application.apiVersion, deviceProps.apiVersion);
+    g_VulkanApiVersion = std::min(instanceApiVersion, deviceProps.apiVersion);
+#if defined(__ANDROID__) && MIKAN_ENABLE_RASTER_NSS
+    if (g_VulkanApiVersion < VK_API_VERSION_1_3) {
+        unavailable = "NSS needs Vulkan 1.3";
+        if (emulated) return VK_ERROR_INCOMPATIBLE_DRIVER;
+        LOGE("[VulkanCompatibility] This Android build requires Vulkan 1.3");
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MikanEngine", "此版本需要 Vulkan 1.3。", nullptr);
+        std::exit(EXIT_FAILURE);
+    }
+#endif
     LOGI("Selected physical device: %s", deviceProps.deviceName);
     LOGI("Vulkan API version: %d.%d.%d",
                  VK_API_VERSION_MAJOR(deviceProps.apiVersion),
@@ -207,8 +242,8 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
     // 选择队列族
     g_QueueFamily = ImGui_ImplVulkanH_SelectQueueFamilyIndex(g_PhysicalDevice);
     if (g_QueueFamily == (uint32_t)-1) {
-        LOGE("Failed to select queue family!");
-        std::exit(-1);
+        unavailable = "NSS graphics queue unavailable";
+        return VK_ERROR_INITIALIZATION_FAILED;
     }
 
     // 创建逻辑设备
@@ -217,14 +252,12 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
         device_extensions.push_back("VK_KHR_swapchain");
 
         // 枚举设备扩展
-        uint32_t props_count;
         ImVector<VkExtensionProperties> props;
-        vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &props_count, nullptr);
-        props.resize(props_count);
-        vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &props_count, props.Data);
+        if (!EnumerateDeviceExtensions(g_PhysicalDevice, props))
+            return VK_ERROR_INITIALIZATION_FAILED;
         if (!IsExtensionAvailable(props, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
-            LOGE("[VulkanCompatibility] Selected device has no VK_KHR_swapchain support");
-            std::exit(EXIT_FAILURE);
+            unavailable = "Vulkan swapchain support unavailable";
+            return VK_ERROR_EXTENSION_NOT_PRESENT;
         }
 
         // 添加 RenderDoc 支持的设备扩展
@@ -251,7 +284,7 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
                 if (!present) device_extensions.push_back(extension.c_str());
             }
 #if !defined(DISABLE_RAY_TRACING) || !DISABLE_RAY_TRACING
-            rayTracingRequest.Probe(g_PhysicalDevice, {props.Data, size_t(props.Size)}, application.apiVersion);
+            rayTracingRequest.Probe(g_PhysicalDevice, {props.Data, size_t(props.Size)}, instanceApiVersion);
             for (const char* extension : rayTracingRequest.extensions) device_extensions.push_back(extension);
 #endif
         }
@@ -374,6 +407,25 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
             }
         }
 
+        bool nssEnabled = false;
+        unavailable = "NSS absent from this build";
+#if MIKAN_ENABLE_RASTER_NSS
+        NssDeviceFeatures nssFeatures;
+        const auto queueFlags = g_QueueFamily < qfCount ? [&] {
+            std::vector<VkQueueFamilyProperties> families(qfCount);
+            vkGetPhysicalDeviceQueueFamilyProperties(g_PhysicalDevice, &qfCount, families.data());
+            return families[g_QueueFamily].queueFlags;
+        }() : VkQueueFlags{0};
+        unavailable = nssFeatures.Enable(props, device_extensions, dlssRRFloat16, pNextChain, queueFlags, emulated);
+        nssEnabled = unavailable == nullptr;
+        nssFp16Enabled = nssEnabled && nssFeatures.fp16Enabled;
+        LOGI("[Arm NSS] %s (%s, Vulkan %u.%u)",
+             nssEnabled ? (emulated ? "Emulated device capabilities enabled" : "Device capabilities enabled") : unavailable,
+             deviceProps.deviceName, VK_API_VERSION_MAJOR(g_VulkanApiVersion), VK_API_VERSION_MINOR(g_VulkanApiVersion));
+#endif
+
+        if (emulated && !nssEnabled) return VK_ERROR_FEATURE_NOT_PRESENT;
+
         // 核心特性：fillModeNonSolid（VK_POLYGON_MODE_LINE 线框渲染，地形线框模式需要）
         // 最后入链成为链头；先查询物理设备支持情况，避免在低端/移动端设备上
         // 因请求不支持的 core 特性导致 vkCreateDevice 返回 VK_ERROR_FEATURE_NOT_PRESENT。
@@ -414,7 +466,20 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
             physicalDeviceFeatures2.features.imageCubeArray=physicalDeviceFeatures.imageCubeArray;
             physicalDeviceFeatures2.features.samplerAnisotropy=physicalDeviceFeatures.samplerAnisotropy;
             physicalDeviceFeatures2.features.shaderStorageImageReadWithoutFormat=physicalDeviceFeatures.shaderStorageImageReadWithoutFormat;
+            if (nssEnabled) {
+                physicalDeviceFeatures2.features.shaderInt16 = VK_TRUE;
+                physicalDeviceFeatures2.features.fragmentStoresAndAtomics = VK_TRUE;
+                physicalDeviceFeatures2.features.shaderStorageImageExtendedFormats = VK_TRUE;
+            }
             mikan::denoising::EnableDenoiserDeviceFeatures(physicalDeviceFeatures,physicalDeviceFeatures2.features);
+#if MIKAN_ENABLE_RASTER_FSR2
+            if (g_VulkanApiVersion >= VK_API_VERSION_1_1) {
+                physicalDeviceFeatures2.features.shaderStorageImageExtendedFormats =
+                    physicalDeviceFeatures.shaderStorageImageExtendedFormats;
+                physicalDeviceFeatures2.features.shaderStorageImageWriteWithoutFormat =
+                    physicalDeviceFeatures.shaderStorageImageWriteWithoutFormat;
+            }
+#endif
             if(mikan::denoising::IsDlssRayReconstructionSupported(g_PhysicalDevice))
                 physicalDeviceFeatures2.features.shaderStorageImageExtendedFormats=physicalDeviceFeatures.shaderStorageImageExtendedFormats;
             if(physicalDeviceFeatures2.features.shaderStorageImageExtendedFormats || physicalDeviceFeatures2.features.shaderStorageImageWriteWithoutFormat){
@@ -465,14 +530,13 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
         if (!coreFeaturesInChain) {
             device_create_info.pEnabledFeatures = &physicalDeviceFeatures2.features;
         }
-        err = vkCreateDevice(g_PhysicalDevice, &device_create_info, g_Allocator, &g_Device);
-        check_vk_result(err);
-
-        // 检查设备是否创建成功
-        if (g_Device == VK_NULL_HANDLE) {
-            LOGE("Error: Device creation returned null handle");
-            std::exit(-1);
+        VkDevice device = VK_NULL_HANDLE;
+        const VkResult result = vkCreateDevice(g_PhysicalDevice, &device_create_info, g_Allocator, &device);
+        if (result != VK_SUCCESS || device == VK_NULL_HANDLE) {
+            unavailable = emulated ? "NSS emulation device creation failed" : "Vulkan device creation failed";
+            return result != VK_SUCCESS ? result : VK_ERROR_INITIALIZATION_FAILED;
         }
+        g_Device = device;
         if (!g_Standalone2DRuntime) {
             InitializeRayTracingDevice(g_Device, g_PhysicalDevice, rayTracingRequest);
         }
@@ -505,6 +569,199 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
         if(queue_info[0].queueCount>=2)vkGetDeviceQueue(g_Device,g_QueueFamily,1,&presentQueue);
         Core::ConfigurePresentationQueue(presentQueue);
     }
+
+    return VK_SUCCESS;
+}
+} // namespace
+
+// 初始化 Vulkan 实例、物理设备、逻辑设备以及全局基础命令资源。
+// 该模块只负责设备级启动；窗口 surface/swapchain 生命周期由窗口模块负责。
+void SetupVulkan(ImVector<const char*> instance_extensions)
+{
+    VkResult err;
+
+    // 创建Vulkan实例
+    VkInstanceCreateInfo create_info = {};
+    create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    uint32_t loaderVersion=VK_API_VERSION_1_0;
+    const auto enumerateVersion=reinterpret_cast<PFN_vkEnumerateInstanceVersion>(vkGetInstanceProcAddr(VK_NULL_HANDLE,"vkEnumerateInstanceVersion"));
+    if (enumerateVersion && enumerateVersion(&loaderVersion) != VK_SUCCESS)
+        loaderVersion = VK_API_VERSION_1_0;
+    VkApplicationInfo application{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    application.pApplicationName = "MikanEngine";
+    // The standalone 2D path needs no 1.1 core features. Request 1.0 even on
+    // modern loaders so its normal startup exercises the compatibility path.
+    uint32_t requestedVersion = g_Standalone2DRuntime ? VK_API_VERSION_1_0 : VK_API_VERSION_1_2;
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    // Baseline mobile raster projects must not inherit the desktop 1.2 request.
+    requestedVersion = VK_API_VERSION_1_0;
+#if MIKAN_ENABLE_RASTER_FSR2
+    if (!g_Standalone2DRuntime) requestedVersion = VK_API_VERSION_1_1;
+#endif
+#endif
+#if MIKAN_ENABLE_RASTER_NSS
+    if (!g_Standalone2DRuntime) requestedVersion = VK_API_VERSION_1_4;
+#endif
+    if (const char* version = std::getenv("MIKAN_VULKAN_API_VERSION")) {
+        if (std::strcmp(version, "1.0") == 0) requestedVersion = VK_API_VERSION_1_0;
+    }
+#if defined(__ANDROID__) || defined(MIKAN_OPENHARMONY)
+    LOGI("[VulkanCompatibility] mobile request: Vulkan 1.%u", VK_API_VERSION_MINOR(requestedVersion));
+#endif
+    application.apiVersion = std::min(loaderVersion, requestedVersion);
+    create_info.pApplicationInfo=&application;
+
+    // 枚举实例扩展
+    uint32_t properties_count;
+    ImVector<VkExtensionProperties> properties;
+    vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, nullptr);
+    properties.resize(properties_count);
+    err = vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, properties.Data);
+    check_vk_result(err);
+
+    // 添加必要的扩展
+    if (!g_Standalone2DRuntime &&
+        IsExtensionAvailable(properties, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME))
+        instance_extensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
+
+    // 添加 RenderDoc 支持扩展
+    if (IsExtensionAvailable(properties, VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+        instance_extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
+    if (IsExtensionAvailable(properties, VK_EXT_DEBUG_REPORT_EXTENSION_NAME))
+        instance_extensions.push_back(VK_EXT_DEBUG_REPORT_EXTENSION_NAME);
+
+    // 检查是否有 RenderDoc 层注入
+    // RenderDoc 会通过环境变量或其他方式注入其层
+    // 我们需要让 create_info.enabledLayerCount 为 0，让系统使用环境变量指定的层
+    create_info.enabledLayerCount = 0;
+    create_info.ppEnabledLayerNames = nullptr;
+
+    // MIKAN_VK_VALIDATION=1：启用 Khronos 验证层（诊断布局/用法错误，如管线
+    // 预览采样 G-buffer 附件显示黑色这类问题）。仅在 SDK 安装了该层时生效。
+    const char* wantValidation = std::getenv("MIKAN_VK_VALIDATION");
+    if (wantValidation && wantValidation[0] == '1') {
+        uint32_t layerCount = 0;
+        if (vkEnumerateInstanceLayerProperties(&layerCount, nullptr) == VK_SUCCESS && layerCount > 0) {
+            std::vector<VkLayerProperties> layers(layerCount);
+            if (vkEnumerateInstanceLayerProperties(&layerCount, layers.data()) == VK_SUCCESS) {
+                for (const auto& l : layers) {
+                    if (strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) {
+                        static const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
+                        create_info.enabledLayerCount = 1;
+                        create_info.ppEnabledLayerNames = &kValidationLayer;
+                        LOGI("[VulkanManager] Validation layer enabled (MIKAN_VK_VALIDATION=1)");
+                        break;
+                    }
+                }
+            }
+        }
+        if (create_info.enabledLayerCount == 0) {
+            LOGW("[VulkanManager] MIKAN_VK_VALIDATION=1 but VK_LAYER_KHRONOS_validation not installed");
+        }
+    }
+
+    // 尝试获取环境变量，检查是否有 RenderDoc 层
+    const char* renderDocLayer = std::getenv("VK_INSTANCE_LAYERS");
+    if (renderDocLayer) {
+        LOGI("[VulkanManager] VK_INSTANCE_LAYERS: %s", renderDocLayer);
+    }
+
+    create_info.enabledExtensionCount = (uint32_t)instance_extensions.Size;
+    create_info.ppEnabledExtensionNames = instance_extensions.Data;
+
+    // 尝试创建实例，如果失败，尝试不使用任何层
+    err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
+    if (err != VK_SUCCESS) {
+        LOGE("[VulkanManager] Failed to create instance: %d", err);
+
+        // 尝试不使用任何层
+        create_info.enabledLayerCount = 0;
+        create_info.ppEnabledLayerNames = nullptr;
+        err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
+        if (err != VK_SUCCESS) {
+            LOGE("[VulkanManager] Failed to create instance without layers: %d", err);
+            check_vk_result(err);
+        } else {
+            LOGI("[VulkanManager] Created instance without layers");
+        }
+    } else {
+        LOGI("[VulkanManager] Created instance successfully");
+    }
+
+    // 选择物理设备
+    g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
+    if (g_PhysicalDevice == VK_NULL_HANDLE) {
+        LOGE("Failed to select physical device!");
+        std::exit(-1);
+    }
+    // Profiling/A-B override: force a device by class (IGPU/DGPU) or name
+    // substring, e.g. MIKAN_GPU_PREFERENCE=IGPU or MIKAN_GPU_PREFERENCE=780M.
+    if (const char* pref = std::getenv("MIKAN_GPU_PREFERENCE")) {
+        uint32_t count = 0;
+        if (vkEnumeratePhysicalDevices(g_Instance, &count, nullptr) == VK_SUCCESS && count > 0) {
+            std::vector<VkPhysicalDevice> gpus(count);
+            if (vkEnumeratePhysicalDevices(g_Instance, &count, gpus.data()) == VK_SUCCESS) {
+                VkPhysicalDevice found = VK_NULL_HANDLE;
+                VkPhysicalDeviceProperties props {};
+                for (VkPhysicalDevice device : gpus) {
+                    vkGetPhysicalDeviceProperties(device, &props);
+                    if ((CompareCaseInsensitive(pref, "IGPU") == 0 || CompareCaseInsensitive(pref, "INTEGRATED") == 0) &&
+                        props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) { found = device; break; }
+                    if ((CompareCaseInsensitive(pref, "DGPU") == 0 || CompareCaseInsensitive(pref, "DISCRETE") == 0) &&
+                        props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) { found = device; break; }
+                    if (std::strstr(props.deviceName, pref)) { found = device; break; }
+                }
+                if (found) {
+                    g_PhysicalDevice = found;
+                    vkGetPhysicalDeviceProperties(found, &props);
+                    LOGI("GPU preference override '%s': using %s", pref, props.deviceName);
+                } else {
+                    LOGW("GPU preference '%s' matched nothing; using default selection", pref);
+                }
+            }
+        }
+    }
+
+    const char* nssUnavailable = nullptr;
+    const char* compatFailure = nullptr;
+    bool emulated = false;
+    bool nssFp16Enabled = false;
+#if defined(__ANDROID__) && MIKAN_ENABLE_RASTER_NSS
+    ImVector<VkExtensionProperties> nativeExtensions;
+    if (!g_Standalone2DRuntime && application.apiVersion >= VK_API_VERSION_1_3 &&
+        EnumerateDeviceExtensions(g_PhysicalDevice, nativeExtensions) &&
+        (!IsExtensionAvailable(nativeExtensions, VK_ARM_TENSORS_EXTENSION_NAME) ||
+         !IsExtensionAvailable(nativeExtensions, VK_ARM_DATA_GRAPH_EXTENSION_NAME))) {
+        const VkInstance nativeInstance = g_Instance;
+        const VkPhysicalDevice nativePhysicalDevice = g_PhysicalDevice;
+        if (const VkInstance compatInstance = CreateNssEmulationInstance(create_info, compatFailure)) {
+            g_Instance = compatInstance;
+            g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
+            err = SetupVulkanDevice(application.apiVersion, instance_extensions, true, compatFailure, nssFp16Enabled);
+            if (err == VK_SUCCESS) {
+                emulated = true;
+                vkDestroyInstance(nativeInstance, g_Allocator);
+            } else {
+                LOGW("[Arm NSS] %s (%d); resuming with the native Vulkan instance",
+                     compatFailure ? compatFailure : "ML emulation initialization failed", err);
+                vkDestroyInstance(compatInstance, g_Allocator);
+                g_Instance = nativeInstance;
+                g_PhysicalDevice = nativePhysicalDevice;
+            }
+        }
+    }
+#endif
+    if (!emulated) {
+        err = SetupVulkanDevice(application.apiVersion, instance_extensions, false, nssUnavailable, nssFp16Enabled);
+        if (err != VK_SUCCESS) {
+            LOGE("[VulkanCompatibility] %s", nssUnavailable ? nssUnavailable : "Vulkan setup failed");
+            check_vk_result(err);
+            std::exit(EXIT_FAILURE);
+        }
+    }
+    Rendering::SetRasterNssDeviceStatus(emulated ? nullptr : (compatFailure ? compatFailure : nssUnavailable),
+                                        emulated, nssFp16Enabled);
 
     // The standalone 2D renderer uses its own texture descriptor pool.
     if (!g_Standalone2DRuntime) {

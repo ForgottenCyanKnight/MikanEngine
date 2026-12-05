@@ -11,7 +11,8 @@ layout(push_constant) uniform ProjectPush {
  vec4 cameraPos;vec4 sunDir;vec4 lightColor;vec4 frameInfo;vec4 moonLight;
  vec4 parameters[3];
 } pc;
-layout(binding=4) uniform CameraUBO {
+// The post-process quad reserves at least eight sampled image slots.
+layout(binding=8) uniform CameraUBO {
  vec4 cameraPos;mat4 proj;mat4 view;mat4 prevViewProj;mat4 invProj;mat4 invView;
 } cam;
 layout(location = 0) in vec2 vTexCoord;

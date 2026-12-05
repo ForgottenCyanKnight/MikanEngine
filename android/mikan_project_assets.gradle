@@ -49,7 +49,8 @@ void jsonReferences(Object node, Closure add) {
 }
 
 ext.collectMikanAndroidAssets = { File resources, File engineDirectory, Path code,
-                                  Map manifest, String scene, String profile, boolean standalone2D ->
+                                  Map manifest, String scene, String profile, boolean standalone2D,
+                                  boolean voxelPrototype ->
     def engine = engineDirectory.canonicalFile
     def codeDirectory = code.toFile().canonicalFile.toPath()
     def selected = [:]
@@ -137,6 +138,10 @@ ext.collectMikanAndroidAssets = { File resources, File engineDirectory, Path cod
         file.readLines('UTF-8').collect { it.trim() }.findAll {
             it && !it.startsWith('#')
         }.each(addEngineAsset)
+    }
+    if (voxelPrototype) {
+        addEngineManifest(rootProject.file('voxel_prototype_engine_assets.txt'))
+        return selected
     }
     def standaloneAssets = 'runtime_2d_assets.list'
     addEngineManifest(new File(engine, standaloneAssets))

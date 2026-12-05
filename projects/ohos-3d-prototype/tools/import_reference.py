@@ -420,21 +420,23 @@ def build_source_render(reference, project, scenes):
             parameters=[[1 if scene.get('gameplay',{}).get('demoPropsEnabled',True) else 0,0,0,0],[0,0,0,2]],
             inputs=[inp(0,'composite'),inp(1,'depth','Nearest'),inp(2,'gbuffer0','Nearest'),
                 inp(3,'gbuffer1','Nearest'),inp(4,'gbuffer2','Nearest'),inp(5,'ibl'),inp(6,'irradiance'),
-                inp(7,'texture:assets/BrdfLut.png'),inp(8,'csm','Nearest'),inp(9,'emission','Nearest'),inp(10,'skybox')]),
+                inp(7,'texture:assets/BrdfLut.png'),inp(8,'csm','Nearest'),inp(10,'skybox')]),
             dict(name='source_scene', shader=shader('source_scene_'+name), format='rgba16f',
             parameters=[[0,0,0,-1],[0,1,0,0],[scene_index,0,0,0]], inputs=[inp(0,'composite'),inp(1,'depth','Nearest'),
                 inp(2,'skybox'),inp(3,'texture:assets/water/source-normal-atlas.png','Linear')])]
         passes[1]['inputs'][0]['source']='pass:source_lighting'
+        passes.append(dict(name='fsr2',shader='builtin:fsr2',format='rgba16f',
+            inputs=[inp(0,'pass:source_scene')]))
         for level in range(6):
             passes.append(dict(name='bloom_down_'+str(level),group='bloom',scale=2**(-level-1),format='rgba16f',
                 shader=shader('source_bloom_threshold' if level == 0 else 'source_bloom_down'),
-                inputs=[inp(0,'pass:source_scene' if level==0 else 'pass:bloom_down_'+str(level-1))]))
+                inputs=[inp(0,'pass:fsr2' if level==0 else 'pass:bloom_down_'+str(level-1))]))
         for level in reversed(range(5)):
             passes.append(dict(name='bloom_up_'+str(level),group='bloom',scale=2**(-level-1),format='rgba16f',
                 shader=shader('source_bloom_up'),inputs=[inp(0,'pass:bloom_down_'+str(level)),
                     inp(1,'pass:bloom_down_5' if level==4 else 'pass:bloom_up_'+str(level+1))]))
         passes.append(dict(name='tonemap',shader=shader('source_post'),format='rgba8',parameters=[[1,.1,0,0]],
-            inputs=[inp(0,'pass:source_scene'),inp(1,'pass:bloom_up_0')]))
+            inputs=[inp(0,'pass:fsr2'),inp(1,'pass:bloom_up_0')]))
         passes.append(dict(name='fxaa',shader=shader('source_fxaa'),format='rgba8',parameters=[[1,0,0,0]],
             inputs=[inp(0,'pass:tonemap')]))
         chain = dict(nativeLighting=False, workingResolution='render', passes=passes)

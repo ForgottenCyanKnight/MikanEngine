@@ -97,6 +97,8 @@ set(MIKAN_MOBILE_RUNTIME_SOURCES
     ${PROJECT_ROOT}/src/Rendering/ShaderManager.cpp
     ${PROJECT_ROOT}/src/Rendering/ShaderHotReload.cpp
     ${PROJECT_ROOT}/src/Rendering/VulkanShader.cpp
+    ${PROJECT_ROOT}/src/Rendering/Denoising/Fsr2Raster.cpp
+    ${PROJECT_ROOT}/src/Rendering/Denoising/NssRaster.cpp
     ${PROJECT_ROOT}/src/Rendering/SkyboxRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/SceneDebugRenderer.cpp
     ${PROJECT_ROOT}/src/Rendering/SceneCollector.cpp

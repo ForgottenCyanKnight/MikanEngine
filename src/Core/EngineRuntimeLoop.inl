@@ -272,10 +272,8 @@ static int RunEngineLoop(SDL_Window* window,
                 ImGui_ImplSDL3_ProcessEvent(&event);
             // 运行时设置页是项目清单的可选能力，不属于引擎默认 UI。
             // 默认项目不消费这组输入；第三人称原型通过 project.json 显式开启。
-            auto* currentGame = Game::GameManager::GetInstance().GetCurrent();
             const bool runtimeSettingsEnabled =
-                (g_RunMode == RunMode::Game) && currentGame != nullptr &&
-                ProjectManager::GetInstance().GetManifest().runtimeSettingsOverlay;
+                (g_RunMode == RunMode::Game) && UI::RuntimeSettingsOverlay::IsEnabledForGame();
             if (!runtimeSettingsEnabled &&
                 UI::RuntimeSettingsOverlay::GetInstance().IsOpen()) {
                 UI::RuntimeSettingsOverlay::GetInstance().SetOpen(false);

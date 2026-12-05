@@ -17,7 +17,7 @@ layout(push_constant) uniform PC {
     vec4 cameraPos;
     vec4 sunDir;
     vec4 lightColor;
-    vec4 frameInfo;
+    vec4 frameInfo;  // yz: NDC sample offset of the FSR 2 inputs.
 } pc;
 
 layout(binding = 0) uniform sampler2D litTex;    // pass:gtao_apply（已光照场景色）
@@ -152,9 +152,11 @@ float interleaved_gradientNoise() {
 // View-space to NDC projection.
 // 用 proj 对角线 + 第三列平移（标准透视，w=-z）
 vec3 V2P(vec3 p1) {
-    return (vec3(cam.proj[0][0], cam.proj[1][1], cam.proj[2][2]) * p1 + cam.proj[3].xyz) / -p1.z;
+    return (vec3(cam.proj[0][0], cam.proj[1][1], cam.proj[2][2]) * p1 + cam.proj[3].xyz) / -p1.z
+         + vec3(pc.frameInfo.yz, 0.0);
 }
 vec3 P2V(vec3 p0) {
+    p0.xy -= pc.frameInfo.yz;
     vec4 p1 = vec4(cam.invProj[0].x, cam.invProj[1].y, cam.invProj[2].zw) * p0.xyzz + cam.invProj[3];
     return p1.xyz / p1.w;
 }

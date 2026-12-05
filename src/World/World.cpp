@@ -370,6 +370,7 @@ void World::ProcessModifications() {
                 int idx = Chunk::index(lx, y, lz);
                 if (type < 0 || type > 255 || it->second.blocks[idx] == type) continue;
                 it->second.blocks[idx] = static_cast<uint8_t>(type);
+                blockEdits[it->first][idx] = static_cast<uint8_t>(type);
 
                 // An edit anywhere in an edge LOD cell can change its coverage.
                 const int step = StepForLod(RequestedLod(it->second, currentCameraPos));
@@ -1101,11 +1102,12 @@ void World::Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frust
         currentCameraPos = cameraPos;
         currentFrustumPlanes = frustumPlanes;
         lastFrustumPlanes = frustumPlanes;
-        if (!initialGenerationDone || cameraChunkChanged || streamedRadius != renderRadius) {
+        const bool rebuildWindow = !initialGenerationDone || streamedRadius != renderRadius;
+        if (rebuildWindow || cameraChunkChanged) {
             Core::CpuStageTrace streamTiming("world.stream_window");
             const int64_t radius = renderRadius;
             const int64_t radiusSquared = radius * radius;
-            if (!initialGenerationDone || streamedRadius != renderRadius) {
+            if (rebuildWindow) {
                 Core::CpuStageTrace windowTiming("world.stream_build_window");
                 streamOffsets.clear();
                 for (int64_t dx = -radius; dx <= radius; ++dx) {
@@ -1115,6 +1117,10 @@ void World::Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frust
                         }
                     }
                 }
+                std::stable_sort(streamOffsets.begin(), streamOffsets.end(), [](const auto& a, const auto& b) {
+                    return int64_t(a.first) * a.first + int64_t(a.second) * a.second <
+                           int64_t(b.first) * b.first + int64_t(b.second) * b.second;
+                });
                 chunks.reserve(streamOffsets.size());
                 chunkCache.reserve(MAX_CHUNK_CACHE);
             }
@@ -1149,46 +1155,57 @@ void World::Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frust
                 }
             }
 
-            {
-                Core::CpuStageTrace loadTiming("world.stream_load");
-                for (const auto& [dx, dz] : streamOffsets) {
-                    const auto coord = std::pair{camChunkX + dx, camChunkZ + dz};
-                    if (!chunks.count(coord)) {
-                        Core::CpuStageTrace chunkTiming("world.stream_load_missing");
-                        const auto cacheIt = chunkCache.find(coord);
-                        if (cacheIt != chunkCache.end()) {
-                            Core::CpuStageTrace restoreTiming("world.restore_cached_chunk");
-                            Core::CpuStageTrace insertionTiming("world.stream_activate_chunk");
-                            Chunk& chunk = chunks.insert(chunkCache.extract(cacheIt)).position->second;
-                            insertionTiming.Stop();
-                            if (chunk.publishedMeshRevision != 0) {
-                                chunk.publishedMeshRevision = ++meshRevision;
-                                RecordRasterMeshChange(coord);
-                            }
-                        }
-                        else {
-                            Core::CpuStageTrace insertionTiming("world.stream_activate_chunk");
-                            const auto entry = chunks.try_emplace(coord).first;
-                            insertionTiming.Stop();
-                            Core::CpuStageTrace generationTiming("world.generate_chunk");
-                            try {
-                                entry->second.Generate(coord.first * Chunk::SIZE, coord.second * Chunk::SIZE);
-                            } catch (...) {
-                                chunks.erase(entry);
-                                throw;
-                            }
-                        }
-                        Core::CpuStageTrace neighborTiming("world.stream_load_neighbors");
-                        EnqueueChunkUpdate(coord);
-                        MarkNeighborsForUpdate(coord.first, coord.second);
-                    }
-                }
-            }
-
             cachedCamChunkX = camChunkX;
             cachedCamChunkZ = camChunkZ;
             streamedRadius = renderRadius;
             initialGenerationDone = true;
+            nextStreamOffset = 0;
+        }
+
+        if (nextStreamOffset < streamOffsets.size()) {
+            Core::CpuStageTrace loadTiming("world.stream_load");
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3);
+            unsigned loaded = 0;
+            for (; nextStreamOffset < streamOffsets.size(); ++nextStreamOffset) {
+                const auto& [dx, dz] = streamOffsets[nextStreamOffset];
+                const auto coord = std::pair{camChunkX + dx, camChunkZ + dz};
+                if (!chunks.count(coord)) {
+                    if (incrementalStreaming && loaded > 0 &&
+                        (loaded >= 16 || std::chrono::steady_clock::now() >= deadline)) break;
+                    Core::CpuStageTrace chunkTiming("world.stream_load_missing");
+                    const auto cacheIt = chunkCache.find(coord);
+                    if (cacheIt != chunkCache.end()) {
+                        Core::CpuStageTrace restoreTiming("world.restore_cached_chunk");
+                        Core::CpuStageTrace insertionTiming("world.stream_activate_chunk");
+                        Chunk& chunk = chunks.insert(chunkCache.extract(cacheIt)).position->second;
+                        insertionTiming.Stop();
+                        if (chunk.publishedMeshRevision != 0) {
+                            chunk.publishedMeshRevision = ++meshRevision;
+                            RecordRasterMeshChange(coord);
+                        }
+                    }
+                    else {
+                        Core::CpuStageTrace insertionTiming("world.stream_activate_chunk");
+                        const auto entry = chunks.try_emplace(coord).first;
+                        insertionTiming.Stop();
+                        Core::CpuStageTrace generationTiming("world.generate_chunk");
+                        try {
+                            entry->second.Generate(coord.first * Chunk::SIZE, coord.second * Chunk::SIZE);
+                            const auto edits = blockEdits.find(coord);
+                            if (edits != blockEdits.end()) {
+                                for (const auto& [index, block] : edits->second) entry->second.blocks[index] = block;
+                            }
+                        } catch (...) {
+                            chunks.erase(entry);
+                            throw;
+                        }
+                    }
+                    Core::CpuStageTrace neighborTiming("world.stream_load_neighbors");
+                    EnqueueChunkUpdate(coord);
+                    MarkNeighborsForUpdate(coord.first, coord.second);
+                    ++loaded;
+                }
+            }
         }
     }
     auto tSetEnd = std::chrono::high_resolution_clock::now();

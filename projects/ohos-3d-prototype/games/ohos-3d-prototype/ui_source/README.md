@@ -29,7 +29,7 @@ uses the public `Renderer2D::DrawGlassRect` and glass SDF title mode; disabling 
 original setting retains source panel colors and geometry. Opacity is multiplied
 by the project once, using the source default 80 percent.
 
-Settings actions are `settings0` through `settings11`, with original indices.
+Settings actions retain their original indices. `settings12` toggles FSR 2.
 Start emits `open-saves`; save actions are `new-game`, `select-save:0..2`,
 `save-prev`, `save-next`, `toggle-delete`, `confirm-delete`, `cancel-delete` and
 `close-saves`. Inventory emits `equip0..3`, `bag0..14`, `growth-toggle` and

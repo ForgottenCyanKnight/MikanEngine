@@ -14,6 +14,7 @@ namespace UI {
 class MIKAN_API RuntimeSettingsOverlay {
 public:
     static RuntimeSettingsOverlay& GetInstance();
+    static bool IsEnabledForGame();
 
     // 在主事件循环中调用。返回 true 表示事件被设置页消费，游戏输入不应再处理它。
     bool ProcessEvent(const SDL_Event& event);
@@ -23,6 +24,7 @@ public:
 
     bool IsOpen() const { return m_Open; }
     void SetOpen(bool open);
+    void Reset();
 
 private:
     RuntimeSettingsOverlay() = default;
@@ -46,6 +48,10 @@ private:
     Rect ContentRect() const;
     Rect CloseRect() const;
     Rect RowRect(int row) const;
+    Rect VoxelOptionRect(int row, int option, int count) const;
+    float VoxelScale() const;
+    void RenderVoxelOptions(Renderer2D& renderer) const;
+    void RenderVoxelDiagnostics(Renderer2D& renderer) const;
     Rect OpacitySliderRect() const;
     bool IsRowFullyVisible(int row) const;
     float MaxScrollOffset() const;
@@ -62,6 +68,8 @@ private:
     int m_Width = 1;
     int m_Height = 1;
     bool m_Open = false;
+    bool m_VoxelDiagnostics = false;
+    bool m_VoxelFontLoadFailed = false;
     bool m_MousePressed = false;
     bool m_IgnoreMouseRelease = false;
     glm::vec2 m_MouseDownPosition = glm::vec2(0.0f);

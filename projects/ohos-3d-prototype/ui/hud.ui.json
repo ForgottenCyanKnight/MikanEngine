@@ -21840,6 +21840,40 @@
       "action": "ohos.settings11"
     },
     {
+      "id": "settings12",
+      "name": "FSR 2",
+      "position": [
+        712.0,
+        813.6
+      ],
+      "sprite": {
+        "type": "rect",
+        "width": 187.2,
+        "height": 50.4,
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          0,
+          0
+        ],
+        "color": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "layer": 10000
+      },
+      "widget": {
+        "painter": "ohos.prototype",
+        "clipSelf": false,
+        "raycastTarget": true
+      },
+      "action": "ohos.settings12"
+    },
+    {
       "id": "close",
       "name": "Source hit region : close",
       "position": [

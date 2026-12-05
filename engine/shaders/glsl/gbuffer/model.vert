@@ -57,6 +57,7 @@ layout(std430, set = 1, binding = 0) readonly buffer ModelInstances {ModelInstan
 void main() {
     // ===== 骨骼蒙皮（GPU 主路径：顶点着色器读 UBO；CPU 蒙皮 fallback 时顶点已预变换，weight 全 0 直通）=====
     vec3 skinPos = inPosition;
+    vec3 previousSkinPos = inPosition;
     // 解码压缩法线/切线（SNORM 驱动已归一化到 -1..1，再 normalize 稳）+ 推导 bitangent（不再存储）
     vec3 skinNormal = normalize(inNormal.xyz);
     vec3 skinTangent = normalize(inTangent.xyz);
@@ -70,6 +71,20 @@ void main() {
         if (inBoneWeights.z > 0.0) skinMat += inBoneWeights.z * (inSkinData.y != 0u ? sharedBoneData.bones[inSkinData.x + uint(skinIds.z)] : boneData.bones[skinIds.z]);
         if (inBoneWeights.w > 0.0) skinMat += inBoneWeights.w * (inSkinData.y != 0u ? sharedBoneData.bones[inSkinData.x + uint(skinIds.w)] : boneData.bones[skinIds.w]);
         skinPos = (skinMat * vec4(inPosition, 1.0)).xyz;
+        previousSkinPos = skinPos;
+        // skinData.y is 0 for the per-model UBO, 1 for a current-only shared
+        // palette, and previous palette base + 2 when the bones moved.
+        if (inSkinData.y > 1u) {
+            uint previousBase = inSkinData.y - 2u;
+            vec4 localPosition = vec4(inPosition, 1.0);
+            previousSkinPos = vec3(0.0);
+            for (int i = 0; i < 4; ++i) {
+                if (inBoneWeights[i] > 0.0) {
+                    mat4 previousBone = sharedBoneData.bones[previousBase + uint(skinIds[i])];
+                    previousSkinPos += inBoneWeights[i] * (previousBone * localPosition).xyz;
+                }
+            }
+        }
         skinNormal = normalize(mat3(skinMat) * skinNormal);
         skinTangent = normalize(mat3(skinMat) * skinTangent);
         skinBitangent = normalize(mat3(skinMat) * skinBitangent);
@@ -83,7 +98,7 @@ void main() {
     modelVisualEffects = inSkinData.zw;
     
     // 上一帧的裁剪空间位置（使用上一帧的 ProjView 和 PrevModelMatrix——均无 jitter，motion 纯运动量）
-    vec4 prevWorldPos = inPrevModel * vec4(skinPos, 1.0);
+    vec4 prevWorldPos = inPrevModel * vec4(previousSkinPos, 1.0);
     vec4 prevClipPos = pc.prevProjView * prevWorldPos;
     fragCurrentClip = pc.projView * worldPos;
     fragPreviousClip = prevClipPos;

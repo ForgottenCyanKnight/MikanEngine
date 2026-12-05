@@ -12,7 +12,6 @@ layout(binding=5) uniform samplerCube prefilteredTexture;
 layout(binding=6) uniform samplerCube irradianceTexture;
 layout(binding=7) uniform sampler2D brdfLutTexture;
 layout(binding=8) uniform sampler2DArrayShadow csmShadowMaps;
-layout(binding=9) uniform sampler2D emissionTexture;
 layout(binding=10) uniform samplerCube sourceSkybox;
 layout(binding=11) uniform CameraUBO {
  vec4 cameraPos;mat4 proj;mat4 view;mat4 prevViewProj;mat4 invProj;mat4 invView;
@@ -146,10 +145,8 @@ void main(){
  vec3 fssEss=F0*splitSum.x+vec3(splitSum.y);float ems=clamp(1.-(splitSum.x+splitSum.y),0.,1.);
  vec3 fAvg=F0+(1.-F0)/21.;vec3 fmsEms=ems*fssEss*fAvg/max(1.-fAvg*ems,1.e-4);
  vec3 specularIbl=prefiltered*SpecOcclusion(NoV,ao,roughness)*(fssEss+fmsEms);
- // Opt-in RGB emission MRT preserves the authored texture and HDR factor;
- // gain 3 is the original source material shader's explicit emission gain.
- vec4 authoredEmission=texture(emissionTexture,fragTexCoord);
- vec3 emission=authoredEmission.rgb*authoredEmission.a*3.;
+ // Reconstruct emission from the scalar packed with the deferred material.
+ vec3 emission=albedo*material.w*3.;
  vec3 color=direct+pointLights+diffuseIbl*ao+specularIbl+emission;
  if(encoded.a>.001&&encoded.a<.21){float edge=clamp((encoded.a*255.-1.)/50.,0.,1.);color+=vec3(1.6,.55,.12)*2.*edge;}
  outColor=vec4(max(color,vec3(0)),1);

@@ -6,10 +6,19 @@ apply from: rootProject.file('mikan_project_assets.gradle')
 
 def voxelPrototype = providers.gradleProperty('mikanVoxelPrototype').orNull == 'true'
 def selectedProject = providers.gradleProperty('mikanProjectPath').orNull
+if (voxelPrototype && selectedProject) {
+    throw new GradleException('Select either mikanProjectPath or mikanVoxelPrototype')
+}
 def projectDirForApk = selectedProject ? rootProject.file(selectedProject).canonicalFile : null
+def nativeProject = voxelPrototype ? rootProject.file('../projects/voxel-sandbox').canonicalFile : projectDirForApk
 def useAssimp = true
-if (projectDirForApk != null) {
-    def dependencyManifest = new groovy.json.JsonSlurper().parse(new File(projectDirForApk, 'project.json'))
+def useFsr2 = false
+def useNss = false
+def armNssSdk = rootProject.file('../dependencies/arm-neural-graphics-sdk')
+if (nativeProject != null) {
+    def dependencyManifest = new groovy.json.JsonSlurper().parse(new File(nativeProject, 'project.json'))
+    useFsr2 = dependencyManifest.nativeDependencies?.fsr2 == true
+    useNss = dependencyManifest.nativeDependencies?.nss == true
     useAssimp = dependencyManifest.runtimeProfile != '2d'
     if (dependencyManifest.nativeDependencies?.containsKey('assimp')) {
         if (!(dependencyManifest.nativeDependencies.assimp instanceof Boolean)) throw new GradleException('nativeDependencies.assimp must be boolean')
@@ -23,6 +32,17 @@ if (assimpOption != null) {
 }
 def assimpPath = providers.gradleProperty('mikanAssimpLibrary').orNull
 def assimpOverride = assimpPath ? rootProject.file(assimpPath).canonicalFile : null
+def nssEmulationPath = providers.gradleProperty('mikanNssEmulationDir').orNull
+def nssEmulation = nssEmulationPath ? rootProject.file(nssEmulationPath).canonicalFile : null
+if (nssEmulation != null) {
+    if (!useNss) throw new GradleException('mikanNssEmulationDir requires nativeDependencies.nss')
+    ['arm64-v8a/libVkLayer_Graph.so', 'arm64-v8a/libVkLayer_Tensor.so',
+     'notices/Apache-2.0.txt', 'notices/ai-ml-sdk-emulation-layer.spdx.json'].each { path ->
+        if (!new File(nssEmulation, path).isFile()) {
+            throw new GradleException("Missing Arm ML emulation file ${path}. Run tools/build_arm_nss_emulation.sh")
+        }
+    }
+}
 if (useAssimp && assimpOverride != null && (!assimpOverride.isFile() || assimpOverride.name != 'libassimp.so')) {
     throw new GradleException("mikanAssimpLibrary must point to a libassimp.so file: ${assimpPath}")
 }
@@ -48,6 +68,18 @@ def syncCryptoNotices = tasks.register('syncMikanCryptoNotices', Sync) {
     from(rootProject.file('../dependencies/libwebp/COPYING')) { into('META-INF/mikan/libwebp') }
     from(rootProject.file('../dependencies/libwebp/PATENTS')) { into('META-INF/mikan/libwebp') }
     from(rootProject.file('../dependencies/libwebp/UPSTREAM.json')) { into('META-INF/mikan/libwebp') }
+    if (useFsr2) from(rootProject.file('../dependencies/FidelityFX-FSR2/LICENSE.txt')) {
+        into('META-INF/mikan/fsr2')
+    }
+    if (useNss) {
+        from(new File(armNssSdk, 'LICENSES/MIT.txt')) { into('META-INF/mikan/arm-nss') }
+        from(new File(armNssSdk, 'BinariesDisclaimer.txt')) { into('META-INF/mikan/arm-nss') }
+        from(new File(armNssSdk, 'Arm_AI_Model_Community_License_v1_0_PRE-1154.pdf')) { into('META-INF/mikan/arm-nss') }
+        from(new File(armNssSdk, 'third_party_licenses_and_copyright_notices.txt')) { into('META-INF/mikan/arm-nss') }
+    }
+    if (nssEmulation != null) {
+        from(new File(nssEmulation, 'notices')) { into('META-INF/mikan/arm-ml-emulation') }
+    }
 }
 tasks.named('preBuild').configure { dependsOn(syncCryptoNotices) }
 
@@ -55,41 +87,47 @@ tasks.named('preBuild').configure { dependsOn(syncCryptoNotices) }
 // old PNG and new WebP never become duplicate Android drawable resources.
 def startupCooker = rootProject.file('../tools/cook_startup_image.py')
 def nativeResources = layout.buildDirectory.dir('generated/mikan-native-res')
+def startupDrawables = [mikan_engine_splash: voxelPrototype ? 960 : null]
+if (voxelPrototype) startupDrawables.mikan_engine_icon = 256
 def prepareNativeResources = tasks.register('prepareMikanNativeResources', Sync) {
     into(nativeResources)
     includeEmptyDirs = false
-    from('src/main/res') { exclude 'drawable-nodpi/mikan_engine_splash.png' }
+    from('src/main/res') {
+        startupDrawables.keySet().each { name -> exclude "drawable-nodpi/${name}.png" }
+    }
     inputs.file(startupCooker)
-    inputs.file('src/main/res/drawable-nodpi/mikan_engine_splash.png')
     inputs.property('startupWebpQuality', 90)
-    def startupReport = layout.buildDirectory.file('reports/mikan-native-splash.json')
-    outputs.file(startupReport)
-    doLast {
-        def python = providers.gradleProperty('mikanPython').getOrElse(
-            System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
-        project.exec {
-            commandLine python, startupCooker.absolutePath,
-                '--source', file('src/main/res/drawable-nodpi/mikan_engine_splash.png').absolutePath,
-                '--output', nativeResources.get().file('drawable-nodpi/mikan_engine_splash.webp').asFile.absolutePath,
-                '--quality', '90', '--report', startupReport.get().asFile.absolutePath
+    startupDrawables.each { name, maxEdge ->
+        def source = file("src/main/res/drawable-nodpi/${name}.png")
+        def report = layout.buildDirectory.file("reports/${name}-android.json")
+        inputs.file(source)
+        inputs.property("${name}MaxEdge", maxEdge ?: 0)
+        outputs.file(report)
+        doLast {
+            def python = providers.gradleProperty('mikanPython').getOrElse(
+                System.getenv('MIKAN_PYTHON') ?: (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'python' : 'python3'))
+            project.exec {
+                commandLine python, startupCooker.absolutePath,
+                    '--source', source.absolutePath,
+                    '--output', nativeResources.get().file("drawable-nodpi/${name}.webp").asFile.absolutePath,
+                    '--quality', '90', '--report', report.get().asFile.absolutePath
+                if (maxEdge != null) args '--max-edge', maxEdge.toString()
+            }
         }
     }
 }
 tasks.named('preBuild').configure { dependsOn(prepareNativeResources) }
 
-if (projectDirForApk != null) {
-    if (voxelPrototype) {
-        throw new GradleException('Select either mikanProjectPath or mikanVoxelPrototype')
-    }
-    def manifestFile = new File(projectDirForApk, 'project.json')
+if (nativeProject != null) {
+    def manifestFile = new File(nativeProject, 'project.json')
     if (!manifestFile.isFile()) {
         throw new GradleException("Project manifest not found: ${manifestFile}")
     }
     def projectManifest = new groovy.json.JsonSlurper().parse(manifestFile, 'UTF-8')
-    def projectRoot = projectDirForApk.toPath()
+    def projectRoot = nativeProject.toPath()
     def resources = projectRoot.resolve((projectManifest.resourceRoot ?: '.').toString()).toFile().canonicalFile
     if (!resources.isDirectory() || !resources.toPath().startsWith(projectRoot)) {
-        throw new GradleException("Project resourceRoot must be a directory inside ${projectDirForApk}")
+        throw new GradleException("Project resourceRoot must be a directory inside ${nativeProject}")
     }
     def scene = (projectManifest.scene ?: '').toString().replace('\\', '/')
     def sceneFile = resources.toPath().resolve(scene).toFile().canonicalFile
@@ -120,14 +158,14 @@ if (projectDirForApk != null) {
             throw new GradleException('runtimeFeatures must be an array containing only "physics2d", "audio" and "world2d"')
         }
     }
-    projectAppLabel = (projectManifest.name ?: projectDirForApk.name).toString()
-    def idPart = projectDirForApk.name.toLowerCase(Locale.ROOT).replaceAll('[^a-z0-9]', '')
+    projectAppLabel = (projectManifest.name ?: nativeProject.name).toString()
+    def idPart = nativeProject.name.toLowerCase(Locale.ROOT).replaceAll('[^a-z0-9]', '')
     if (!(idPart ==~ '[a-z][a-z0-9]*')) idPart = "game${idPart}"
     projectApplicationSuffix = ".${idPart}"
 
     def engineAssets = rootProject.file('../engine')
     def selectedAssets = collectMikanAndroidAssets(resources, engineAssets, code,
-        projectManifest, sceneInApk, assetProfile, standalone2D)
+        projectManifest, sceneInApk, assetProfile, standalone2D, voxelPrototype)
     def audioCompression = projectManifest.containsKey('audioCompression') ? projectManifest.audioCompression : [:]
     if (!(audioCompression instanceof Map) ||
             (audioCompression.containsKey('enabled') && !(audioCompression.enabled instanceof Boolean))) {
@@ -140,7 +178,8 @@ if (projectDirForApk != null) {
         throw new GradleException('textureCompression.enabled must be boolean')
     }
     def textureCooker = rootProject.file('../tools/cook_textures.py')
-    def packSettings = projectManifest.assetPack ?: [:]
+    def packSettings = projectManifest.android?.containsKey('assetPack') ?
+        projectManifest.android.assetPack : (projectManifest.assetPack ?: [:])
     if (!(packSettings instanceof Map) ||
         (packSettings.containsKey('enabled') && !(packSettings.enabled instanceof Boolean)) ||
         (packSettings.containsKey('encrypted') && !(packSettings.encrypted instanceof Boolean))) {
@@ -150,7 +189,10 @@ if (projectDirForApk != null) {
     def packEncrypted = !packSettings.containsKey('encrypted') || packSettings.encrypted == true
     def packTool = rootProject.file('../tools/asset_pack.py')
     def packKey = rootProject.file('../out/asset-pack.key')
-    def startupFile = layout.buildDirectory.file('generated/mikan-project-config/mikan_android_scene.txt')
+    def projectConfig = layout.buildDirectory.dir('generated/mikan-project-config')
+    def startupFile = projectConfig.map { it.file('mikan_android_scene.txt') }
+    def voxelMarker = projectConfig.map { it.file('mikan_android_voxel_prototype.txt') }
+    def voxelScene = projectConfig.map { it.file("voxel/${sceneInApk}") }
     def markerName = standalone2D ? 'mikan_runtime_2d.txt' : 'mikan_android_2d.txt'
     def profileFile = layout.buildDirectory.file("generated/mikan-project-config/${markerName}")
     def writeStartup = tasks.register('writeMikanStartupScene') {
@@ -160,6 +202,27 @@ if (projectDirForApk != null) {
             def file = startupFile.get().asFile
             file.parentFile.mkdirs()
             file.setText("${sceneInApk}\n", 'UTF-8')
+        }
+        if (voxelPrototype) {
+            inputs.file(sceneFile)
+            outputs.files(voxelMarker, voxelScene)
+            doLast {
+                def mobileScene = new groovy.json.JsonSlurper().parse(sceneFile, 'UTF-8')
+                def camera = mobileScene.entities.find { it.camera?.isMainCamera }?.camera
+                def world = mobileScene.entities.find { it.voxelWorld?.enabled }?.voxelWorld
+                if (camera == null || world == null) {
+                    throw new GradleException('The voxel sandbox needs a main camera and an active voxel world')
+                }
+                camera.farPlane = 640
+                camera.enableHiZCulling = false
+                camera.showFrustumWireframe = false
+                world.renderRadius = 12
+                mobileScene.entities.findAll { it.light }.each { it.light.castShadow = false }
+                def output = voxelScene.get().asFile
+                output.parentFile.mkdirs()
+                output.setText(groovy.json.JsonOutput.toJson(mobileScene) + '\n', 'UTF-8')
+                voxelMarker.get().asFile.setText('1\n', 'UTF-8')
+            }
         }
     }
     def writeProfile = tasks.register('writeMikan2DProfile') {
@@ -177,13 +240,14 @@ if (projectDirForApk != null) {
         duplicatesStrategy = DuplicatesStrategy.FAIL
         includeEmptyDirs = false
         from(startupFile)
+        if (voxelPrototype) from(voxelMarker)
         if (standalone2D || assetProfile == '2d') {
             dependsOn(writeProfile)
             from(profileFile)
         }
         selectedAssets.each { path, source ->
             def separator = path.lastIndexOf('/')
-            from(source) {
+            from(voxelPrototype && path == sceneInApk ? voxelScene : source) {
                 if (separator >= 0) into(path.substring(0, separator))
                 rename { path.substring(separator + 1) }
             }
@@ -225,6 +289,7 @@ if (projectDirForApk != null) {
                         '--source', splashSource.absolutePath,
                         '--output', new File(projectApkAssets.get().asFile, 'ui/mikan_engine_splash.png').absolutePath,
                         '--quality', '90', '--report', splashReport.get().asFile.absolutePath
+                    if (voxelPrototype) args '--max-edge', startupDrawables.mikan_engine_splash.toString()
                 }
             }
         }
@@ -289,11 +354,12 @@ android {
 
     defaultConfig {
         applicationId "com.mikanengine"
-        minSdk 24
+        minSdk (useNss ? 33 : 24)
         targetSdk 34
         versionCode mikanVersionCode
         versionName mikanVersionName
-        manifestPlaceholders = [mikanAppLabel: appLabelOverride ?: projectAppLabel ?: (voxelPrototype ? '体素沙盒' : '@string/app_name'), mikanAppIcon: applicationIcon]
+        manifestPlaceholders = [mikanAppLabel: appLabelOverride ?: projectAppLabel ?: (voxelPrototype ? '体素沙盒' : '@string/app_name'),
+                                mikanAppIcon: applicationIcon, mikanVulkanVersion: useNss ? '0x00403000' : '0x00400003']
         if (applicationSuffixOverride != null) {
             applicationIdSuffix applicationSuffixOverride
         } else if (voxelPrototype) {
@@ -311,8 +377,8 @@ android {
                 if (assimpOption != null) {
                     arguments "-DMIKAN_ENABLE_ASSIMP=${useAssimp ? 'ON' : 'OFF'}"
                 }
-                if (projectDirForApk != null) {
-                    arguments "-DMIKAN_ANDROID_PROJECT_PATH=${projectDirForApk.absolutePath}"
+                if (nativeProject != null) {
+                    arguments "-DMIKAN_ANDROID_PROJECT_PATH=${nativeProject.absolutePath}"
                 }
                 if (assimpOverride != null) {
                     arguments "-DMIKAN_ANDROID_ASSIMP_LIBRARY=${assimpOverride.absolutePath}"
@@ -385,9 +451,8 @@ android {
             // Java glue and the native SDL library come from the same submodule commit.
             java.srcDir rootProject.file('../dependencies/SDL3/android-project/app/src/main/java')
             jniLibs.srcDirs = useAssimp && assimpOverride == null ? ['libs'] : []
-            if (voxelPrototype) {
-                assets.srcDirs = [rootProject.file('../out/android-voxel-sandbox/assets')]
-            } else if (projectDirForApk != null) {
+            if (nssEmulation != null) jniLibs.srcDir nssEmulation
+            if (nativeProject != null) {
                 assets.srcDirs = [projectApkAssets]
             }
         }
@@ -396,6 +461,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            if (useNss) keepDebugSymbols += ['**/libngsdk_android_arm.so']
         }
     }
 }

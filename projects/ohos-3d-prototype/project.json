@@ -6,7 +6,7 @@
   "game": "ohos-3d-prototype",
   "scene": "scenes/main.json",
   "runtimeSettingsOverlay": false,
-  "nativeDependencies": { "assimp": true },
+  "nativeDependencies": { "assimp": true, "fsr2": true },
   "assetPack": { "enabled": true, "encrypted": true },
   "assets": ["assets", "scenes", "ui", "licenses", "postprocess", "shaders/spv", "postprocess.json"],
   "editorPostProcessChain": "postprocess.json"

@@ -20,6 +20,7 @@
 #include "Core/VulkanPostProcessChains.h"
 #include "Core/VulkanRenderHelpers.h"
 #include "Rendering/Denoising/DlssRayReconstruction.h"
+#include "Rendering/ModelRendererInternals.h"
 #include "AtmosphereRenderer.h"
 #include "Game/GameManager.h"
 #include "Rendering/CMAA2.h"
@@ -35,11 +36,13 @@
 #include "SkyboxRenderer.h"
 #include "UI/Canvas2D.h"
 #include "UI/RuntimeSettingsOverlay.h"
+#include "World/WorldGlobals.h"
 
 #include <SDL3/SDL_timer.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -63,8 +66,49 @@ glm::vec3 s_PrevCloudWindOffsetScene = glm::vec3(0.0f);
 glm::vec3 s_PrevCloudWindOffsetGame = glm::vec3(0.0f);
 glm::vec3 s_PrevCloudHighWindOffsetScene = glm::vec3(0.0f);
 glm::vec3 s_PrevCloudHighWindOffsetGame = glm::vec3(0.0f);
-// Android 游戏路径的 TAA 上一帧 jitter；运行时切换链后由安全重建点清零。
+// Previous sample position for the game TAA view.
 glm::vec2 g_PreviousTAAJitterGame = glm::vec2(0.0f);
+static struct {
+    uint64_t serial = 0;
+    VkImage output = VK_NULL_HANDLE;
+    glm::mat4 projection{1.0f};
+    glm::vec3 cameraPosition{0.0f};
+    glm::vec3 cameraDirection{0.0f, 0.0f, 1.0f};
+    std::string scene;
+    std::chrono::steady_clock::time_point time;
+} s_GameTaaFrame;
+
+static glm::vec4 PrepareGameTaaHistory(VkCommandBuffer cmd, const PostProcessChain& chain,
+                                       const glm::mat4& view, const glm::mat4& projection)
+{
+    if (g_ShowTriangleDebug || !chain.IsPassEnabled("taa")) return glm::vec4(0.0f);
+    const auto output = chain.GetPassOutputImage("taa");
+    if (!output) return glm::vec4(0.0f);
+    EnsureTAAHistoryTexture(false, chain.GetWorkingWidth(), chain.GetWorkingHeight());
+    if (!g_GameTAAHistory || !g_TAAHistorySampler) return glm::vec4(0.0f);
+
+    const auto serial = GetCurrentFrameSerial();
+    const auto camera = glm::inverse(view);
+    const glm::vec3 position(camera[3]);
+    const glm::vec3 direction = glm::normalize(glm::vec3(camera[2]));
+    const auto scene = ProjectManager::GetInstance().GetActiveScenePath();
+    const auto now = std::chrono::steady_clock::now();
+    const bool discontinuity = s_GameTaaFrame.serial + 1 != serial || s_GameTaaFrame.output != output ||
+        s_GameTaaFrame.scene != scene || s_GameTaaFrame.projection != projection ||
+        glm::distance(s_GameTaaFrame.cameraPosition, position) > 5.0f ||
+        glm::dot(s_GameTaaFrame.cameraDirection, direction) < 0.5f ||
+        now - s_GameTaaFrame.time > std::chrono::seconds(1);
+    g_GameTAAHistoryNeedsClear |= discontinuity;
+    const bool valid = !g_GameTAAHistoryNeedsClear;
+    {
+        Core::VulkanGpuScope timing(cmd, "taa.history");
+        PrepareTAAHistoryForRead(cmd, g_GameTAAHistory, output, g_GameTAAHistoryNeedsClear);
+    }
+    const glm::vec2 jitterDelta = g_PreviousTAAJitterGame - g_CurrentTAAJitter;
+    s_GameTaaFrame = {serial, output, projection, position, direction, scene, now};
+    g_PreviousTAAJitterGame = g_CurrentTAAJitter;
+    return {0.0f, jitterDelta.x, jitterDelta.y, valid ? 1.0f : 0.0f};
+}
 
 // v2：投影矩阵保持无 jitter（projView/prevProjView/invViewProj 全部几何真实——motion 纯运动量），
 // jitter 由 model.vert 在顶点内 `clipPos.xy += taaJitter·w` 实现（IDKEngine 语义，深度不变）；
@@ -82,6 +126,27 @@ static glm::vec2 ComputeTAAJitter(uint32_t& frameCounter, float w, float h)
     float jy = (TAAHalton((int)idx, 3) - 0.5f) * 2.0f / h;
     return glm::vec2(jx, jy);
 }
+static glm::vec2 ComputeRasterJitter(const PostProcessChain& chain, uint32_t& frameCounter,
+                                     const RenderTarget& target)
+{
+    if (g_ShowTriangleDebug) return {};
+    if (chain.IsTemporalUpscalerActive()) return chain.UpscalerJitter(frameCounter++);
+    if (chain.IsPassEnabled("taa"))
+        return ComputeTAAJitter(frameCounter, float(target.GetWidth()), float(target.GetHeight()));
+    return {};
+}
+
+static glm::mat4 RasterSampleProjection(const PostProcessChain& chain, glm::mat4 projection)
+{
+    if (chain.IsTemporalUpscalerActive() || (g_World && chain.IsPassEnabled("taa"))) {
+        // Match the clip-space offset used by the geometry shaders. Keep the
+        // unjittered projection for motion vectors and for the FSR 2 camera.
+        projection[2][0] += g_CurrentTAAJitter.x * projection[2][3];
+        projection[2][1] += g_CurrentTAAJitter.y * projection[2][3];
+    }
+    return projection;
+}
+
 static float GetCausticsWaveTimeSeconds()
 {
     // Match TerrainRenderer's timeWind.x source so the bake uses the exact
@@ -124,6 +189,9 @@ static uint32_t g_TAAJitterFrameGame = 0;
 
 void ResetFramePipelineTemporalState()
 {
+    ModelRendererDetail::ResetSharedBonePaletteMotion();
+    for (auto* chain : {&g_SceneChain, &g_GameChain, &g_SwapChain})
+        chain->ResetUpscalerHistory();
     s_PrevView = glm::mat4(1.0f);
     s_PrevProj = glm::mat4(1.0f);
     s_PrevViewProj = glm::mat4(1.0f);
@@ -134,6 +202,7 @@ void ResetFramePipelineTemporalState()
     s_PrevCloudHighWindOffsetScene = glm::vec3(0.0f);
     s_PrevCloudHighWindOffsetGame = glm::vec3(0.0f);
     g_PreviousTAAJitterGame = glm::vec2(0.0f);
+    s_GameTaaFrame = {};
     g_CurrentTAAJitter = glm::vec2(0.0f);
     g_TAAJitterFrameScene = 0;
     g_TAAJitterFrameGameView = 0;
@@ -562,7 +631,7 @@ void RenderSceneToTarget(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         PrepareCloudHistoryForRead(commandBuffer, g_SceneCloudHistory, g_SceneCloudHistoryNeedsClear);
     }
     if (sceneTaaEnabled) {
-        EnsureTAAHistoryTexture(g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight());
+        EnsureTAAHistoryTexture(true, sceneHistoryW, sceneHistoryH);
         sceneTaaHistoryValid = !g_SceneTAAHistoryNeedsClear;
         PrepareTAAHistoryForRead(commandBuffer, g_SceneTAAHistory,
             g_SceneChain.GetPassOutputImage("taa"), g_SceneTAAHistoryNeedsClear);   // TAA：上帧输出→历史（帧首串行，防 3 帧 in-flight 竞态）
@@ -679,7 +748,8 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
         g_GameRenderTarget.GetFinalRenderPass(),g_GameRenderTarget.GetFinalFramebuffer(),g_GameRenderTarget.GetDisplayUIRenderPass(),view,proj,1,false))return;
     (void)cameraPos; (void)cameraFront; (void)cameraRight; (void)cameraUp;
     VkCommandBuffer commandBuffer = g_MainWindowData.Frames[g_MainWindowData.FrameIndex].CommandBuffer;
-    g_CurrentTAAJitter = !g_ShowTriangleDebug && g_GameChain.IsPassEnabled("taa") ? ComputeTAAJitter(g_TAAJitterFrameGameView, (float)g_GameRenderTarget.GetWidth(), (float)g_GameRenderTarget.GetHeight()) : glm::vec2(0.0f);
+    g_CurrentTAAJitter = ComputeRasterJitter(g_GameChain, g_TAAJitterFrameGameView, g_GameRenderTarget);
+    const glm::mat4 sampleProj = RasterSampleProjection(g_GameChain, proj);
     (void)proj;
 
 
@@ -749,7 +819,7 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
     }
     if (g_ShowTriangleDebug || g_GameChain.NeedsNativeLighting())
     g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
-        glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view,
+        glm::inverse(sampleProj * view), glm::vec3(glm::inverse(view)[3]), sunDir, sampleProj, view,
         glm::vec4(lightColor * lightIntensity, 1.0f));   // 场景平行光进合成：调强度/颜色立即生效
     g_GameRenderTarget.EndRender(commandBuffer);
     GenerateGrassGameHiZ(commandBuffer, proj * view);
@@ -758,10 +828,11 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
     // Only its geometry/depth source is required; skip presentation effects.
     if (occluderOnly) return;
     if (!g_ShowTriangleDebug && g_GameChain.UsesInput("watertarget")) {
+        const glm::mat4 sampleProjView = sampleProj * view;
         g_SceneRenderer.RenderWaterTargets(commandBuffer,
             static_cast<uint32_t>(g_GameRenderTarget.GetWidth()),
             static_cast<uint32_t>(g_GameRenderTarget.GetHeight()),
-            proj * view, proj * view, glm::vec3(glm::inverse(view)[3]), 1);
+            sampleProjView, sampleProjView, glm::vec3(glm::inverse(view)[3]), 1);
     }
     // 独立透明前向粒子 pass：粒子读几何深度、写入 HDR composite，后续由 Game 后处理链统一处理。
     const Core::VulkanGpuProfiler::ScopeId gameViewParticleScope =
@@ -786,7 +857,6 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
     const bool gameCloudEnabled = g_GameChain.IsPassEnabled("cloud_view");
     const bool gameTaaEnabled = g_GameChain.IsPassEnabled("taa");
     bool gameCloudHistoryValid = false;
-    bool gameTaaHistoryValid = false;
     if (gameGtaoEnabled) {
         EnsureAOHistoryTexture(false, gameHistoryW, gameHistoryH);
         PrepareAOHistoryForRead(commandBuffer, g_GameAOHistory, g_GameAOHistoryNeedsClear);
@@ -799,12 +869,6 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
         EnsureCloudHistoryTexture(false, gameHistoryW, gameHistoryH);
         gameCloudHistoryValid = !g_GameCloudHistoryNeedsClear;
         PrepareCloudHistoryForRead(commandBuffer, g_GameCloudHistory, g_GameCloudHistoryNeedsClear);
-    }
-    if (gameTaaEnabled) {
-        EnsureTAAHistoryTexture(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight());
-        gameTaaHistoryValid = !g_GameTAAHistoryNeedsClear;
-        PrepareTAAHistoryForRead(commandBuffer, g_GameTAAHistory,
-            g_GameChain.GetPassOutputImage("taa"), g_GameTAAHistoryNeedsClear);   // TAA：上帧输出→历史（帧首串行，防 3 帧 in-flight 竞态）
     }
     PostProcessChain::ExternalInputs ext;
     ext.compositeImage = g_GameRenderTarget.GetCompositeImage();
@@ -828,8 +892,11 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
     ext.ssgiHistorySampler = g_SSGIHistorySampler;
     ext.cloudHistoryView = g_GameCloudHistoryView;
     ext.cloudHistorySampler = g_CloudHistorySampler;
-    ext.taaHistoryView = g_GameTAAHistoryView;   // TAA：上帧输出历史
+    ext.pushData.frameInfo = PrepareGameTaaHistory(commandBuffer, g_GameChain, view, proj);
+    ext.taaHistoryView = gameTaaEnabled ? g_GameTAAHistoryView : VK_NULL_HANDLE;
     ext.gbufferMotionView = g_GameRenderTarget.GetColorImageView(3);   // TAA depth-guided：运动向量附件
+    ext.gbufferMotionImage = g_GameRenderTarget.GetColorImage(3);
+    ext.rasterJitter = g_CurrentTAAJitter;
     ext.taaHistorySampler = g_TAAHistorySampler;
     {
         ext.cmaaWeightView = g_GameCMAA2.GetWeightView();
@@ -849,8 +916,6 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
     ext.cameraUBO.cloudNoiseOffsetKm.w = gameCloudHistoryValid ? 1.0f : 0.0f;
     ext.pushData.sunDir = glm::vec4(sunDir, kSceneExposure);   // .w = 场景曝光（gtao_apply / cloud_view 读取）
     ext.pushData.lightColor = glm::vec4(lightColor * lightIntensity, GetCausticsWaveTimeSeconds());
-    ext.pushData.frameInfo = glm::vec4(0.0f, 0.0f, 0.0f,
-        gameTaaEnabled && gameTaaHistoryValid ? 1.0f : 0.0f);
     SetCameraWaterlineState(ext);
     g_GameChain.Execute(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
         ext, g_GameRenderTarget.GetFinalFramebuffer());
@@ -1026,10 +1091,8 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         }
 
         // History must capture the jitter actually used by this geometry pass.
-        g_CurrentTAAJitter = !g_ShowTriangleDebug && g_SwapChain.IsPassEnabled("taa")
-            ? ComputeTAAJitter(g_TAAJitterFrameGame, (float)g_GameRenderTarget.GetWidth(),
-                               (float)g_GameRenderTarget.GetHeight())
-            : glm::vec2(0.0f);
+        g_CurrentTAAJitter = ComputeRasterJitter(g_SwapChain, g_TAAJitterFrameGame, g_GameRenderTarget);
+        const glm::mat4 sampleProj = RasterSampleProjection(g_SwapChain, proj);
         if (renderGameplayScene) {
             g_SceneRenderer.GetTerrainRenderer().RecordTerrainGpuCull(commandBuffer, view, proj, 0);
     g_SceneRenderer.RecordVoxelGpuCull(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(), view, proj, 1);
@@ -1057,13 +1120,6 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             }
         }
 
-        // TAA 开启时，在几何阶段加入 Halton 亚像素抖动；TAA 关闭时保持零偏移。
-        // 该值由 model.vert 只作用于光栅化 xy，运动矢量仍使用无抖动的真实位置。
-        g_CurrentTAAJitter = !g_ShowTriangleDebug && g_SwapChain.IsPassEnabled("taa")
-            ? ComputeTAAJitter(g_TAAJitterFrameGame, (float)g_GameRenderTarget.GetWidth(),
-                               (float)g_GameRenderTarget.GetHeight())
-            : glm::vec2(0.0f);
-
         // 几何 render pass（单 subpass）：GameRT 写 G-Buffer（4 颜色附件 + depth）
         // 跳过 z-prepass——几何 subpass 自身做深度测试，正确性不受影响（Adreno 多 subpass 的 vkCreateRenderPass 即崩）
         {
@@ -1078,10 +1134,11 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         }
         // 水面目标 RT（独立 pass）：水面已移出 G-buffer（deferred water compositing）。
         if (renderGameplayScene && !g_ShowTriangleDebug && g_SwapChain.UsesInput("watertarget")) {
+            const glm::mat4 sampleProjView = sampleProj * view;
             g_SceneRenderer.RenderWaterTargets(commandBuffer,
                 static_cast<uint32_t>(g_GameRenderTarget.GetWidth()),
                 static_cast<uint32_t>(g_GameRenderTarget.GetHeight()),
-                proj * view, proj * view, glm::vec3(glm::inverse(view)[3]), 1);
+                sampleProjView, sampleProjView, glm::vec3(glm::inverse(view)[3]), 1);
         }
 
         // 分离合成通道（独立单 subpass render pass）：全屏四边形 texture 采样 G-Buffer → 光照 → composite
@@ -1092,7 +1149,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             // layout transitions remain valid for forward/particle consumers.
             if (g_ShowTriangleDebug || g_SwapChain.NeedsNativeLighting())
             g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
-                glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view, glm::vec4(lightColor * lightIntensity, 1.0f));
+                glm::inverse(sampleProj * view), glm::vec3(glm::inverse(view)[3]), sunDir, sampleProj, view, glm::vec4(lightColor * lightIntensity, 1.0f));
             g_GameRenderTarget.EndCompositeRender(commandBuffer);
         }
         // PMX owns alpha/depth in the same dedicated forward pass as desktop.
@@ -1127,18 +1184,9 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             mobileCloudHistoryValid = !g_GameCloudHistoryNeedsClear;
             PrepareCloudHistoryForRead(commandBuffer, g_GameCloudHistory, g_GameCloudHistoryNeedsClear);
         }
-        bool mobileTaaHistoryValid = true;
-        const glm::vec2 previousMobileTaaJitter = g_PreviousTAAJitterGame;
-        if (mobileTaaEnabled) {
-            EnsureTAAHistoryTexture(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight());
-            mobileTaaHistoryValid = !g_GameTAAHistoryNeedsClear;
-            // 当前链执行前，把上一帧 TAA 输出复制到常驻历史纹理；首帧自动 clear。
-            PrepareTAAHistoryForRead(commandBuffer, g_GameTAAHistory,
-                                     g_SwapChain.GetPassOutputImage("taa"),
-                                     g_GameTAAHistoryNeedsClear);
-        }
         {
             PostProcessChain::ExternalInputs ext;
+            ext.pushData.frameInfo = PrepareGameTaaHistory(commandBuffer, g_SwapChain, view, proj);
             ext.compositeImage = g_GameRenderTarget.GetCompositeImage();
     ext.compositeView = g_GameRenderTarget.GetCompositeImageView();
             ext.depthView = g_GameRenderTarget.GetDepthImageView();
@@ -1146,6 +1194,8 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             ext.gbuffer1View = g_GameRenderTarget.GetColorImageView(1);
             ext.gbuffer2View = g_GameRenderTarget.GetColorImageView(2);
             ext.gbufferMotionView = g_GameRenderTarget.GetColorImageView(3);
+            ext.gbufferMotionImage = g_GameRenderTarget.GetColorImage(3);
+            ext.rasterJitter = g_CurrentTAAJitter;
             ext.skyView = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkyImageView() : VK_NULL_HANDLE;
             ext.skySampler = g_AtmosphereRenderer.IsInitialized() ? g_AtmosphereRenderer.GetSkySampler() : VK_NULL_HANDLE;
             FillSkyCubeIntoPostProcess(ext);
@@ -1188,18 +1238,8 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             }
             ext.pushData.sunDir = glm::vec4(sunDir, kSceneExposure);   // .w = 场景曝光（gtao_apply / cloud_view 读取）
             ext.pushData.lightColor = glm::vec4(lightColor * lightIntensity, GetCausticsWaveTimeSeconds());
-            // frameInfo.yz = 上一帧 jitter - 当前帧 jitter（NDC），供 TAA
-            // 把“无 jitter 运动矢量”映射回上一帧实际的采样位置；w=0 表示首帧历史无效。
-            const glm::vec2 jitterDelta = previousMobileTaaJitter - g_CurrentTAAJitter;
-            ext.pushData.frameInfo = glm::vec4(
-                0.0f, jitterDelta.x, jitterDelta.y, mobileTaaHistoryValid ? 1.0f : 0.0f);
             SetCameraWaterlineState(ext);
             g_SwapChain.Execute(commandBuffer, wd->Width, wd->Height, ext, g_CompositeFramebuffers[wd->FrameIndex]);
-            if (mobileTaaEnabled) {
-                // 当前帧 TAA 输出供下一帧重投影使用；TAA 位于 bloom 之前，因此取中间 pass 输出。
-                CopyTAAHistory(commandBuffer, g_SwapChain.GetPassOutputImage("taa"), g_GameTAAHistory);
-                g_PreviousTAAJitterGame = g_CurrentTAAJitter;
-            }
             if (mobileGtaoEnabled) {
                 CopyAOHistory(commandBuffer, g_SwapChain.GetPassOutputImage("gtao"), g_GameAOHistory,
                     mobileAOHistoryW, mobileAOHistoryH);
@@ -1219,11 +1259,10 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         return;
     }
 #endif
-    g_CurrentTAAJitter = !g_ShowTriangleDebug && g_SwapChain.IsPassEnabled("taa")
-        ? ComputeTAAJitter(g_TAAJitterFrameGame,
-            (float)g_GameRenderTarget.GetWidth(), (float)g_GameRenderTarget.GetHeight())
-        : glm::vec2(0.0f);
-    (void)proj;
+    const bool useSwapChainOutput = (g_RunMode == RunMode::Game) || !g_EditorActive;
+    const auto& outputChain = useSwapChainOutput ? g_SwapChain : g_GameChain;
+    g_CurrentTAAJitter = ComputeRasterJitter(outputChain, g_TAAJitterFrameGame, g_GameRenderTarget);
+    const glm::mat4 sampleProj = RasterSampleProjection(outputChain, proj);
 
 
     VkViewport viewport = {};
@@ -1311,19 +1350,18 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         g_GameRenderTarget.BeginCompositeRender(commandBuffer);
         if (g_ShowTriangleDebug || ((g_RunMode == RunMode::Game) || !g_EditorActive ? g_SwapChain : g_GameChain).NeedsNativeLighting())
         g_GameCompositeQuad.Render(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),
-            glm::inverse(proj * view), glm::vec3(glm::inverse(view)[3]), sunDir, proj, view,
+            glm::inverse(sampleProj * view), glm::vec3(glm::inverse(view)[3]), sunDir, sampleProj, view,
             glm::vec4(lightColor * lightIntensity, 1.0f));
         g_GameRenderTarget.EndCompositeRender(commandBuffer);
     }
     GenerateGrassGameHiZ(commandBuffer, proj * view);
     Core::g_VulkanGpuProfiler.EndScope(commandBuffer, gameGeometryScope);
-    const bool useSwapChainOutput = (g_RunMode == RunMode::Game) || !g_EditorActive;
-    const auto& outputChain = useSwapChainOutput ? g_SwapChain : g_GameChain;
     if (renderGameplayScene && !g_ShowTriangleDebug && outputChain.UsesInput("watertarget")) {
+        const glm::mat4 sampleProjView = sampleProj * view;
         g_SceneRenderer.RenderWaterTargets(commandBuffer,
             static_cast<uint32_t>(g_GameRenderTarget.GetWidth()),
             static_cast<uint32_t>(g_GameRenderTarget.GetHeight()),
-            proj * view, proj * view, glm::vec3(glm::inverse(view)[3]), 1);
+            sampleProjView, sampleProjView, glm::vec3(glm::inverse(view)[3]), 1);
     }
     // 独立透明前向粒子 pass：在后处理前读取深度并写入 HDR composite。
     if (renderGameplayScene) {
@@ -1368,7 +1406,6 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         ? g_SwapChain.IsPassEnabled("taa")
         : g_GameChain.IsPassEnabled("taa");
     bool activeCloudHistoryValid = false;
-    bool activeTaaHistoryValid = false;
     if (activeGtaoEnabled) {
         EnsureAOHistoryTexture(false, activeHistoryW, activeHistoryH);
         PrepareAOHistoryForRead(commandBuffer, g_GameAOHistory, g_GameAOHistoryNeedsClear);
@@ -1383,15 +1420,8 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
         PrepareCloudHistoryForRead(commandBuffer, g_GameCloudHistory, g_GameCloudHistoryNeedsClear);
     }
 
-    if (activeTaaEnabled) {
-        EnsureTAAHistoryTexture(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight());
-        activeTaaHistoryValid = !g_GameTAAHistoryNeedsClear;
-        PrepareTAAHistoryForRead(commandBuffer, g_GameTAAHistory,
-            useSwapChainOutput ? g_SwapChain.GetPassOutputImage("taa")
-                                : g_GameChain.GetPassOutputImage("taa"),
-            g_GameTAAHistoryNeedsClear);
-    }
     PostProcessChain::ExternalInputs ext;
+    ext.pushData.frameInfo = PrepareGameTaaHistory(commandBuffer, outputChain, view, proj);
     ext.compositeImage = g_GameRenderTarget.GetCompositeImage();
     ext.compositeView = g_GameRenderTarget.GetCompositeImageView();
     ext.depthView = g_GameRenderTarget.GetDepthImageView();
@@ -1413,8 +1443,10 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
     ext.ssgiHistorySampler = g_SSGIHistorySampler;
     ext.cloudHistoryView = g_GameCloudHistoryView;
     ext.cloudHistorySampler = g_CloudHistorySampler;
-    ext.taaHistoryView = g_GameTAAHistoryView;   // TAA：上帧输出历史
+    ext.taaHistoryView = activeTaaEnabled ? g_GameTAAHistoryView : VK_NULL_HANDLE;
     ext.gbufferMotionView = g_GameRenderTarget.GetColorImageView(3);   // TAA depth-guided：运动向量附件
+    ext.gbufferMotionImage = g_GameRenderTarget.GetColorImage(3);
+    ext.rasterJitter = g_CurrentTAAJitter;
     ext.taaHistorySampler = g_TAAHistorySampler;
     {
         ext.cmaaWeightView = g_GameCMAA2.GetWeightView();
@@ -1434,8 +1466,6 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
     ext.cameraUBO.cloudNoiseOffsetKm.w = activeCloudHistoryValid ? 1.0f : 0.0f;
     ext.pushData.sunDir = glm::vec4(sunDir, kSceneExposure);   // .w = 场景曝光（gtao_apply / cloud_view 读取）
     ext.pushData.lightColor = glm::vec4(lightColor * lightIntensity, GetCausticsWaveTimeSeconds());
-    ext.pushData.frameInfo = glm::vec4(0.0f, 0.0f, 0.0f,
-        activeTaaEnabled && activeTaaHistoryValid ? 1.0f : 0.0f);
     SetCameraWaterlineState(ext);
     if (!useSwapChainOutput) {
         g_GameChain.Execute(commandBuffer, g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(),

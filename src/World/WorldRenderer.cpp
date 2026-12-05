@@ -3,6 +3,7 @@
 #include "World/WorldRenderer.h"
 #include "EngineGlobal.h"
 #include "Core/EngineConfig.h"
+#include "Core/RenderGlobals.h"
 #include "Core/VulkanManager.h"
 #include "Core/CpuStageTrace.h"
 #include "Core/VulkanGpuProfiler.h"
@@ -20,6 +21,7 @@
 #include <optional>
 #include <utility>
 #include <algorithm>
+#include <cmath>
 #include "Rendering/RenderStats.h"
 #include "Core/Log.h"
 #include "Core/LogStream.h"
@@ -90,7 +92,7 @@ struct WaterPushConstants {
 };
 static_assert(offsetof(WaterPushConstants, cameraPosition) == 64);
 static_assert(offsetof(WaterPushConstants, facePageOrigin) == 80);
-static_assert(offsetof(WorldPushConstants, facePageOrigin) == 64);
+static_assert(offsetof(WorldPushConstants, facePageOrigin) == 120);
 
 struct FacePagePush {
     VkPipelineLayout layout;
@@ -438,16 +440,26 @@ struct WorldRenderer::ResidentMeshes {
         while (!pages.empty() && !pages.back()) pages.pop_back();
     }
 
-    void Collect(const std::array<Plane, 6>& frustum, FrameStats& frameStats)
+    void Collect(const std::array<Plane, 6>& frustum, glm::vec3 cameraPosition,
+                 int radius, FrameStats& frameStats)
     {
         Core::CpuStageTrace timing("raster.voxel_cull");
         for (auto& list : draws) list.clear();
+        const auto cameraX = static_cast<int64_t>(std::floor(cameraPosition.x / ::Chunk::SIZE));
+        const auto cameraZ = static_cast<int64_t>(std::floor(cameraPosition.z / ::Chunk::SIZE));
+        const auto radiusSquared = int64_t(radius) * radius;
 
         for (const auto& [coordinate, region] : regions) {
             const RegionVisibility visibility = TestRegion(region.bounds, frustum);
             if (visibility == RegionVisibility::Outside) continue;
-            for (const auto& chunk : region.chunks) {
+            for (size_t slot = 0; slot < region.chunks.size(); ++slot) {
+                const auto& chunk = region.chunks[slot];
                 if (!chunk) continue;
+                if (radius > 0) {
+                    const auto dx = int64_t(coordinate.first) * kRegionSize + int(slot / kRegionSize) - cameraX;
+                    const auto dz = int64_t(coordinate.second) * kRegionSize + int(slot % kRegionSize) - cameraZ;
+                    if (std::abs(dx) > radius || std::abs(dz) > radius || dx * dx + dz * dz > radiusSquared) continue;
+                }
                 if (visibility == RegionVisibility::Partial && !chunk->bounds.IsInsideFrustum(frustum)) continue;
 
                 ++frameStats.visibleChunks;
@@ -586,8 +598,9 @@ void WorldRenderer::Render(VkCommandBuffer commandBuffer, const glm::mat4& view,
 
 void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int height,
                                 const glm::mat4& view, const glm::mat4& proj,
-                                const glm::vec3&, const std::array<Plane, 6>& frustumPlanes,
-                                int viewSlot, int probeFace)
+                                const glm::vec3& cameraPosition, const std::array<Plane, 6>& frustumPlanes,
+                                int viewSlot, int probeFace,
+                                const glm::mat4* previousProjView, glm::vec2 jitter)
 {
     if (!m_World || !m_Initialized || commandBuffer == VK_NULL_HANDLE) return;
 
@@ -595,7 +608,10 @@ void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int he
     resident.BeginFrame(*m_World, GetCurrentFrameSerial());
     ResidentMeshes::FrameStats frameStats;
     resident.preparedWater = {};
-    resident.Collect(frustumPlanes, frameStats);
+    const int radius = viewSlot == 1 ? GetGameGraphicsOverrides().voxelViewDistanceChunks : 0;
+    resident.Collect(frustumPlanes, cameraPosition, radius, frameStats);
+    if (viewSlot == 1)
+        m_GameViewStats = {resident.serial, resident.chunkCount, frameStats.visibleChunks};
     if (std::all_of(resident.draws.begin(), resident.draws.end(), [](const auto& list) { return list.empty(); })) {
         resident.WriteStats(viewSlot, probeFace, frameStats);
         return;
@@ -614,7 +630,14 @@ void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int he
         vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     }
 
-    const WorldPushConstants pushConstants{proj * view, {}};
+    const glm::mat4 current = proj * view;
+    const glm::mat4& previous = previousProjView ? *previousProjView : current;
+    const auto clipRow = [&previous](int row) {
+        return glm::vec4(previous[0][row], previous[1][row], previous[2][row], previous[3][row]);
+    };
+    // UV reprojection only needs the previous clip X, Y and W. Keep the
+    // block within Vulkan's guaranteed 128-byte push constant range.
+    const WorldPushConstants pushConstants{current, clipRow(0), clipRow(1), clipRow(3), jitter, {}};
     const std::array pipelines{&m_Pipeline, &m_AlphaPipeline};
 
     VkDeviceSize commandOffset = 0;
@@ -643,6 +666,11 @@ void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int he
     if (indirect && frameStats.subDraws) {
         Rendering::RenderStats::Get().OnDrawIndirect(frameStats.subDraws, frameStats.visibleFaces * 2,
                                                      frameStats.visibleFaces);
+    }
+    if (viewSlot == 1) {
+        m_GameViewStats.faces = frameStats.visibleFaces;
+        m_GameViewStats.apiDraws = frameStats.apiCalls;
+        m_GameViewStats.indirectDraws = frameStats.subDraws;
     }
     resident.WriteStats(viewSlot, probeFace, frameStats);
 }
@@ -677,6 +705,11 @@ void WorldRenderer::DrawWaterToTarget(VkCommandBuffer commandBuffer, const glm::
     if (water.indirect) {
         Rendering::RenderStats::Get().OnDrawIndirect(frameStats.subDraws, frameStats.visibleFaces * 2,
                                                      frameStats.visibleFaces);
+    }
+    if (viewSlot == 1 && m_GameViewStats.serial == resident.serial) {
+        m_GameViewStats.faces += frameStats.visibleFaces;
+        m_GameViewStats.apiDraws += frameStats.apiCalls;
+        m_GameViewStats.indirectDraws += frameStats.subDraws;
     }
 }
 

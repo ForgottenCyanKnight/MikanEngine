@@ -16,6 +16,7 @@ ModelRenderer::~ModelRenderer()
 
 void ModelRenderer::Cleanup()
 {
+    ModelRendererDetail::ForgetSharedBonePaletteMotion(this);
     ModelRendererDetail::ReleaseSamplerSettings(this);
     ReleasePmxRenderer(this);
     DestroyBatchGroups();

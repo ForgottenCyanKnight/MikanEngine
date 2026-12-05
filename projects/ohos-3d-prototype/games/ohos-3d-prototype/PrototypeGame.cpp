@@ -18,6 +18,7 @@
 #include "Rendering/ModelRenderer.h"
 #include "Rendering/TexturePool.h"
 #include "Rendering/Renderer2D.h"
+#include "Rendering/PostProcessChain.h"
 #include "Core/RenderGlobals.h"
 #include "UI/CustomWidget.h"
 #include "UI/Canvas2D.h"
@@ -241,7 +242,7 @@ private:
     void ChangeScreen(Screen next){if(next!=screen){hud.ClearInput();screen=next;}if(next!=Screen::Loading)sceneMode=next==Screen::Menu||next==Screen::Settings||next==Screen::SaveSelect?1:2;Game::GameManager::GetInstance().SetWorldPaused(next!=Screen::Gameplay);const bool animate=next==Screen::Gameplay||next==Screen::Menu||next==Screen::Settings||next==Screen::SaveSelect;
         if(Ecs().IsAlive(player.mesh))Ecs().GetComponent<ECS::AnimatorComponent>(player.mesh.entity).playing=animate;for(auto& a:enemies)if(Ecs().IsAlive(a.mesh))Ecs().GetComponent<ECS::AnimatorComponent>(a.mesh.entity).playing=animate;}
     void Message(const std::string& text){status=text;statusUntil=SDL_GetTicks()/1000.f+3.5f;}
-    void ApplySettings(){GameGraphicsOverrides graphics;graphics.renderScale=settings.RenderScale();graphics.directionalShadowSize=int(settings.ShadowResolution());graphics.bloom=settings.bloom;graphics.fxaa=settings.fxaa;graphics.wireframe=settings.wireframe;graphics.rgbEmissionBuffer=true;SetGameGraphicsOverrides(graphics);
+    void ApplySettings(){GameGraphicsOverrides graphics;graphics.renderScale=settings.RenderScale();graphics.directionalShadowSize=int(settings.ShadowResolution());graphics.bloom=settings.bloom;graphics.fxaa=settings.fxaa;graphics.wireframe=settings.wireframe;graphics.fsr2=settings.fsr2;SetGameGraphicsOverrides(graphics);
         Core::SetRuntimeDiagnosticsEnabled(settings.debug);
         Renderer2D::GetInstance().SetBackdropEnabled(settings.glass);
         for(auto e:Scene().GetHierarchyEntities())if(Ecs().HasComponent<ECS::LightComponent>(e)){auto& l=Ecs().GetComponent<ECS::LightComponent>(e);if(l.type==ECS::LightComponent::Type::Directional)l.castShadow=settings.Shadows();}}
@@ -256,7 +257,7 @@ private:
         if(id.starts_with("select-save:")){if(auto record=session.Select(saves,std::atoi(id.c_str()+12)))BeginLoad(*record);return;}
         if(id=="settings"){settingsScroll=0;ChangeScreen(Screen::Settings);return;}
         if(id=="menu"){session.Close();ChangeScreen(Screen::Menu);settingsScroll=0;return;}
-        if(id.starts_with("settings")){const int i=std::atoi(id.c_str()+8);if(i==0){ChangeScreen(screen==Screen::Pause?Screen::Gameplay:Screen::Menu);settingsScroll=0;}else if(i==9){ChangeScreen(Screen::Menu);settingsScroll=0;}else if(i==10){Platform::OpenBundledWebPage("assets/html/index.html");hud.ClearInput();}else{settings.Cycle(i);ApplySettings();}return;}
+        if(id.starts_with("settings")){const int i=std::atoi(id.c_str()+8);if(i==0){ChangeScreen(screen==Screen::Pause?Screen::Gameplay:Screen::Menu);settingsScroll=0;}else if(i==9){ChangeScreen(Screen::Menu);settingsScroll=0;}else if(i==10){Platform::OpenBundledWebPage("assets/html/index.html");hud.ClearInput();}else if(i!=12||Rendering::IsRasterFsr2Supported()){settings.Cycle(i);ApplySettings();}return;}
         if(id=="growth-toggle"){ChangeScreen(screen==Screen::Growth?Screen::Inventory:Screen::Growth);return;}
         if(id.starts_with("growth")&&id.size()==7){inventory.growth.Spend(std::atoi(id.c_str()+6));return;}
         if(id=="resume"){ChangeScreen(Screen::Gameplay);return;}
@@ -431,6 +432,9 @@ private:
         if(statusUntil>0&&SDL_GetTicks()/1000.f>statusUntil){status.clear();statusUntil=0;}
         display.pistolEquipped=pistol.equipped;display.swordDrawn=sword.drawn;display.aiming=pistol.aiming;display.ammo=pistol.ammo;display.reserve=pistol.reserve;display.potions=inventory.PotionCount();display.status=status;
         display.settingFps=settings.debug;display.glassEnabled=settings.glass;display.bloomEnabled=settings.bloom;display.fxaaEnabled=settings.fxaa;display.wireframe=settings.wireframe;
+        if(screen==Screen::Settings||screen==Screen::Pause)display.fsr2Available=Rendering::IsRasterFsr2Supported();
+        display.fsr2Requested=settings.fsr2;
+        display.fsr2Active=g_SwapChain.IsFsr2Active() || g_GameChain.IsFsr2Active();
         display.lookSensitivityScale=settings.Sensitivity();display.renderScale=settings.RenderScale();display.uiOpacity=settings.UiOpacity();display.settingsScroll=settingsScroll;display.shadowQuality=settings.shadowQuality;display.fpsAvgMs=g_FPS>0?1000.f/g_FPS:0;
         display.weaponAvailable=inventory.HasPistol()||inventory.PistolInBag();display.swordAvailable=inventory.HasSword()||inventory.SwordInBag();display.reloading=pistol.reloading;
         display.playerSwimming=swimming;display.playerHitFlash=combat.hitFlash;display.pistolHitFlash=pistol.hitFlash;display.pistolShotAge=pistol.shotAge;display.animationState=combat.playerClip;

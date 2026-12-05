@@ -112,6 +112,8 @@ bash android/gradlew -p android :app:assembleRelease \
 
 首次构建允许联网下载 Wrapper 和 Maven 依赖，缓存完整后可追加 `--offline`。更新安装应保留签名证书并增加 `mikanVersionCode`；不同构建身份、加密随机盐、工具链和构建时间会影响 APK 字节与 SHA-256，不要求自行构建包与已发布 APK 的哈希完全相同。
 
+原型的 FSR 2 由 `project.json` 中的 `nativeDependencies.fsr2` 启用。首次构建需执行 `git submodule update --init dependencies/FidelityFX-FSR2`，Android 构建使用 NDK 的 `glslc` 编译 Vulkan 着色器。Linux 开发宿主可配置 `-DMIKAN_ENABLE_PORTABLE_FSR2=ON` 验证该路径。APK 仍支持满足引擎基础要求的 Vulkan 1.0 设备，设备上的 FSR 2 开关会显示为不可用。
+
 可检查最终 artifact 并安装：
 
 ```sh

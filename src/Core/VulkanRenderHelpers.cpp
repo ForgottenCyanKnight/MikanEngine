@@ -266,13 +266,15 @@ static void DrawVoxelHud(Renderer2D& renderer, uint32_t width, uint32_t height, 
     }
 
     auto& text = TextRenderer::GetInstance();
-    if (g_ShowFPS && g_FPS > 0.0f && text.IsReady()) {
+    const bool runtimeOverlayOwnsFps = (swapchainMode || g_RunMode == RunMode::Game) &&
+                                     UI::RuntimeSettingsOverlay::IsEnabledForGame();
+    if (!runtimeOverlayOwnsFps && g_ShowFPS && g_FPS > 0.0f && text.IsReady()) {
         char label[24];
         std::snprintf(label, sizeof(label), "%.0f FPS", g_FPS);
         const glm::vec2 baseline = topLeft + scale * glm::vec2(14.0f, 27.0f);
-        text.DrawStringMsdf(label, baseline.x + scale, baseline.y + scale, 16.0f * scale,
-                            glm::vec4(0.0f, 0.0f, 0.0f, 0.9f), layer);
-        text.DrawStringMsdf(label, baseline.x, baseline.y, 16.0f * scale, glm::vec4(1.0f), layer + 1);
+        text.DrawString(label, baseline.x + scale, baseline.y + scale, 16.0f * scale,
+                        glm::vec4(0.0f, 0.0f, 0.0f, 0.9f), layer);
+        text.DrawString(label, baseline.x, baseline.y, 16.0f * scale, glm::vec4(1.0f), layer + 1);
     }
 }
 
@@ -408,10 +410,7 @@ void RenderUIOverlay(VkCommandBuffer commandBuffer, uint32_t width, uint32_t hei
     }
     // 运行时设置页不是引擎默认 UI，只由项目清单显式开启时绘制；
     // SceneView 网格视口也不显示它，避免编辑器同一帧的多个视口重复绘制入口。
-    auto* currentGame = Game::GameManager::GetInstance().GetCurrent();
-    const bool runtimeSettingsEnabled =
-        currentGame != nullptr &&
-        ProjectManager::GetInstance().GetManifest().runtimeSettingsOverlay;
+    const bool runtimeSettingsEnabled = UI::RuntimeSettingsOverlay::IsEnabledForGame();
     if (gridView == nullptr && (swapchainMode || g_RunMode == RunMode::Game) &&
         runtimeSettingsEnabled) {
         UI::RuntimeSettingsOverlay::GetInstance().Render(r2d, static_cast<int>(width), static_cast<int>(height));

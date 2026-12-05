@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <string_view>
 
 namespace Core {
 namespace {
@@ -23,6 +24,11 @@ void CopyTiming(DiagnosticTiming& destination, const char* name, double millisec
     if (name) std::memcpy(destination.name, name,
         std::min(std::strlen(name), sizeof(destination.name) - 1));
     destination.milliseconds = milliseconds;
+}
+
+bool IsPanelCpuTiming(std::string_view name) {
+    return name.starts_with("cpu.") || name.starts_with("swapchain.") ||
+           name.starts_with("ui.") || name == "raster.voxel_cull" || name == "raster.voxel_record";
 }
 }
 
@@ -63,8 +69,16 @@ void RecordRuntimeCpuStage(const char* name, double milliseconds) {
             return;
         }
     }
-    if (workingCpuCount < workingCpu.size())
+    if (workingCpuCount < workingCpu.size()) {
         CopyTiming(workingCpu[workingCpuCount++], name, milliseconds);
+    } else if (IsPanelCpuTiming(name)) {
+        // Keep the visible frame timings when detailed streaming and mesh
+        // scopes have already filled the bounded diagnostic snapshot.
+        const auto replace = std::find_if(workingCpu.rbegin(), workingCpu.rend(), [](const auto& entry) {
+            return !IsPanelCpuTiming(entry.name);
+        });
+        if (replace != workingCpu.rend()) CopyTiming(*replace, name, milliseconds);
+    }
 }
 
 void PublishRuntimeCpuFrame(double frameMs, double updateMs, double renderWallMs, double presentMs) {

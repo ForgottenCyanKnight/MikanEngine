@@ -256,6 +256,8 @@ set(GAME_SOURCES
     src/Rendering/ShaderManager.cpp
     src/Rendering/ShaderHotReload.cpp
     src/Rendering/VulkanShader.cpp
+    src/Rendering/Denoising/Fsr2Raster.cpp
+    src/Rendering/Denoising/NssRaster.cpp
     src/Rendering/SkyboxRenderer.cpp
     src/Rendering/SceneDebugRenderer.cpp
     src/Rendering/SceneCollector.cpp
@@ -443,6 +445,11 @@ target_link_libraries(MikanVoxLodBake PRIVATE Game)
 target_include_directories(MikanVoxLodBake PRIVATE $<TARGET_PROPERTY:Game,INCLUDE_DIRECTORIES>)
 target_compile_definitions(MikanVoxLodBake PRIVATE MIKAN_USE_GAME NOMINMAX)
 include(cmake/Fsr2.cmake)
+option(MIKAN_ENABLE_ARM_NSS "Enable Arm Neural Super Sampling in the desktop runtime" OFF)
+if(MIKAN_ENABLE_ARM_NSS)
+    include(cmake/ArmNss.cmake)
+    mikan_add_arm_nss(Game "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
 include(cmake/Nrd.cmake)
 include(cmake/DlssRayReconstruction.cmake)
 include(cmake/DlssFrameGeneration.cmake)

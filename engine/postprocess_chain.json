@@ -292,6 +292,10 @@
       "group": "taa"
     },
     {
+      "name": "fsr2",
+      "shader": "builtin:fsr2"
+    },
+    {
       "name": "bloom_ds1",
       "shader": "bloom_down2x_th.frag.spv",
       "format": "r11g11b10",
@@ -499,7 +503,7 @@
         },
         {
           "slot": 1,
-          "source": "pass:taa",
+          "source": "pass:fsr2",
           "filter": "Linear",
           "wrap": "Clamp"
         }

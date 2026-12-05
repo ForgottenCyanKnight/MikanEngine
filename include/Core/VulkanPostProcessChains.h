@@ -11,6 +11,7 @@ struct RenderWorld;
 
 extern bool g_PostProcessRebuildRequested;
 
+
 extern std::string s_ActiveScenePostProcessChainPath;
 extern std::string s_ActiveGamePostProcessChainPath;
 extern std::string s_ActiveSwapPostProcessChainPath;

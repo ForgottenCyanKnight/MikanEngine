@@ -15,11 +15,14 @@ def main():
     p.add_argument("--source", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--quality", type=int, default=90)
+    p.add_argument("--max-edge", type=int, help="Downscale to fit this many pixels on the longest edge")
     p.add_argument("--report", type=Path)
     args = p.parse_args()
     try:
         if not 1 <= args.quality <= 100:
             raise ValueError("Startup WebP quality must be 1..100")
+        if args.max_edge is not None and args.max_edge < 1:
+            raise ValueError("Startup image maximum edge must be positive")
         if args.source.resolve() == args.output.resolve():
             raise ValueError("Startup cooking must not overwrite the authoring image")
         if args.report and args.report.resolve() in (args.source.resolve(), args.output.resolve()):
@@ -33,6 +36,8 @@ def main():
                 raise ValueError("Startup image must be static")
             has_alpha = "A" in source.getbands() or "transparency" in source.info
             image = source.convert("RGBA" if has_alpha else "RGB")
+        if args.max_edge is not None:
+            image.thumbnail((args.max_edge, args.max_edge), Image.Resampling.LANCZOS)
         stream = io.BytesIO()
         image.save(stream, format="WEBP", quality=args.quality, method=4)
         encoded = stream.getvalue()

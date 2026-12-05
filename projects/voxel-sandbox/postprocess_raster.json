@@ -1,4 +1,5 @@
 {
+  "workingResolution": "render",
   "passes": [
     {
       "name": "water",
@@ -18,12 +19,29 @@
       ]
     },
     {
+      "name": "nss",
+      "shader": "builtin:nss"
+    },
+    {
+      "name": "fsr2",
+      "shader": "builtin:fsr2"
+    },
+    {
       "name": "tonemap",
       "shader": "tonemap.frag.spv",
       "format": "rgba8",
       "inputs": [
         { "slot": 0, "source": "black", "filter": "Nearest", "wrap": "Clamp" },
         { "slot": 1, "source": "pass:before", "filter": "Linear", "wrap": "Clamp" }
+      ]
+    },
+    {
+      "name": "fxaa",
+      "shader": "fxaa.frag.spv",
+      "format": "rgba8",
+      "enable": false,
+      "inputs": [
+        { "slot": 0, "source": "pass:tonemap", "filter": "Linear", "wrap": "Clamp" }
       ]
     }
   ]

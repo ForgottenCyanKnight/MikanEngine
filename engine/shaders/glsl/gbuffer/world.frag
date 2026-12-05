@@ -14,6 +14,8 @@ layout(location = 4) flat in vec2 fragTexScale;
 layout(location = 5) flat in int fragFaceIndex;
 layout(location = 6) flat in int fragBlockType;
 layout(location = 7) flat in int fragTextureIndex;
+layout(location = 8) in vec3 fragCurrentClipXYW;
+layout(location = 9) in vec3 fragPreviousClipXYW;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outNormal;
@@ -77,7 +79,12 @@ void main() {
     // The deferred composite decodes albedo and applies scene lighting.
     outColor = vec4(albedo, 1.0);
     outNormal = vec4(OctahedronEncode(N), 0.0, 0.0);
-    outMotionVector = vec4(0.0);
+    vec2 motion = vec2(0.0);
+    if (fragCurrentClipXYW.z > 1e-6 && fragPreviousClipXYW.z > 1e-6) {
+        motion = 0.5 * (fragCurrentClipXYW.xy / fragCurrentClipXYW.z
+                      - fragPreviousClipXYW.xy / fragPreviousClipXYW.z);
+    }
+    outMotionVector = vec4(motion, 0.0, 0.0);
     // G-buffer material: metallic, roughness, ambient occlusion, emissive strength.
     outMaterial = vec4(0.0, 0.9, 1.0, 0.0);
 }

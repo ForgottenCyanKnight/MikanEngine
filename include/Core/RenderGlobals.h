@@ -74,6 +74,12 @@ struct GameGraphicsOverrides {
     // Reuse MRT attachment 3 for linear RGB emission instead of motion.
     // Opt-in for non-temporal render pipelines; the default retains RG16F motion.
     bool rgbEmissionBuffer = false;
+    bool fsr2 = false;
+    bool nss = false;
+    bool fsr2Sharpening = true;
+    // 0 uses the scene's streaming distance. A positive value overrides the
+    // voxel streaming and draw radius in chunks for the running game.
+    int voxelViewDistanceChunks = 0;
 };
 
 MIKAN_API void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides);

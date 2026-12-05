@@ -76,12 +76,6 @@
           "wrap": "Clamp"
         },
         {
-          "slot": 9,
-          "source": "emission",
-          "filter": "Nearest",
-          "wrap": "Clamp"
-        },
-        {
           "slot": 10,
           "source": "skybox",
           "filter": "Linear",
@@ -141,6 +135,10 @@
       ]
     },
     {
+      "name": "fsr2",
+      "shader": "builtin:fsr2"
+    },
+    {
       "name": "bloom_down_0",
       "group": "bloom",
       "scale": 0.5,
@@ -149,7 +147,7 @@
       "inputs": [
         {
           "slot": 0,
-          "source": "pass:source_scene",
+          "source": "pass:fsr2",
           "filter": "Linear",
           "wrap": "Clamp"
         }
@@ -350,7 +348,7 @@
       "inputs": [
         {
           "slot": 0,
-          "source": "pass:source_scene",
+          "source": "pass:fsr2",
           "filter": "Linear",
           "wrap": "Clamp"
         },

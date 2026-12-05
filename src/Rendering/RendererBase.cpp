@@ -474,6 +474,10 @@ bool VulkanPipeline::Create(VkRenderPass renderPass, VkDescriptorSetLayout descr
     }
     for (size_t i = 0; i < colorBlendAttachments.size() && i < config.colorWriteMasks.size(); ++i) {
         colorBlendAttachments[i].colorWriteMask = config.colorWriteMasks[i];
+        // The format still has to support blending even when no channels are written.
+        if (colorBlendAttachments[i].colorWriteMask == 0) {
+            colorBlendAttachments[i].blendEnable = VK_FALSE;
+        }
     }
 
     VkPipelineColorBlendStateCreateInfo colorBlending = {};

@@ -22,6 +22,7 @@
 #include "Core/ProjectManager.h"
 #include "Core/VulkanManager.h"
 #include "Core/VulkanPostProcessChains.h"
+#include "Core/VulkanPostProcessHistory.h"
 #include "Game/GameManager.h"
 #include "SceneSerializer.h"
 #include "Core/Physics2DSystem.h"
@@ -34,6 +35,7 @@
 #include "Rendering/DescriptorSetCache.h"
 #include "Rendering/ParticleSystem.h"
 #include "UI/Canvas2D.h"
+#include "UI/RuntimeSettingsOverlay.h"
 #include <chrono>
 #include <algorithm>
 #include <filesystem>
@@ -155,15 +157,23 @@ void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides)
 {
     const auto previous = g_GameGraphicsOverrides;
     g_GameGraphicsOverrides = overrides;
-    g_GameGraphicsOverrides.renderScale = std::clamp(overrides.renderScale, 0.25f, 1.0f);
+    g_GameGraphicsOverrides.renderScale = overrides.nss ? 0.5f : std::clamp(overrides.renderScale, 0.25f, 1.0f);
     g_GameGraphicsOverrides.directionalShadowSize =
         std::clamp(overrides.directionalShadowSize, 0, 4096);
+    g_GameGraphicsOverrides.voxelViewDistanceChunks =
+        std::clamp(overrides.voxelViewDistanceChunks, 0, 64);
+    if (previous.voxelViewDistanceChunks != g_GameGraphicsOverrides.voxelViewDistanceChunks) {
+        g_GameTAAHistoryNeedsClear = true;
+        g_SwapChain.ResetUpscalerHistory();
+        g_GameChain.ResetUpscalerHistory();
+    }
     if (previous.renderScale != g_GameGraphicsOverrides.renderScale ||
         previous.directionalShadowSize != g_GameGraphicsOverrides.directionalShadowSize ||
         previous.rgbEmissionBuffer != g_GameGraphicsOverrides.rgbEmissionBuffer) {
         MikanEngine_RequestViewportResolutionApply();
     }
     if (previous.bloom != overrides.bloom || previous.fxaa != overrides.fxaa ||
+        previous.fsr2 != overrides.fsr2 || previous.nss != overrides.nss ||
         previous.rgbEmissionBuffer != overrides.rgbEmissionBuffer) {
         // Reload only the game chains so a removed override restores asset/user defaults.
         s_ActiveGamePostProcessChainPath.clear();
@@ -175,6 +185,7 @@ void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides)
 
 void Core::ClearProjectScene()
 {
+    UI::RuntimeSettingsOverlay::GetInstance().Reset();
     if (auto* game = Game::GameManager::GetInstance().GetCurrent()) {
         game->OnGameStop();
     }
