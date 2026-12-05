@@ -323,7 +323,6 @@ void BuildChunkMesh(const World::ChunkMesh& chunk, SubMesh& mesh, std::vector<ui
     constexpr glm::vec3 uAxes[] = {{1,0,0},{-1,0,0},{0,0,1},{0,0,-1},{1,0,0},{1,0,0}};
     constexpr glm::vec3 vAxes[] = {{0,1,0},{0,1,0},{0,1,0},{0,1,0},{0,0,-1},{0,0,1}};
     constexpr glm::vec2 corners[] = {{0,0},{1,0},{0,1},{1,1}};
-    const glm::vec3 origin(chunk.coordinate.first * Chunk::SIZE, 0, chunk.coordinate.second * Chunk::SIZE);
     mesh.vertices.reserve(chunk.faces.size() * 4);
     mesh.indices.reserve(chunk.faces.size() * 6);
     materials.reserve(chunk.faces.size() * 2);
@@ -332,7 +331,7 @@ void BuildChunkMesh(const World::ChunkMesh& chunk, SubMesh& mesh, std::vector<ui
         if (direction >= std::size(uAxes)) continue;
         const uint32_t block = (face.packedData >> 8) & 255u;
         const glm::vec2 size(1u + ((face.packedData >> 24) & 15u), 1u + (face.packedData >> 28));
-        const glm::vec3 center = glm::vec3(face.posX, face.posY, face.posZ) - origin;
+        const glm::vec3 center = face.LocalCenter();
         glm::vec3 u = uAxes[direction];
         const glm::vec3 v = vAxes[direction];
         if (block == 13 || block == 14) u = direction == 0 ? glm::vec3(1,0,1) : glm::vec3(-1,0,1);

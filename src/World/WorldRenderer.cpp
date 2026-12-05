@@ -70,28 +70,47 @@ constexpr uint32_t kInstancesPerPage = 256 * 1024;
 constexpr VkMemoryPropertyFlags kMappedMemory =
     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
+using ChunkCoord = std::pair<int, int>;
+using PackedFace = Chunk::PackedFaceInstance;
+// A face may lie on the far edge of the last chunk. Reserve enough space
+// for that edge and center the first page's coordinate tile at world zero.
+constexpr int kChunksPerFaceTile = PackedFace::HorizontalMask / (2 * Chunk::SIZE);
+
+int FaceTileMin(int chunk)
+{
+    const int64_t shifted = int64_t(chunk) + kChunksPerFaceTile / 2;
+    const int64_t tile = shifted / kChunksPerFaceTile - (shifted % kChunksPerFaceTile < 0);
+    return static_cast<int>(tile * kChunksPerFaceTile - kChunksPerFaceTile / 2);
+}
+
 struct WaterPushConstants {
     glm::mat4 projView;
     glm::vec4 cameraPosition;
+    glm::vec2 facePageOrigin;
 };
 static_assert(offsetof(WaterPushConstants, cameraPosition) == 64);
-static_assert(sizeof(WaterPushConstants) == 80);
+static_assert(offsetof(WaterPushConstants, facePageOrigin) == 80);
+static_assert(offsetof(WorldPushConstants, facePageOrigin) == 64);
+
+struct FacePagePush {
+    VkPipelineLayout layout;
+    VkShaderStageFlags stages;
+    uint32_t offset;
+};
 
 void ConfigureVoxelQuad(PipelineConfig& config)
 {
     config.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     config.vertexBindings = {
         {0, 3 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX},
-        {1, sizeof(Chunk::FaceInstance), VK_VERTEX_INPUT_RATE_INSTANCE}
+        {1, sizeof(PackedFace), VK_VERTEX_INPUT_RATE_INSTANCE}
     };
     config.vertexAttributes = {
         {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
-        {1, 1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Chunk::FaceInstance, posX)},
-        {2, 1, VK_FORMAT_R32_UINT, offsetof(Chunk::FaceInstance, packedData)}
+        {1, 1, VK_FORMAT_R32_UINT, offsetof(PackedFace, packedPosition)},
+        {2, 1, VK_FORMAT_R32_UINT, offsetof(PackedFace, packedData)}
     };
 }
-
-using ChunkCoord = std::pair<int, int>;
 
 int RegionCoordinate(int coordinate)
 {
@@ -148,6 +167,7 @@ struct WorldRenderer::ResidentMeshes {
         std::unique_ptr<VulkanBuffer> buffer;
         std::vector<FreeRange> free;
         uint32_t used = 0;
+        ChunkCoord originChunk;
     };
 
     struct Range {
@@ -233,12 +253,13 @@ struct WorldRenderer::ResidentMeshes {
         allocationFailed = false;
     }
 
-    std::optional<Range> Allocate(uint32_t count)
+    std::optional<Range> Allocate(uint32_t count, ChunkCoord originChunk)
     {
         size_t index = 0;
         for (; index < pages.size(); ++index) {
             if (!pages[index]) continue;
             Page& page = *pages[index];
+            if (page.used && page.originChunk != originChunk) continue;
             auto gap = std::find_if(page.free.begin(), page.free.end(), [count](const FreeRange& range) {
                 return range.count >= count;
             });
@@ -247,6 +268,7 @@ struct WorldRenderer::ResidentMeshes {
             gap->first += count;
             gap->count -= count;
             if (gap->count == 0) page.free.erase(gap);
+            page.originChunk = originChunk;
             page.used += count;
             return result;
         }
@@ -254,10 +276,11 @@ struct WorldRenderer::ResidentMeshes {
         auto page = std::make_unique<Page>();
         const uint32_t capacity = std::max(kInstancesPerPage, count);
         page->buffer = CreateMappedBuffer(
-            VkDeviceSize(capacity) * sizeof(::Chunk::FaceInstance), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            VkDeviceSize(capacity) * sizeof(PackedFace), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         if (!page->buffer) return std::nullopt;
 
         page->used = count;
+        page->originChunk = originChunk;
         if (capacity > count) page->free.push_back({count, capacity - count});
 
         const auto vacant = std::find_if(pages.begin(), pages.end(), [](const auto& entry) { return !entry; });
@@ -304,6 +327,11 @@ struct WorldRenderer::ResidentMeshes {
     bool Upload(const World::RasterChunkUpdate& update)
     {
         const ChunkCoord key = RegionOf(update.coordinate);
+        const ChunkCoord originChunk{FaceTileMin(update.coordinate.first),
+                                     FaceTileMin(update.coordinate.second)};
+        const uint32_t positionOffset = PackedFace::PackHorizontal(
+            (update.coordinate.first - originChunk.first) * (2 * ::Chunk::SIZE),
+            (update.coordinate.second - originChunk.second) * (2 * ::Chunk::SIZE));
         const size_t slot = SlotInRegion(update.coordinate, key);
         const auto group = regions.find(key);
         std::array<Range, kMaterialCount> previous{};
@@ -320,7 +348,7 @@ struct WorldRenderer::ResidentMeshes {
                 reuse[material] = true;
                 ranges[material] = previous[material];
                 ranges[material].count = count;
-            } else if (auto range = Allocate(count)) {
+            } else if (auto range = Allocate(count, originChunk)) {
                 ranges[material] = *range;
             } else {
                 for (size_t allocated = 0; allocated < material; ++allocated) {
@@ -334,11 +362,15 @@ struct WorldRenderer::ResidentMeshes {
             const Range range = ranges[material];
             if (range.count) {
                 Page& page = *pages[range.page];
-                auto* data = static_cast<std::byte*>(page.buffer->GetMappedPtr());
-                const size_t bytes = range.count * sizeof(::Chunk::FaceInstance);
-                std::memcpy(data + range.first * sizeof(::Chunk::FaceInstance),
-                            update.faces[material].data(), bytes);
-                uploadBytes += bytes;
+                auto* data = static_cast<PackedFace*>(page.buffer->GetMappedPtr()) + range.first;
+                const auto& faces = update.faces[material];
+                // Both horizontal fields stay within their masks, so adding
+                // the tile offset leaves the biased vertical field intact.
+                std::transform(faces.begin(), faces.end(), data, [positionOffset](PackedFace face) {
+                    face.packedPosition += positionOffset;
+                    return face;
+                });
+                uploadBytes += range.count * sizeof(PackedFace);
             }
             const Range old = previous[material];
             if (reuse[material]) Release({old.page, old.first + range.count, old.count - range.count});
@@ -397,7 +429,7 @@ struct WorldRenderer::ResidentMeshes {
         for (auto& page : pages) {
             if (!page || page->used) continue;
             if (!keptEmptyPage && page->buffer->GetSize() ==
-                                      VkDeviceSize(kInstancesPerPage) * sizeof(::Chunk::FaceInstance)) {
+                                      VkDeviceSize(kInstancesPerPage) * sizeof(PackedFace)) {
                 keptEmptyPage = true;
             } else {
                 page.reset();
@@ -463,19 +495,23 @@ struct WorldRenderer::ResidentMeshes {
 
     void RecordRanges(VkCommandBuffer cmd, VkBuffer quad, VkBuffer indirect,
                       VkDeviceSize& commandOffset, const std::vector<Range>& ranges,
-                      FrameStats& frameStats) const
+                      FrameStats& frameStats, const FacePagePush& push) const
     {
         for (size_t first = 0; first < ranges.size();) {
-            const size_t page = ranges[first].page;
+            const size_t pageIndex = ranges[first].page;
             size_t end = first;
             do {
                 frameStats.visibleFaces += ranges[end].count;
                 ++end;
-            } while (end < ranges.size() && ranges[end].page == page);
+            } while (end < ranges.size() && ranges[end].page == pageIndex);
 
-            const VkBuffer buffers[]{quad, pages[page]->buffer->GetBuffer()};
+            const auto& page = *pages[pageIndex];
+            const VkBuffer buffers[]{quad, page.buffer->GetBuffer()};
             constexpr VkDeviceSize offsets[]{0, 0};
             vkCmdBindVertexBuffers(cmd, 0, 2, buffers, offsets);
+            const glm::vec2 origin = glm::vec2(page.originChunk.first, page.originChunk.second) *
+                                     static_cast<float>(::Chunk::SIZE);
+            vkCmdPushConstants(cmd, push.layout, push.stages, push.offset, sizeof(origin), &origin);
 
             if (indirect) {
                 for (size_t cursor = first; cursor < end;) {
@@ -578,7 +614,7 @@ void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int he
         vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
     }
 
-    const WorldPushConstants pushConstants{proj * view};
+    const WorldPushConstants pushConstants{proj * view, {}};
     const std::array pipelines{&m_Pipeline, &m_AlphaPipeline};
 
     VkDeviceSize commandOffset = 0;
@@ -596,7 +632,8 @@ void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int he
                                VK_SHADER_STAGE_VERTEX_BIT,
                                0, sizeof(pushConstants), &pushConstants);
 
-            resident.RecordRanges(commandBuffer, m_QuadVertexBuffer, indirect, commandOffset, list, frameStats);
+            resident.RecordRanges(commandBuffer, m_QuadVertexBuffer, indirect, commandOffset, list, frameStats,
+                {pipeline.GetLayout(), VK_SHADER_STAGE_VERTEX_BIT, offsetof(WorldPushConstants, facePageOrigin)});
         }
     }
     if (!resident.draws[kWaterMaterial].empty()) {
@@ -626,7 +663,7 @@ void WorldRenderer::DrawWaterToTarget(VkCommandBuffer commandBuffer, const glm::
 
     auto& resident = *m_ResidentMeshes;
     auto water = std::exchange(resident.preparedWater, {});
-    const WaterPushConstants pushConstants{projView, glm::vec4(cameraPosition, 0.0f)};
+    const WaterPushConstants pushConstants{projView, glm::vec4(cameraPosition, 0.0f), {}};
     constexpr VkShaderStageFlags pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     Core::VulkanGpuScope gpuTiming(commandBuffer, "raster.voxel_water_mask");
@@ -635,7 +672,8 @@ void WorldRenderer::DrawWaterToTarget(VkCommandBuffer commandBuffer, const glm::
     vkCmdPushConstants(commandBuffer, layout, pushStages, 0, sizeof(pushConstants), &pushConstants);
     ResidentMeshes::FrameStats frameStats;
     resident.RecordRanges(commandBuffer, m_QuadVertexBuffer, water.indirect, water.offset,
-                          resident.draws[kWaterMaterial], frameStats);
+                          resident.draws[kWaterMaterial], frameStats,
+                          {layout, pushStages, offsetof(WaterPushConstants, facePageOrigin)});
     if (water.indirect) {
         Rendering::RenderStats::Get().OnDrawIndirect(frameStats.subDraws, frameStats.visibleFaces * 2,
                                                      frameStats.visibleFaces);

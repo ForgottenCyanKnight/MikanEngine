@@ -1,6 +1,14 @@
 #ifndef MIKAN_VOXEL_WORLD_FACE_GLSL
 #define MIKAN_VOXEL_WORLD_FACE_GLSL
 
+// Chunk::PackedFaceInstance: X11, biased Y10, Z11 in half-cell units.
+vec3 unpackFaceCenter(uint packedPosition, vec2 pageOrigin) {
+    vec3 units = vec3(packedPosition & 2047u,
+                     int((packedPosition >> 11u) & 1023u) - 8,
+                     packedPosition >> 21u);
+    return units * 0.5 + vec3(pageOrigin.x, 0.0, pageOrigin.y);
+}
+
 vec2 unpackSizeFromPacked(uint packedData) {
     float sizeX = 1.0 + float((packedData >> 24) & 0xF);
     float sizeY = 1.0 + float((packedData >> 28) & 0xF);

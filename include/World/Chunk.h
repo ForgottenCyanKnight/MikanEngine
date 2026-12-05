@@ -3,6 +3,7 @@
 #define CHUNK_H
 #pragma once
 #include <glm/glm.hpp>
+#include <cassert>
 #include <vector>
 #include <cstdint>
 #include "World/BlockManager.h"
@@ -27,33 +28,73 @@ public:
     uint64_t meshRequest = 0;
     uint64_t publishedMeshRevision = 0;
 
-    struct FaceInstance {//区块面实例
-        float posX, posY, posZ;  // 世界坐标 (12字节)
-        uint32_t packedData;     // 数据包 (4字节)
+    // The flattened visible-face query returns world-space centers.
+    struct FaceInstance {
+        float posX, posY, posZ;
+        uint32_t packedData;
 
-        FaceInstance(const glm::vec3& pos, uint8_t face, uint8_t type, uint8_t uv, const glm::vec2& s)
-            : posX(pos.x), posY(pos.y), posZ(pos.z)
-        {
-            // 量化尺寸为4位 (0-15对应1-16)
-            uint32_t sizeX_quant = static_cast<uint32_t>(s.x - 1.0f) & 0xF;
-            uint32_t sizeY_quant = static_cast<uint32_t>(s.y - 1.0f) & 0xF;
+        FaceInstance(const glm::vec3& center, uint32_t data)
+            : posX(center.x), posY(center.y), posZ(center.z), packedData(data) {}
 
-            // 打包所有数据到32位字段
-            packedData = face
-                | (static_cast<uint32_t>(type) << 8)
-                | (static_cast<uint32_t>(uv) << 16)
-                | (sizeX_quant << 24)
-                | (sizeY_quant << 28);
+        FaceInstance(const glm::vec3& center, uint8_t face, uint8_t type,
+                     uint8_t uv, const glm::vec2& size)
+            : FaceInstance(center, PackData(face, type, uv, size)) {}
+
+        static uint32_t PackData(uint8_t face, uint8_t type, uint8_t uv, const glm::vec2& size) {
+            const uint32_t width = static_cast<uint32_t>(size.x - 1.0f) & 0xF;
+            const uint32_t height = static_cast<uint32_t>(size.y - 1.0f) & 0xF;
+            return face | (static_cast<uint32_t>(type) << 8) |
+                (static_cast<uint32_t>(uv) << 16) | (width << 24) | (height << 28);
         }
     };
-    std::vector<FaceInstance> faceInstances;
+
+    struct PackedFaceInstance {
+        // Half-cell units, shared with voxel_world_face.glsl. Bias Y to retain
+        // faces lowered below zero by the coarse LOD mesh.
+        static constexpr uint32_t HorizontalBits = 11;
+        static constexpr uint32_t VerticalBits = 10;
+        static constexpr uint32_t HorizontalMask = (1u << HorizontalBits) - 1u;
+        static constexpr uint32_t VerticalMask = (1u << VerticalBits) - 1u;
+        static constexpr uint32_t VerticalBias = 8;
+
+        uint32_t packedPosition;
+        uint32_t packedData;
+
+        PackedFaceInstance(const glm::vec3& localCenter, uint8_t face, uint8_t type,
+                           uint8_t uv, const glm::vec2& size)
+            : packedData(FaceInstance::PackData(face, type, uv, size))
+        {
+            const glm::vec3 units = localCenter * 2.0f;
+            assert(units.x >= 0 && units.x <= SIZE * 2);
+            assert(units.z >= 0 && units.z <= SIZE * 2);
+            assert(units.y >= -static_cast<float>(VerticalBias) &&
+                   units.y <= VerticalMask - VerticalBias);
+            const auto center = glm::ivec3(units);
+            assert(glm::vec3(center) == units);
+            packedPosition = PackHorizontal(center.x, center.z) |
+                (static_cast<uint32_t>(center.y + static_cast<int>(VerticalBias)) << HorizontalBits);
+        }
+
+        static uint32_t PackHorizontal(uint32_t x, uint32_t z) {
+            return x | (z << (HorizontalBits + VerticalBits));
+        }
+
+        glm::vec3 LocalCenter() const {
+            return 0.5f * glm::vec3(packedPosition & HorizontalMask,
+                static_cast<int>((packedPosition >> HorizontalBits) & VerticalMask) -
+                    static_cast<int>(VerticalBias),
+                packedPosition >> (HorizontalBits + VerticalBits));
+        }
+    };
+    static_assert(sizeof(PackedFaceInstance) == 8);
+    std::vector<PackedFaceInstance> faceInstances;
 
     int chunkX, chunkZ; 
     glm::ivec2 GetChunkCoords() const { return { chunkX, chunkZ }; } 
-    std::vector<FaceInstance> opaqueFaceInstances;
-    std::vector<FaceInstance> transparentFaceInstances;
-    std::vector<FaceInstance> alphaFaceInstances;
-    std::vector<FaceInstance> plantFaceInstances;
+    std::vector<PackedFaceInstance> opaqueFaceInstances;
+    std::vector<PackedFaceInstance> transparentFaceInstances;
+    std::vector<PackedFaceInstance> alphaFaceInstances;
+    std::vector<PackedFaceInstance> plantFaceInstances;
 
     using TerrainType = ConfigTerrainType;
 

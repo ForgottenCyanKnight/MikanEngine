@@ -10,10 +10,11 @@ precision highp int;
 
 layout(push_constant) uniform PushConstants {
     mat4 projView;
+    vec2 facePageOrigin;
 } pc;
 
 layout(location = 0) in vec3 aPos;          // Unit quad position.
-layout(location = 1) in vec3 aFacePos;      // Face origin in world space.
+layout(location = 1) in uint aPackedPosition;
 layout(location = 2) in uint aPackedData;   // Face, block type, UV index, and face size.
 
 layout(location = 0) out vec3 outWorldPos;
@@ -61,7 +62,7 @@ void main() {
         outTintColor = vec3(MIKAN_VOXEL_WORLD_GRASS_TINT) * MIKAN_VOXEL_WORLD_LEAF_TINT_SCALE;
     }
 
-    vec3 worldPos = rotatedPos + aFacePos;
+    vec3 worldPos = rotatedPos + unpackFaceCenter(aPackedPosition, pc.facePageOrigin);
     outWorldPos = worldPos;
     gl_Position = pc.projView * vec4(worldPos, 1.0);
 }

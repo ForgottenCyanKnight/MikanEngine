@@ -12,6 +12,7 @@
 
 struct WorldPushConstants {
     glm::mat4 projView;
+    glm::vec2 facePageOrigin;
 };
 
 class MIKAN_API WorldRenderer : public BaseRenderer {

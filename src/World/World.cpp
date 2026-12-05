@@ -46,8 +46,9 @@ int StepForLod(int lod) {
     return lod == 3 ? 2 : 1;
 }
 
-void ExtendRasterMeshBounds(AABB& bounds, const Chunk::FaceInstance& face) {
-    const glm::vec3 center(face.posX, face.posY, face.posZ);
+void ExtendRasterMeshBounds(AABB& bounds, const Chunk::PackedFaceInstance& face,
+                            const glm::vec3& origin) {
+    const glm::vec3 center = origin + face.LocalCenter();
     const float halfWidth = 0.5f * (1 + ((face.packedData >> 24) & 0xf));
     const float halfHeight = 0.5f * (1 + ((face.packedData >> 28) & 0xf));
     const uint32_t blockType = (face.packedData >> 8) & 0xff;
@@ -145,8 +146,10 @@ std::optional<World::RasterMeshUpdates> World::CaptureRasterMeshUpdates(uint64_t
     {
         Core::CpuStageTrace boundsTiming("world.raster_bounds");
         for (auto& chunk : updates.chunks) {
+            const glm::vec3 origin(chunk.coordinate.first * Chunk::SIZE, 0,
+                                   chunk.coordinate.second * Chunk::SIZE);
             for (const auto& faces : chunk.faces) {
-                for (const auto& face : faces) ExtendRasterMeshBounds(chunk.bounds, face);
+                for (const auto& face : faces) ExtendRasterMeshBounds(chunk.bounds, face, origin);
             }
         }
     }
@@ -306,14 +309,15 @@ size_t World::CollectVisibleFaces(const std::array<Plane, 6>& frustumPlanes,
         (void)coord;
         if (hasFrustum && !chunk.GetAABB().IsInsideFrustum(frustumPlanes)) continue;
 
-        const auto& opaque = chunk.opaqueFaceInstances;
-        const auto& alpha = chunk.alphaFaceInstances;
-        const auto& transparent = chunk.transparentFaceInstances;
-
-        outOpaque.insert(outOpaque.end(), opaque.begin(), opaque.end());
-        outAlpha.insert(outAlpha.end(), alpha.begin(), alpha.end());
-        outTransparent.insert(outTransparent.end(), transparent.begin(), transparent.end());
-        total += opaque.size() + alpha.size() + transparent.size();
+        const glm::vec3 origin(chunk.chunkX, 0, chunk.chunkZ);
+        const auto append = [&origin, &total](const auto& source, auto& output) {
+            for (const auto& face : source)
+                output.emplace_back(origin + face.LocalCenter(), face.packedData);
+            total += source.size();
+        };
+        append(chunk.opaqueFaceInstances, outOpaque);
+        append(chunk.alphaFaceInstances, outAlpha);
+        append(chunk.transparentFaceInstances, outTransparent);
     }
     return total;
 }
@@ -722,12 +726,12 @@ glm::ivec3 SideCell(int face, int u, int y, int step) {
     }
 }
 
-glm::vec3 FaceCenter(const Chunk& chunk, int face, int fixed, const Rect& rect, int step) {
+glm::vec3 LocalFaceCenter(int face, int fixed, const Rect& rect, int step) {
     const float u = (rect.x + rect.width * 0.5f) * step;
     const float v = (rect.y + rect.height * 0.5f) * step;
-    if (face < 2) return {chunk.chunkX + u, v, chunk.chunkZ + fixed};
-    if (face < 4) return {chunk.chunkX + fixed, v, chunk.chunkZ + u};
-    return {chunk.chunkX + u, fixed, chunk.chunkZ + v};
+    if (face < 2) return {u, v, fixed};
+    if (face < 4) return {fixed, v, u};
+    return {u, fixed, v};
 }
 
 int BoundaryCoverage(uint8_t type) {
@@ -754,7 +758,7 @@ void AppendMergedFaces(Chunk& chunk, uint8_t face, uint8_t type, uint8_t texture
         : (StepForLod(chunk.lodLevel) == 1 && (type == 6 || (type == 5 && chunk.lodLevel <= 1)))
             ? chunk.alphaFaceInstances : chunk.opaqueFaceInstances;
     for (const Rect& rect : split) {
-        glm::vec3 center = FaceCenter(chunk, face, fixed, rect, step);
+        glm::vec3 center = LocalFaceCenter(face, fixed, rect, step);
         center.y += yOffset;
         instances.emplace_back(center, face, type, texture,
                                glm::vec2(rect.width * step, rect.height * step));
@@ -1025,46 +1029,20 @@ void World::GenerateMesh(Chunk* chunk) {
 
         SplitPackedFaceRects(rects, 1, splitRects);
         for (const auto& rect : splitRects) {
-            glm::vec3 worldPos;
             glm::vec2 size(rect.width, rect.height);
-
-            switch (faceData) {
-            case 2: // X-
-            case 3: { // X+
-                worldPos.x = chunk->chunkX + fixedCoord;
-                worldPos.y = rect.y + rect.height * 0.5f;
-                worldPos.z = chunk->chunkZ + rect.x + rect.width * 0.5f;
-                break;
-            }
-            case 4: // Y+
-            case 5: { // Y-
-                worldPos.x = chunk->chunkX + rect.x + rect.width * 0.5f;
-                worldPos.y = fixedCoord;
-                worldPos.z = chunk->chunkZ + rect.y + rect.height * 0.5f;
-                break;
-            }
-            case 0: // Z+
-            case 1: { // Z-
-                worldPos.x = chunk->chunkX + rect.x + rect.width * 0.5f;
-                worldPos.y = rect.y + rect.height * 0.5f;
-                worldPos.z = chunk->chunkZ + fixedCoord;
-                break;
-            }
-            }
+            const glm::vec3 center = LocalFaceCenter(faceData, fixedCoord, rect, 1);
 
             glm::vec2 clampedSize = glm::clamp(size, 1.0f, 16.0f);
             bool isAlphatest = ((blockType == 5 && lodLevel <= 1) || blockType == 6 || blockType == 13 || blockType == 14);
             bool isTransparent = (blockType == kWaterBlock);
             if (isAlphatest) {
-                chunk->alphaFaceInstances.emplace_back(worldPos, faceData, blockType, uvIndex, clampedSize);
+                chunk->alphaFaceInstances.emplace_back(center, faceData, blockType, uvIndex, clampedSize);
             }
             else if (isTransparent) {
-                chunk->transparentFaceInstances.emplace_back(worldPos, faceData, blockType, uvIndex, clampedSize);
+                chunk->transparentFaceInstances.emplace_back(center, faceData, blockType, uvIndex, clampedSize);
             }
             else {
-                chunk->opaqueFaceInstances.emplace_back(worldPos, faceData, blockType, uvIndex, clampedSize);
-                Chunk::FaceInstance faceInstance(worldPos, faceData, blockType, uvIndex, size);
-                //CreateRigidBodyForFace(faceInstance, chunk->chunkX, chunk->chunkZ);
+                chunk->opaqueFaceInstances.emplace_back(center, faceData, blockType, uvIndex, clampedSize);
             }
         }
     }
@@ -1075,7 +1053,7 @@ void World::GenerateMesh(Chunk* chunk) {
         uint8_t uvIndex = blockType.rightTexIndex;
         //for (int i = 0;i < 4;i++) {
         chunk->alphaFaceInstances.emplace_back(
-            glm::vec3(chunk->chunkX + pos.x + 0.5f, pos.y + 0.5f, chunk->chunkZ + pos.z + 0.5f),
+            glm::vec3(pos) + 0.5f,
 
             0,
             plantType,
@@ -1084,7 +1062,7 @@ void World::GenerateMesh(Chunk* chunk) {
         );
         //if (lodLevel == 1) {
         chunk->alphaFaceInstances.emplace_back(
-            glm::vec3(chunk->chunkX + pos.x + 0.5f, pos.y + 0.5f, chunk->chunkZ + pos.z + 0.5f),
+            glm::vec3(pos) + 0.5f,
 
             2,
             plantType,

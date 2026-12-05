@@ -84,7 +84,7 @@ public:
         std::pair<int, int> coordinate;
         uint64_t revision;
         bool hasAlphaFaces;
-        std::vector<Chunk::FaceInstance> faces;
+        std::vector<Chunk::PackedFaceInstance> faces;
     };
     struct MeshSnapshot {
         uint64_t revision;
@@ -94,7 +94,7 @@ public:
         std::pair<int, int> coordinate;
         uint64_t revision = 0;
         AABB bounds;
-        std::array<std::vector<Chunk::FaceInstance>, 3> faces;
+        std::array<std::vector<Chunk::PackedFaceInstance>, 3> faces;
     };
     struct RasterMeshUpdates {
         uint64_t revision;
