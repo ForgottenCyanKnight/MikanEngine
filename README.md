@@ -1,6 +1,6 @@
 # MikanEngine
 
-Linux 构建、Android APK 打包与游戏移植注意事项见[文档索引](docs/README.md)。
+各平台的构建、打包与游戏移植指南见[文档索引](docs/README.md)。
 
 <p align="center">
   <img src="android/app/src/main/res/drawable-nodpi/mikan_engine_icon.png" alt="MikanEngine logo" width="180">
@@ -14,11 +14,13 @@ Linux 构建、Android APK 打包与游戏移植注意事项见[文档索引](do
   <img src="https://img.shields.io/badge/C%2B%2B-20-00599C?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20">
   <img src="https://img.shields.io/badge/Vulkan-AC162C?style=flat-square&logo=vulkan&logoColor=white" alt="Vulkan">
   <img src="https://img.shields.io/badge/SDL-3-1E90FF?style=flat-square" alt="SDL3">
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Android-555555?style=flat-square" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20HarmonyOS-555555?style=flat-square" alt="Windows, Linux, Android, HarmonyOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p align="center">
+  <a href="#支持的平台">平台</a> ·
+  <a href="#示例项目">示例</a> ·
   <a href="#技术栈与模块">技术栈</a> ·
   <a href="#架构">架构</a> ·
   <a href="#当前能力">功能</a> ·
@@ -28,23 +30,43 @@ Linux 构建、Android APK 打包与游戏移植注意事项见[文档索引](do
   <a href="#许可证">许可证</a>
 </p>
 
-Windows 桌面端是编辑器与渲染开发的主要入口；仓库同时保留 Android arm64 运行时构建与 APK 资源打包路径。功能可用性取决于平台、GPU 扩展和构建选项。
+## 支持的平台
 
-项目内容与引擎分离。仓库包含 [OHOS 3D 原型示例](projects/ohos-3d-prototype/README.md) 和 [鸿蒙玩法原型（Windows 编辑器）](projects/ohos-physics-parkour/README.md)，其他本地项目默认不随仓库分发。使用项目管理器导入示例或创建自己的项目，再通过 `--project` 或 `-ProjectPath` 指定路径。
+| 平台 | 构建产物与支持范围 | 构建入口 |
+|---|---|---|
+| Windows x64 | 桌面编辑器、独立游戏、C++ 玩法插件和验证工具。可选硬件光追及 NVIDIA 重建。 | [Windows 构建](#windows-x64) |
+| Linux x86-64 | SDL3/Vulkan 桌面编辑器、独立游戏、C++ 玩法共享库、CPU 验证和离屏渲染验证。 | [Linux 构建指南](docs/LINUX.md) |
+| Android arm64-v8a | 触控游戏运行时和签名 APK。基础配置要求 Android 7.0（API 24）和 Vulkan 1.0.3。启用 NSS 的 APK 要求 Android 13（API 33）和 Vulkan 1.3。 | [Android 构建指南](docs/ANDROID.md) |
+| HarmonyOS | `openharmony/` 中的体素沙盒 HAP 使用 HarmonyOS 6.0 SDK（API 20），提供 arm64-v8a 真机与 x86_64 模拟器构建。 | [HAP 构建指南](openharmony/README.md) |
+
+完整 3D 场景和可选图形特性还取决于 GPU、驱动及构建配置。
+
+## 示例项目
+
+| 项目 | 运行入口与内容 |
+|---|---|
+| [鸿蒙玩法原型](projects/ohos-physics-parkour/README.md) | Windows 编辑器示例，包含中央广场、森林、跑酷、物理跑酷、竞技场、工坊和地形演示，以及主菜单和存档界面预览。 |
+| [OHOS 3D 原型](projects/ohos-3d-prototype/README.md) | 提供桌面编辑器入口和 Android APK 构建，用于验证液态玻璃 UI、3D 场景和 FSR 2。 |
+| [体素沙盒](projects/voxel-sandbox/project.json) | 验证区块流式加载、方块编辑、水体和图形设置。另有 [HarmonyOS HAP 工程](openharmony/README.md)。 |
+| [Pixel Hop Twins](templates/pixel-hop-twins/README.md) | 内置的可复制 2D 示例，包含 C++ 玩法、关卡和触控界面。 |
+
+项目内容与引擎分离。可在项目管理器打开示例，也可用 `--project` 或 `-ProjectPath` 指定项目目录。
 
 ## 技术栈与模块
 
 | 范围 | 当前实现 |
 |---|---|
-| 语言与构建 | C++20、CMake、Ninja、MSVC；玩法插件独立编译 |
+| 语言与构建 | C++20、CMake、Ninja、MSVC、GCC/Clang；桌面玩法模块独立编译 |
 | 图形与窗口 | Vulkan、SDL3、GLSL/SPIR-V |
 | 编辑器与界面 | Dear ImGui、ImGuizmo；运行时 Canvas、精灵、文本和按钮 |
 | 场景与资源 | ECS、JSON 场景与 Prefab、Assimp/glTF、VOX、项目资源清单 |
 | 物理与动画 | Jolt 3D、Box2D 2D、骨骼动画、PMX/VMD 与 MMD 物理集成 |
 | 音频与字体 | miniaudio、stb_vorbis、msdfgen |
-| 渲染重建 | NRD REBLUR；可选 NVIDIA DLSS SR/RR、Streamline Frame Generation |
+| 渲染重建 | 光栅 FSR 2、Arm NSS、NRD REBLUR；可选 NVIDIA DLSS SR/RR 和 Streamline Frame Generation |
 
 ## 架构
+
+Windows 桌面宿主及模块如下。Linux 使用 `MikanEngine`、`libGame.so`、`libEditor.so` 与项目玩法共享库。Android 将选定项目的 C++ 玩法编入 `libmikanengine.so`，HarmonyOS 体素示例通过 ArkTS 和 SDL3 启动 `libmain.so`。
 
 ```text
 MikanEngine.exe            SDL/Vulkan 桌面宿主、主循环与项目启动
@@ -63,7 +85,9 @@ MikanTestRunner.exe        CPU-only 玩法测试宿主
 ### 渲染与重建
 
 - Vulkan 模型与 PBR 材质、天空/大气、阴影、地形、体素/VOX、粒子、水体及 2D 渲染。
-- glTF 骨骼动画、GPU skinning 与 CPU 回退；PMX 模型和 VMD 动作播放。
+- glTF 骨骼动画、GPU skinning 与 CPU 回退、骨骼运动矢量，以及 PMX 模型和 VMD 动作播放。
+- OHOS 3D 原型和体素沙盒接入光栅 FSR 2。体素沙盒的 Arm NSS 使用 50% 渲染比例，Android 可选打包 Arm ML 兼容层，按设备能力使用 FP16 或 FP32。[NSS 设备要求](docs/ANDROID.md#体素沙盒-nss)
+- 体素地形使用 8 字节面实例，保留半格精度。体素沙盒提供 12、18、32 区块视距、独立 FSR 2 锐化和 CPU/GPU 性能面板。[体素面格式](include/World/Chunk.h)
 - 桌面硬件光追路径覆盖受支持的模型与 VOX 几何，包含直接光、间接光和反射；默认 NEE/MIS，另有可选的 ReSTIR Enhanced 路径。
 - NRD REBLUR 漫反射/镜面去噪，以及 NVIDIA 设备上的可选 DLSS Super Resolution、Ray Reconstruction 和 Streamline Frame Generation。对应路径需要合适的 GPU、驱动和 SDK。
 - TAA、GTAO、SSGI、Bloom、SMAA、CMAA2、色调映射等可配置后处理；Hi-Z、空间剔除和间接绘制路径。
@@ -78,6 +102,7 @@ MikanTestRunner.exe        CPU-only 玩法测试宿主
 - C++ 脚本组件、项目玩法 DLL、插件编译与热重载；MMD 动画及 Jolt 物理播放路径。
 - 桌面编辑器提供 Scene/Game View、层级与属性、变换操纵器、资源浏览与预览、材质与瓦片地图编辑、控制台、日志和渲染调试视图。
 - 离线场景 Schema 校验、固定步长 CPU 玩法测试、Vulkan 渲染测试和 JSON 状态导出。
+- Android 支持精简 2D 运行档、位图字体、按项目进行音频与纹理烘焙、加密资源包和启动完整性校验。[资源包](docs/ASSET_PACKS.md) · [APK 签名与完整性](docs/ANDROID_INTEGRITY.md)
 - `tools/` 提供 MCP、结构化场景命令、GameSpec/TestSpec 和外部 Agent 工作流入口；模型客户端通过这些接口提交规格，执行结果保留日志与证据。
 
 ## 项目基础结构
@@ -130,6 +155,8 @@ MyProject/
 
 ## 获取依赖与构建
 
+### Windows x64
+
 Windows 环境需要 Visual Studio 2022 C++ 工作负载、Windows SDK、CMake **3.30+**、Ninja、Vulkan SDK、PowerShell、Git 和 Git LFS。LFS 用于仓库保留的二进制依赖，子模块用于固定版本上游依赖。
 
 在仓库根目录执行：
@@ -149,11 +176,23 @@ DLSS 超分辨率（SR）和光线重建（RR）使用固定到 v310.9.1 的 Win
 
 Windows 的 Jolt、Box2D、msdfgen、ImGui 和 NRD 由独立 PC 依赖构建目录管理；运行时和编辑器复用这些结果。使用 Visual Studio Developer PowerShell 时，也可运行 `cmake --preset x64-release` 和 `cmake --build --preset x64-release --target MikanEngine`。
 
+### Linux x86-64
+
+使用 `linux-runtime` preset 构建编辑器与运行时。带 C++ 玩法模块的项目在配置时通过 `-DMIKAN_PROJECT_PATH=/path/to/project` 选择。[依赖、构建与打包](docs/LINUX.md)
+
+```sh
+cmake --preset linux-runtime
+cmake --build --preset linux-runtime
+out/build/linux-runtime/MikanEngine --project "$PWD/projects/voxel-sandbox" --no-editor
+```
+
+CPU 验证使用 `linux-cpu` preset。需要验证光栅 FSR 2 时，初始化 `dependencies/FidelityFX-FSR2` 并配置 `-DMIKAN_ENABLE_PORTABLE_FSR2=ON`。
+
 ### Android arm64
 
 完整工具链、Linux 主机构建步骤、资源和许可证打包规则见 [Android 构建指南](docs/ANDROID.md)。
 
-`android/` 提供 SDL3/Vulkan 运行时、触控输入及 APK 构建路径，需要 Android SDK 36、NDK r28c（28.2.13676358）、CMake 3.22.1 和 JDK 17 或更高版本。SDL3 的 Java 桥接和原生库均从 `dependencies/SDL3` 构建。本文的硬件光追与 NVIDIA 重建说明针对 Windows 桌面路径。在仓库根目录初始化 Android 所需的子模块并编译引擎着色器，然后用 `-PmikanProjectPath` 指定要打包的项目目录。
+`android/` 提供 SDL3/Vulkan 运行时、触控输入及 APK 构建路径，需要 Android SDK 36、NDK r28c（28.2.13676358）、CMake 3.22.1 和 JDK 17 或更高版本。SDL3 的 Java 桥接和原生库均从 `dependencies/SDL3` 构建。准备好子模块、着色器和项目的签名配置后，即可构建 APK。[签名配置](docs/ANDROID_INTEGRITY.md#构建配置)
 
 ```powershell
 git submodule update --init --depth 1 -- `
@@ -162,7 +201,8 @@ git submodule update --init --depth 1 -- `
   dependencies/vulkan dependencies/meshoptimizer dependencies/zlib
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\compile_shaders.ps1
 $ProjectPath = "D:\MikanProjects\MyProject"
-.\android\gradlew.bat -p android :app:assembleDebug "-PmikanProjectPath=$ProjectPath" --console=plain
+$SigningConfig = "D:\private\game.signing.json"
+.\android\gradlew.bat -p android :app:assembleDebug "-PmikanProjectPath=$ProjectPath" "-PmikanSigningConfig=$SigningConfig" --console=plain
 ```
 
 Gradle 将项目玩法静态编入 Android 运行时，并根据 `project.json` 中的 `scene` 和 `assets` 收集资源，包括启动场景引用的贴图以及 TMX 地图引用的图集和贴图。额外由玩法代码加载的资源应列在 `assets` 中。
@@ -171,7 +211,11 @@ Gradle 将项目玩法静态编入 Android 运行时，并根据 `project.json` 
 
 仍需生成旧版 `android/app/src/main/assets/` 时，可以使用 `.\android\sync_assets.ps1 -ProjectPath $ProjectPath`。Gradle 及其依赖都已在本地时，可加 `-Offline`。
 
-待办：让 Android 和鸿蒙运行时提供同一组功能。统一两端的 SDL3 升级验证，并用同一场景检查渲染、触控、前后台切换、资源加载和存档。
+体素沙盒使用 `-PmikanVoxelPrototype=true` 选择专用场景和精简资源。构建前准备 FSR 2 子模块和固定版本的 Arm NSS SDK。[体素沙盒 Android 构建](docs/ANDROID.md#体素沙盒-nss)
+
+### HarmonyOS
+
+使用 HarmonyOS 6.0 SDK（API 20）运行 `./openharmony/build_voxel_prototype.ps1` 构建 arm64 HAP，或加 `-Emulator` 构建 x86_64 测试包。真机安装需要适用的签名与设备授权。[工程说明](openharmony/README.md)
 
 ## 使用自己的项目
 
@@ -215,6 +259,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\publish.ps1 -Project
 | `tools/` | 依赖初始化、构建、玩法编译、验证、发布和诊断工具 |
 | `tests/` | 引擎级测试源码 |
 | `android/` | Android 工程与资源同步入口 |
+| `openharmony/` | HarmonyOS ArkTS 宿主与体素沙盒 HAP 构建入口 |
+| `projects/` | 仓库内提供的 3D、体素及鸿蒙移植示例 |
 | `docs/` | 构建、打包、移植指南与专项验证记录 |
 | `templates/` | 可复制的内置示例项目及其独立素材、许可证 |
 | `lib/` | 当前构建所需的预编译链接/运行库 |
