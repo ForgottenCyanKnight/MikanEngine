@@ -46,7 +46,7 @@ Full 3D scenes and optional rendering features also depend on the GPU, driver an
 | Project | Runtime and content |
 |---|---|
 | [OHOS gameplay prototype](projects/ohos-physics-parkour/README.md) | Windows editor sample with the hub, forest, parkour, physics parkour, arena, workshop and terrain demo, plus editable title and save-menu previews. |
-| [OHOS 3D prototype](projects/ohos-3d-prototype/README.md) | Desktop editor project and Android APK sample for liquid-glass UI, 3D scenes and FSR 2. |
+| [OHOS liquid-glass scene prototype](projects/ohos-3d-prototype/README.md) | Seven editable scenes, a liquid-glass menu and HUD, C++ gameplay, and an Android build. |
 | [Voxel sandbox](projects/voxel-sandbox/project.json) | Demonstrates chunk streaming, block editing, water and graphics settings. See also the [HarmonyOS HAP project](openharmony/README.md). |
 | [Pixel Hop Twins](templates/pixel-hop-twins/README.md) | Copyable 2D sample with C++ gameplay, levels and touch UI. |
 

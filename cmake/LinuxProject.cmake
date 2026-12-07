@@ -76,6 +76,12 @@ if(NOT game STREQUAL "")
     add_dependencies(MikanTestRunner MikanProjectGame)
 endif()
 
+if(IS_DIRECTORY "${project_dir}/shaders/glsl")
+    mikan_compile_shaders("${project_dir}/shaders/glsl"
+        "${project_dir}/shaders/spv" "${GLSLANG_VALIDATOR}" CompileProjectShaders)
+    add_dependencies(MikanEngine CompileProjectShaders)
+endif()
+
 set_target_properties(MikanEngine PROPERTIES BUILD_RPATH_USE_ORIGIN ON INSTALL_RPATH "$ORIGIN")
 
 configure_file("${CMAKE_CURRENT_LIST_DIR}/ValidateLinuxProjectInstall.cmake.in"

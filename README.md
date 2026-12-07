@@ -46,7 +46,7 @@
 | 项目 | 运行入口与内容 |
 |---|---|
 | [鸿蒙玩法原型](projects/ohos-physics-parkour/README.md) | Windows 编辑器示例，包含中央广场、森林、跑酷、物理跑酷、竞技场、工坊和地形演示，以及主菜单和存档界面预览。 |
-| [OHOS 3D 原型](projects/ohos-3d-prototype/README.md) | 提供桌面编辑器入口和 Android APK 构建，用于验证液态玻璃 UI、3D 场景和 FSR 2。 |
+| [鸿蒙液态玻璃场景原型](projects/ohos-3d-prototype/README.md) | 七个可编辑场景、液态玻璃主菜单与 HUD、C++ 玩法及 Android 构建。 |
 | [体素沙盒](projects/voxel-sandbox/project.json) | 验证区块流式加载、方块编辑、水体和图形设置。另有 [HarmonyOS HAP 工程](openharmony/README.md)。 |
 | [Pixel Hop Twins](templates/pixel-hop-twins/README.md) | 内置的可复制 2D 示例，包含 C++ 玩法、关卡和触控界面。 |
 

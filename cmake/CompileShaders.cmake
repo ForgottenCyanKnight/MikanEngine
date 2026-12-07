@@ -35,6 +35,11 @@ function(mikan_add_shader output target)
 endfunction()
 
 function(mikan_compile_shaders glsl_dir spv_dir validator)
+    set(target_name CompileShaders)
+    if(ARGC GREATER 3)
+        set(target_name "${ARGV3}")
+    endif()
+
     set(glob_options RELATIVE "${glsl_dir}")
     if(NOT CMAKE_SCRIPT_MODE_FILE)
         list(APPEND glob_options CONFIGURE_DEPENDS)
@@ -97,13 +102,13 @@ function(mikan_compile_shaders glsl_dir spv_dir validator)
     if(CMAKE_SCRIPT_MODE_FILE)
         file(WRITE "${plan_output}" "${shader_plan}")
     else()
-        set(plan_input "${CMAKE_CURRENT_BINARY_DIR}/shader-build-plan.txt")
+        set(plan_input "${CMAKE_CURRENT_BINARY_DIR}/${target_name}/shader-build-plan.txt")
         file(GENERATE OUTPUT "${plan_input}" CONTENT "${shader_plan}")
         add_custom_command(OUTPUT "${plan_output}"
             COMMAND "${CMAKE_COMMAND}" -E copy "${plan_input}" "${plan_output}"
             DEPENDS "${plan_input}" ${shader_outputs}
             VERBATIM)
-        add_custom_target(CompileShaders DEPENDS "${plan_output}")
+        add_custom_target("${target_name}" DEPENDS "${plan_output}")
     endif()
 endfunction()
 

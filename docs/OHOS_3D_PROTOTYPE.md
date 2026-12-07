@@ -129,22 +129,44 @@ adb install -r "$ohos_apk"
 
 仓库提供 [OHOS 3D example Android APK](../.github/workflows/ohos-3d-android.yml) 工作流。在 GitHub 的 **Actions → OHOS 3D example Android APK → Run workflow** 中选择分支、版本名和递增版本号即可构建；完成后在该次运行的 Artifacts 下载 ARM64 APK、SHA256 和许可证。需要同时发布到 GitHub Release 时，勾选 `publish_release`；独立发布任务仅在此选项开启时取得发布权限，上传并核对附件后才公开草稿，已有公开版本不会被覆盖。
 
-工作流只构建 Android，自动生成引擎与项目 shader，并检查所有资源不是 LFS 指针。每次运行使用临时签名证书和资源密钥，完整性校验仍然开启；私钥不会上传。不同运行的包不能互相覆盖安装，需要保留更新链时应按上述本地步骤使用自己的稳定签名。已发布的示例 APK 从 [GitHub Releases](https://github.com/ForgottenCyanKnight/MikanEngine/releases/tag/ohos-3d-prototype-v0.1.1) 下载。
+工作流只构建 Android，自动生成引擎与项目 shader，并检查所有资源不是 LFS 指针。每次运行使用临时签名证书和资源密钥，完整性校验仍然开启；私钥不会上传。不同运行的包不能互相覆盖安装，需要保留更新链时应按上述本地步骤使用自己的稳定签名。首个公开 Android 示例 APK 见 [v0.1.0 Release](https://github.com/ForgottenCyanKnight/MikanEngine/releases/tag/ohos-3d-prototype-v0.1.0)。
 
 ## 5. 在编辑器中打开
 
-先按 [Linux 环境](LINUX.md) 准备宿主依赖。下列命令仅构建开发宿主与编辑器，不执行 `cmake --install`、不生成 Linux 游戏发行包：
+### Linux
+
+按 [Linux 环境](LINUX.md) 准备依赖。`MIKAN_PROJECT_PATH` 选择液态玻璃示例。构建 `MikanEngine` 时会一并构建编辑器、玩法模块、引擎着色器和项目着色器。
 
 ```sh
 cmake --preset linux-runtime \
   -DMIKAN_PROJECT_PATH="$PWD/projects/ohos-3d-prototype" \
   -DMIKAN_AUTHORING_ASSETS=ON -DSDL_AUDIO=ON
-cmake --build out/build/linux-runtime --target MikanEngine Editor --parallel 2
+cmake --build --preset linux-runtime --parallel 2
 out/build/linux-runtime/MikanEngine \
   --project "$PWD/projects/ohos-3d-prototype"
 ```
 
-`MIKAN_AUTHORING_ASSETS=ON` 让桌面开发宿主读取可编辑的松散资源，不改变项目的发布清单。Android 拒绝这一选项，仍使用构建时固定的加密／完整性策略。编辑器中播放运行玩法；停止后回到编辑状态。`scenes/` 保存主引擎场景，`ui/hud.ui.json` 包含独立 CustomWidget 节点，玩法模块实现 `IEditorGameModule`。
+在同一构建目录运行 HUD 布局检查。
+
+```sh
+cmake --build --preset linux-runtime --target MikanOhosHudLayoutSnapshotTests
+ctest --test-dir out/build/linux-runtime -R '^ohos_hud_layout_snapshot$' --output-on-failure
+```
+
+### Windows
+
+按 [Windows 构建说明](../README.md#windows-x64) 构建引擎和编辑器，然后在仓库根目录编译项目着色器及玩法模块。
+
+```powershell
+$project = Join-Path $PWD 'projects/ohos-3d-prototype'
+cmake "-DGLSL_DIR=$project/shaders/glsl" "-DSPV_DIR=$project/shaders/spv" `
+  "-DGLSLANG_VALIDATOR=$PWD/tools/glslang/bin/glslangValidator.exe" `
+  -P cmake/CompileShaders.cmake
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\compile_games.ps1 -ProjectPath $project
+.\out\build\x64-Release\MikanEngine.exe --project $project
+```
+
+`MIKAN_AUTHORING_ASSETS=ON` 让桌面开发宿主读取可编辑资源。编辑器中播放运行玩法，停止后回到编辑状态。`scenes/` 保存主引擎场景，`ui/hud.ui.json` 包含独立 CustomWidget 节点，玩法模块实现 `IEditorGameModule`。
 
 UI 的位置由源布局函数按 drawable 宽高同步，图形和命中共享同一几何；要持久调整某个控件，应修改 `games/ohos-3d-prototype/ui_source/` 对应函数，而不是只拖动会被运行时覆盖的初始矩形。液态玻璃读取当前视图的真实背景。接口和限制分别见 [LIQUID_GLASS](LIQUID_GLASS.md)、[MODEL_VISUAL_EFFECTS](MODEL_VISUAL_EFFECTS.md) 与项目 README。
 

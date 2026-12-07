@@ -1,8 +1,8 @@
-# OHOS 3D Prototype — 主引擎移植
+# OHOS 3D Prototype 液态玻璃场景原型
 
 参考同作者仓库 [MikanEngine-ohos](https://github.com/ForgottenCyanKnight/MikanEngine-ohos)，固定导入版本为 `26b899c040728b3ef3fc5af492f3d0b8d270b707`。项目使用 MikanEngine 的场景、模型、骨骼动画、Jolt 物理和自绘 UI 接口；参考仓库的 SDL/OHOS 平台层、SDK 和原生渲染器没有二次嵌入。原设置页的 HTML 实验入口已接到公共 `Platform::OpenBundledWebPage`，`assets/html/` 的 14 份页面、脚本及依赖作为项目资源打包，在 Android 中由系统 WebView 打开。主 3D 玩法、画面和 UI 继续使用 C++ / 原生 Vulkan。
 
-本目录作为主引擎的 3D 示例随源码提供。先阅读 [示例构建与运行](../../docs/OHOS_3D_PROTOTYPE.md)：它给出 Android APK、编辑器开发模式、签名与加密密钥的本地配置，以及本次验收范围。示例依赖随项目提供的资源和许可证；不需要先克隆 OHOS 平台工程才能正常构建。默认交付 Android APK，不以生成 Linux 游戏发行包作为前置步骤。
+在编辑器中打开本目录的 [项目清单](project.json)，入口为 `scenes/main.json`。播放场景即可进入液态玻璃主菜单和玩法。源码检出后的着色器、玩法模块和编辑器构建命令见 [在编辑器中打开](../../docs/OHOS_3D_PROTOTYPE.md#5-在编辑器中打开)。Android APK 构建与签名配置见 [示例构建说明](../../docs/OHOS_3D_PROTOTYPE.md)。
 
 ## 0.1.1：动态 UI 定位修复
 
