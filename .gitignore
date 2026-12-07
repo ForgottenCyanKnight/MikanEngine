@@ -140,7 +140,7 @@
 
 # ---------- shader 编译产物（源码已提交，由 tools/glslang + compile_shaders 重建） ----------
 **/*.spv
-/engine/shaders/spv/shader-build-plan.txt
+**/shaders/spv/shader-build-plan.txt
 
 # I18n 用户语言选择（运行时状态，不提交）
 /engine/i18n/language.json
