@@ -54,8 +54,10 @@ Android 项目打包会在构建目录将原生遮罩和引擎内开屏转换为
 ### 体素沙盒 NSS
 
 体素沙盒通过 `nativeDependencies.nss` 选择 Arm Neural Graphics SDK。先运行
-`bash tools/fetch_arm_nss.sh`，再按常规的体素 APK 构建流程打包。脚本固定拉取
-官方 v1.1.1，并核对 Git LFS 二进制的 SHA-256。
+`bash tools/fetch_arm_nss.sh`，再通过 `-PmikanProjectPath=../projects/voxel-sandbox`
+构建 APK。项目清单的 `android.voxelPrototype` 启用专用体素资源和场景配置，
+`-PmikanVoxelPrototype=true` 也可选中此示例。拉取脚本使用官方 v1.1.1，
+并核对 Git LFS 二进制的 SHA-256。[体素沙盒项目](../projects/voxel-sandbox/README.md)
 
 该配置要求 Android 13（API 33）、ARM64 和 Vulkan 1.3 或更高版本。原生 NSS 需要驱动暴露
 `VK_ARM_tensors`、`VK_ARM_data_graph` 及其依赖。NSS 使用

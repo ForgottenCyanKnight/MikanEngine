@@ -47,7 +47,7 @@ Full 3D scenes and optional rendering features also depend on the GPU, driver an
 |---|---|
 | [OHOS gameplay prototype](projects/ohos-physics-parkour/README.md) | Windows editor sample with the hub, forest, parkour, physics parkour, arena, workshop and terrain demo, plus editable title and save-menu previews. |
 | [OHOS liquid-glass scene prototype](projects/ohos-3d-prototype/README.md) | Seven editable scenes, a liquid-glass menu and HUD, C++ gameplay, and an Android build. |
-| [Voxel sandbox](projects/voxel-sandbox/project.json) | Demonstrates chunk streaming, block editing, water and graphics settings. See also the [HarmonyOS HAP project](openharmony/README.md). |
+| [Voxel sandbox prototype](projects/voxel-sandbox/README.md) | Editable voxel valley with graphics settings, chunk view distance, performance metrics, FSR 2, and Arm NSS. |
 | [Pixel Hop Twins](templates/pixel-hop-twins/README.md) | Copyable 2D sample with C++ gameplay, levels and touch UI. |
 
 Project content is separate from the engine. Open a sample in the project manager or select its directory with `--project` or `-ProjectPath`.

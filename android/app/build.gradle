@@ -4,25 +4,34 @@ plugins {
 
 apply from: rootProject.file('mikan_project_assets.gradle')
 
-def voxelPrototype = providers.gradleProperty('mikanVoxelPrototype').orNull == 'true'
+def legacyVoxelPrototype = providers.gradleProperty('mikanVoxelPrototype').orNull == 'true'
 def selectedProject = providers.gradleProperty('mikanProjectPath').orNull
-if (voxelPrototype && selectedProject) {
+if (legacyVoxelPrototype && selectedProject) {
     throw new GradleException('Select either mikanProjectPath or mikanVoxelPrototype')
 }
-def projectDirForApk = selectedProject ? rootProject.file(selectedProject).canonicalFile : null
-def nativeProject = voxelPrototype ? rootProject.file('../projects/voxel-sandbox').canonicalFile : projectDirForApk
+def nativeProject = selectedProject ? rootProject.file(selectedProject).canonicalFile : null
+if (legacyVoxelPrototype) nativeProject = rootProject.file('../projects/voxel-sandbox').canonicalFile
+def manifestFile = nativeProject == null ? null : new File(nativeProject, 'project.json')
+if (manifestFile != null && !manifestFile.isFile()) {
+    throw new GradleException("Project manifest not found: ${manifestFile}")
+}
+def projectManifest = manifestFile == null ? null : new groovy.json.JsonSlurper().parse(manifestFile, 'UTF-8')
+if (projectManifest?.android?.containsKey('voxelPrototype') &&
+    !(projectManifest.android.voxelPrototype instanceof Boolean)) {
+    throw new GradleException('android.voxelPrototype must be boolean')
+}
+def voxelPrototype = legacyVoxelPrototype || projectManifest?.android?.voxelPrototype == true
 def useAssimp = true
 def useFsr2 = false
 def useNss = false
 def armNssSdk = rootProject.file('../dependencies/arm-neural-graphics-sdk')
-if (nativeProject != null) {
-    def dependencyManifest = new groovy.json.JsonSlurper().parse(new File(nativeProject, 'project.json'))
-    useFsr2 = dependencyManifest.nativeDependencies?.fsr2 == true
-    useNss = dependencyManifest.nativeDependencies?.nss == true
-    useAssimp = dependencyManifest.runtimeProfile != '2d'
-    if (dependencyManifest.nativeDependencies?.containsKey('assimp')) {
-        if (!(dependencyManifest.nativeDependencies.assimp instanceof Boolean)) throw new GradleException('nativeDependencies.assimp must be boolean')
-        useAssimp = dependencyManifest.nativeDependencies.assimp
+if (projectManifest != null) {
+    useFsr2 = projectManifest.nativeDependencies?.fsr2 == true
+    useNss = projectManifest.nativeDependencies?.nss == true
+    useAssimp = projectManifest.runtimeProfile != '2d'
+    if (projectManifest.nativeDependencies?.containsKey('assimp')) {
+        if (!(projectManifest.nativeDependencies.assimp instanceof Boolean)) throw new GradleException('nativeDependencies.assimp must be boolean')
+        useAssimp = projectManifest.nativeDependencies.assimp
     }
 }
 def assimpOption = providers.gradleProperty('mikanAssimp').orNull
@@ -118,12 +127,7 @@ def prepareNativeResources = tasks.register('prepareMikanNativeResources', Sync)
 }
 tasks.named('preBuild').configure { dependsOn(prepareNativeResources) }
 
-if (nativeProject != null) {
-    def manifestFile = new File(nativeProject, 'project.json')
-    if (!manifestFile.isFile()) {
-        throw new GradleException("Project manifest not found: ${manifestFile}")
-    }
-    def projectManifest = new groovy.json.JsonSlurper().parse(manifestFile, 'UTF-8')
+if (projectManifest != null) {
     def projectRoot = nativeProject.toPath()
     def resources = projectRoot.resolve((projectManifest.resourceRoot ?: '.').toString()).toFile().canonicalFile
     if (!resources.isDirectory() || !resources.toPath().startsWith(projectRoot)) {
@@ -148,6 +152,9 @@ if (nativeProject != null) {
         throw new GradleException("Unsupported project runtimeProfile: ${runtimeProfile}")
     }
     def standalone2D = runtimeProfile == '2d'
+    if (voxelPrototype && (standalone2D || assetProfile == '2d')) {
+        throw new GradleException('android.voxelPrototype requires the full 3D runtime and assets')
+    }
     def runtimeFeatures = []
     if (projectManifest.containsKey('runtimeFeatures')) {
         if (!standalone2D) {

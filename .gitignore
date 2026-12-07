@@ -229,6 +229,7 @@ projects/engine-samples/test/log/
 !/projects/voxel-sandbox/
 /projects/voxel-sandbox/*
 !/projects/voxel-sandbox/project.json
+!/projects/voxel-sandbox/README.md
 !/projects/voxel-sandbox/postprocess_raster.json
 !/projects/voxel-sandbox/postprocess_rt.json
 !/projects/voxel-sandbox/scenes/
