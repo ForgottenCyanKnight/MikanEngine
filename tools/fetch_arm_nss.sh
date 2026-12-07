@@ -3,6 +3,11 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 sdk="$root/dependencies/arm-neural-graphics-sdk"
 revision=019e99a62ea3a331fe112516190d77befc779a53
+case ${1:-} in
+    '') binaries=(libngsdk_android_arm.so libngsdk_linux_x64.so) ;;
+    --windows) binaries=(ngsdk_windows_x64.dll ngsdk_windows_x64.lib) ;;
+    *) echo "Usage: $0 [--windows]" >&2; exit 1 ;;
+esac
 if [[ ! -d "$sdk/.git" ]]; then
     GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch v1.1.1 \
         https://github.com/arm/neural-graphics-sdk-for-game-engines.git "$sdk"
@@ -12,8 +17,9 @@ if [[ $(git -C "$sdk" rev-parse HEAD) != "$revision" ]]; then
     exit 1
 fi
 git -C "$sdk" lfs install --local
-git -C "$sdk" lfs pull --include='prebuilt_binaries/libngsdk_android_arm.so,prebuilt_binaries/libngsdk_linux_x64.so' --exclude=''
-for library in libngsdk_android_arm.so libngsdk_linux_x64.so; do
+include=$(printf 'prebuilt_binaries/%s,' "${binaries[@]}")
+git -C "$sdk" lfs pull --include="${include%,}" --exclude=''
+for library in "${binaries[@]}"; do
     expected=$(git -C "$sdk" show "HEAD:prebuilt_binaries/$library" | sed -n 's/^oid sha256://p')
     printf '%s  %s\n' "$expected" "$sdk/prebuilt_binaries/$library" | sha256sum --check --status
 done

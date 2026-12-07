@@ -181,12 +181,13 @@ Windows 的 Jolt、Box2D、msdfgen、ImGui 和 NRD 由独立 PC 依赖构建目�
 使用 `linux-runtime` preset 构建编辑器与运行时。带 C++ 玩法模块的项目在配置时通过 `-DMIKAN_PROJECT_PATH=/path/to/project` 选择。[依赖、构建与打包](docs/LINUX.md)
 
 ```sh
-cmake --preset linux-runtime
-cmake --build --preset linux-runtime
-out/build/linux-runtime/MikanEngine --project "$PWD/projects/voxel-sandbox" --no-editor
+git submodule update --init --depth 1 -- dependencies/FidelityFX-FSR2
+cmake --preset linux-voxel
+cmake --build --preset linux-voxel
+out/build/linux-voxel/MikanEngine --project "$PWD/projects/voxel-sandbox" --no-editor
 ```
 
-CPU 验证使用 `linux-cpu` preset。需要验证光栅 FSR 2 时，初始化 `dependencies/FidelityFX-FSR2` 并配置 `-DMIKAN_ENABLE_PORTABLE_FSR2=ON`。
+CPU 验证使用 `linux-cpu` preset。`linux-voxel` 构建包含 FSR 2。桌面 Arm NSS 的 SDK 和兼容层配置见体素沙盒项目说明。[体素沙盒构建说明](projects/voxel-sandbox/README.md#桌面运行)
 
 ### Android arm64
 

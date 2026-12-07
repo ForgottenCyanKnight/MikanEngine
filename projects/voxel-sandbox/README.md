@@ -14,21 +14,36 @@
 
 ## 桌面运行
 
-Windows 使用主仓库的 Release 构建，其中包含 FSR 2。[Windows 构建说明](../../README.md#windows-x64)
+Windows 使用主仓库的 Release 构建，其中包含 FSR 2。更新源码后关闭运行中的编辑器，重编 `MikanEngine`，再用新生成的可执行文件打开此项目。[Windows 构建说明](../../README.md#windows-x64)
 
 Linux 按引擎指南准备依赖和 LFS 素材，然后从仓库根目录执行下列命令。[Linux 构建说明](../../docs/LINUX.md)
 
 ```sh
 git submodule update --init --depth 1 -- dependencies/FidelityFX-FSR2
-cmake --preset linux-runtime \
-  -DMIKAN_PROJECT_PATH="$PWD/projects/voxel-sandbox" \
-  -DMIKAN_ENABLE_PORTABLE_FSR2=ON
-cmake --build --preset linux-runtime
-out/build/linux-runtime/MikanEngine \
+cmake --preset linux-voxel
+cmake --build --preset linux-voxel
+out/build/linux-voxel/MikanEngine \
   --project "$PWD/projects/voxel-sandbox" --no-editor
 ```
 
-去掉 `--no-editor` 可载入可编辑的场景。Linux 桌面验证 FSR 2 使用 Vulkan 1.1 或更高版本以及支持所需存储图像格式的驱动。实验性的 Linux x86-64 原生 NSS 构建可在拉取 Arm SDK 后增加 `-DMIKAN_ENABLE_ARM_NSS=ON`，驱动还需支持所需的 Arm Vulkan 扩展。
+去掉 `--no-editor` 可载入可编辑的场景。`linux-voxel` 会启用 FSR 2，通用的 `linux-runtime` 构建可通过 `-DMIKAN_ENABLE_PORTABLE_FSR2=ON` 启用。FSR 2 需要 Vulkan 1.1 和对应存储图像格式，设置页会显示检测结果。比较超分时选 50% 渲染比例，性能面板的 `FSR2` 行可确认实际执行。
+
+### 桌面 Arm NSS 兼容层
+
+Windows x64 和 Linux x86-64 可选用 Arm 官方 Vulkan 兼容层。先拉取固定的 NSS SDK，配置时加入 `-DMIKAN_ENABLE_ARM_NSS=ON`。本项目使用 Arm ML Emulation Layer v0.11.0。[官方兼容层下载](https://github.com/arm/ai-ml-emulation-layer-for-vulkan/releases/tag/release/v0.11.0)
+
+Windows 在 Git Bash 运行 `bash tools/fetch_arm_nss.sh --windows`。在 Visual Studio Developer PowerShell 中配置和构建 `x64-release`。将官方 `Windows_AMD64.zip` 解压后，把 `$layers` 指向包含 `bin` 的目录。引擎会在缺少 Arm 原生扩展时自动按 Graph、Tensor 的顺序启用层。
+
+```powershell
+cmake --preset x64-release -DMIKAN_ENABLE_ARM_NSS=ON
+cmake --build --preset x64-release --target MikanEngine
+$layers = (Resolve-Path 'path/to/Windows_AMD64').Path
+$env:VK_ADD_LAYER_PATH = "$layers\bin"
+$env:PATH = "$layers\bin;$env:PATH"
+.\out\build\x64-Release\MikanEngine.exe --project "$PWD/projects/voxel-sandbox" --no-editor
+```
+
+Linux 运行 `bash tools/fetch_arm_nss.sh`，再执行 `cmake --preset linux-voxel -DMIKAN_ENABLE_ARM_NSS=ON` 和 `cmake --build --preset linux-voxel`。启动前将 `VK_ADD_LAYER_PATH` 指向兼容层的 `share/vulkan/explicit_layer.d`，将兼容层的 `lib` 加入 `LD_LIBRARY_PATH`。旧 Vulkan Loader 可用 `VK_LAYER_PATH` 指向同一清单目录。设置页显示 `NSS Emulated FP16` 或 `NSS Emulated FP32` 时，兼容路径已启用。该路径仍需要 Vulkan 1.3、相应的存储和着色器能力。
 
 ## Android
 

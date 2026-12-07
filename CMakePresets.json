@@ -23,6 +23,16 @@
             "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
         },
         {
+            "name": "linux-voxel",
+            "displayName": "Linux voxel sandbox with FSR 2",
+            "inherits": "linux-runtime",
+            "binaryDir": "${sourceDir}/out/build/linux-voxel",
+            "cacheVariables": {
+                "MIKAN_PROJECT_PATH": "${sourceDir}/projects/voxel-sandbox",
+                "MIKAN_ENABLE_PORTABLE_FSR2": "ON"
+            }
+        },
+        {
             "name": "windows-base",
             "hidden": true,
             "generator": "Ninja",
@@ -55,6 +65,7 @@
     "buildPresets": [
         { "name": "linux-cpu", "configurePreset": "linux-cpu" },
         { "name": "linux-runtime", "configurePreset": "linux-runtime", "targets": ["MikanEngine"] },
+        { "name": "linux-voxel", "configurePreset": "linux-voxel", "targets": ["MikanEngine"] },
         { "name": "x64-release", "configurePreset": "x64-release" },
         { "name": "x64-debug",   "configurePreset": "x64-debug" }
     ],

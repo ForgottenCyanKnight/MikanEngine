@@ -20,12 +20,14 @@ namespace Rendering {
 
 #if MIKAN_ENABLE_RASTER_FSR2
 
-bool IsRasterFsr2Supported()
+const char* GetRasterFsr2UnavailableReason()
 {
-    if (!g_Device || g_VulkanApiVersion < VK_API_VERSION_1_1) return false;
+    if (!g_Device) return "FSR 2 device pending";
+    if (g_VulkanApiVersion < VK_API_VERSION_1_1) return "FSR 2 needs Vulkan 1.1";
     VkPhysicalDeviceFeatures features{};
     vkGetPhysicalDeviceFeatures(g_PhysicalDevice, &features);
-    if (!features.shaderStorageImageExtendedFormats || !features.shaderStorageImageWriteWithoutFormat) return false;
+    if (!features.shaderStorageImageExtendedFormats || !features.shaderStorageImageWriteWithoutFormat)
+        return "FSR 2 needs storage image features";
 
     for (auto format : {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16_SFLOAT,
                         VK_FORMAT_R32G32_SFLOAT, VK_FORMAT_R16_SFLOAT, VK_FORMAT_R32_SFLOAT,
@@ -36,9 +38,9 @@ bool IsRasterFsr2Supported()
         const auto required = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
             (format == VK_FORMAT_R16_SNORM ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT
                                            : VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT);
-        if ((properties.optimalTilingFeatures & required) != required) return false;
+        if ((properties.optimalTilingFeatures & required) != required) return "FSR 2 needs storage image formats";
     }
-    return true;
+    return nullptr;
 }
 
 struct Fsr2Raster::State {
@@ -107,9 +109,17 @@ bool Fsr2Raster::Init(VkExtent2D render, VkExtent2D output)
     info.maxRenderSize = {render.width, render.height};
     info.displaySize = {output.width, output.height};
     info.device = ffxGetDeviceVK(g_Device);
-    if (ffxFsr2GetInterfaceVK(&info.callbacks, state->scratch.data(), state->scratch.size(),
-                              g_PhysicalDevice, vkGetDeviceProcAddr) != FFX_OK ||
-        ffxFsr2ContextCreate(&state->context, &info) != FFX_OK) return false;
+    const auto interfaceResult = ffxFsr2GetInterfaceVK(&info.callbacks, state->scratch.data(), state->scratch.size(),
+                                                       g_PhysicalDevice, vkGetDeviceProcAddr);
+    if (interfaceResult != FFX_OK) {
+        LOGW("[FSR2 Raster] Vulkan interface initialization failed (%d)", int(interfaceResult));
+        return false;
+    }
+    const auto createResult = ffxFsr2ContextCreate(&state->context, &info);
+    if (createResult != FFX_OK) {
+        LOGW("[FSR2 Raster] Context creation failed (%d)", int(createResult));
+        return false;
+    }
     state->created = true;
 
     m_State = std::move(state);
@@ -216,12 +226,14 @@ Fsr2Raster::Image Fsr2Raster::Record(VkCommandBuffer cmd, const Frame& frame)
 struct Fsr2Raster::State {};
 Fsr2Raster::Fsr2Raster() = default;
 Fsr2Raster::~Fsr2Raster() = default;
-bool IsRasterFsr2Supported() { return false; }
+const char* GetRasterFsr2UnavailableReason() { return "FSR 2 absent from this build"; }
 bool Fsr2Raster::Init(VkExtent2D, VkExtent2D) { return false; }
 glm::vec2 Fsr2Raster::Jitter(uint32_t) const { return {}; }
 void Fsr2Raster::ResetHistory() {}
 Fsr2Raster::Image Fsr2Raster::Record(VkCommandBuffer, const Frame&) { return {}; }
 
 #endif
+
+bool IsRasterFsr2Supported() { return GetRasterFsr2UnavailableReason() == nullptr; }
 
 }

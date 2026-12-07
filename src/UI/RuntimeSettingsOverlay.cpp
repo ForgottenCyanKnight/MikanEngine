@@ -108,6 +108,11 @@ bool UsesVoxelSettings()
     return EngineAssets::IsAndroidVoxelPrototype() || (g_EnableVoxelWorld && g_World);
 }
 
+const PostProcessChain& RuntimeOutputChain()
+{
+    return g_EditorActive && g_RunMode == RunMode::Editor ? g_GameChain : g_SwapChain;
+}
+
 glm::vec2 MousePositionInOverlay(glm::vec2 position, SDL_WindowID id, int width, int height)
 {
     int windowWidth = 0, windowHeight = 0;
@@ -381,7 +386,7 @@ void RuntimeSettingsOverlay::RenderVoxelDiagnostics(Renderer2D& renderer) const
     const auto& graphics = GetGameGraphicsOverrides();
     const bool fsr2 = ActivePassEnabled("fsr2");
     const bool nss = ActivePassEnabled("nss");
-    const auto& chain = g_EditorActive ? g_GameChain : g_SwapChain;
+    const auto& chain = RuntimeOutputChain();
     const auto stats = g_WorldRenderer ? g_WorldRenderer->GetGameViewStats() : WorldRenderer::ViewStats{};
     const bool hasStats = stats.serial == GetCurrentFrameSerial();
     const int sceneRadius = g_World->renderRadius;
@@ -525,15 +530,8 @@ void RuntimeSettingsOverlay::Reset()
 
 bool RuntimeSettingsOverlay::ActivePassEnabled(const char* name) const
 {
-    const PostProcessChain* chain = nullptr;
-    if (g_EditorActive && g_GameChain.IsBuilt()) {
-        chain = &g_GameChain;
-    } else if (g_SwapChain.IsBuilt()) {
-        chain = &g_SwapChain;
-    } else if (g_GameChain.IsBuilt()) {
-        chain = &g_GameChain;
-    }
-    return chain != nullptr && chain->IsPassEnabled(name);
+    const auto& chain = RuntimeOutputChain();
+    return chain.IsBuilt() && chain.IsPassEnabled(name);
 }
 
 bool RuntimeSettingsOverlay::GTAOEnabled() const
@@ -551,17 +549,10 @@ bool RuntimeSettingsOverlay::BloomEnabled() const
 void RuntimeSettingsOverlay::TogglePass(const char* name)
 {
     const bool currentlyEnabled = ActivePassEnabled(name);
-    const PostProcessChain* activeChain = nullptr;
-    if (g_EditorActive && g_GameChain.IsBuilt()) {
-        activeChain = &g_GameChain;
-    } else if (g_SwapChain.IsBuilt()) {
-        activeChain = &g_SwapChain;
-    } else if (g_GameChain.IsBuilt()) {
-        activeChain = &g_GameChain;
-    }
+    const auto& activeChain = RuntimeOutputChain();
     // 至少保留一个 pass 写入最终 framebuffer，避免用户把整条链全部关掉后
     // 最终交换链没有任何全屏绘制。
-    if (currentlyEnabled && activeChain != nullptr && activeChain->GetEnabledPassCount() <= 1) return;
+    if (currentlyEnabled && activeChain.GetEnabledPassCount() <= 1) return;
 
     const bool enabled = !currentlyEnabled;
     bool changed = false;
@@ -576,18 +567,10 @@ void RuntimeSettingsOverlay::ToggleGTAO()
     static constexpr std::array<const char*, 2> kGTAOPasses = {
         "gtao", "gtao_apply"};
     const bool currentlyEnabled = GTAOEnabled();
-    const PostProcessChain* activeChain = nullptr;
-    if (g_EditorActive && g_GameChain.IsBuilt()) {
-        activeChain = &g_GameChain;
-    } else if (g_SwapChain.IsBuilt()) {
-        activeChain = &g_SwapChain;
-    } else if (g_GameChain.IsBuilt()) {
-        activeChain = &g_GameChain;
-    }
+    const auto& activeChain = RuntimeOutputChain();
 
     // Preserve at least one enabled full-screen pass when disabling the pair.
-    if (currentlyEnabled && activeChain != nullptr &&
-        activeChain->GetEnabledPassCount() <= static_cast<int>(kGTAOPasses.size())) {
+    if (currentlyEnabled && activeChain.GetEnabledPassCount() <= static_cast<int>(kGTAOPasses.size())) {
         return;
     }
 
@@ -607,20 +590,13 @@ void RuntimeSettingsOverlay::ToggleBloom()
         "bloom_ds1", "bloom_ds2", "bloom_ds3", "bloom_ds4", "bloom_ds5", "bloom_ds6",
         "bloom_up5", "bloom_up4", "bloom_up3", "bloom_up2", "bloom_up1"};
     const bool currentlyEnabled = BloomEnabled();
-    const PostProcessChain* activeChain = nullptr;
-    if (g_EditorActive && g_GameChain.IsBuilt()) {
-        activeChain = &g_GameChain;
-    } else if (g_SwapChain.IsBuilt()) {
-        activeChain = &g_SwapChain;
-    } else if (g_GameChain.IsBuilt()) {
-        activeChain = &g_GameChain;
-    }
-    if (currentlyEnabled && activeChain != nullptr) {
+    const auto& activeChain = RuntimeOutputChain();
+    if (currentlyEnabled) {
         int activeBloomPasses = 0;
         for (const char* name : kBloomPasses) {
-            if (activeChain->IsPassEnabled(name)) ++activeBloomPasses;
+            if (activeChain.IsPassEnabled(name)) ++activeBloomPasses;
         }
-        if (activeChain->GetEnabledPassCount() <= activeBloomPasses) return;
+        if (activeChain.GetEnabledPassCount() <= activeBloomPasses) return;
     }
     const bool enabled = !currentlyEnabled;
     bool changed = false;
@@ -926,10 +902,12 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
         DrawText(renderer, "图形设置", panel.x + 22.0f * scale, panel.y + 10.0f * scale,
                  30.0f * scale, kTextPrimary, 204);
         const auto& graphics = GetGameGraphicsOverrides();
+        const char* fsrUnavailable = Rendering::GetRasterFsr2UnavailableReason();
         const char* nssUnavailable = Rendering::GetRasterNssUnavailableReason();
         const bool nssEmulated = Rendering::IsRasterNssEmulated();
         const char* status = graphics.nss ? (ActivePassEnabled("fsr2") ? "NSS unavailable / FSR 2" : "NSS unavailable / FXAA")
             : graphics.fsr2 && !ActivePassEnabled("fsr2") ? "FSR 2 未启用，使用 FXAA"
+            : fsrUnavailable ? fsrUnavailable
             : nssUnavailable ? nssUnavailable
             : nssEmulated ? "NSS Emulation available"
             : "区块视距控制流送范围";
@@ -938,6 +916,9 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
             status = nssEmulated ? (fp16 ? "NSS Emulated FP16 / 50%" : "NSS Emulated FP32 / 50%")
                                  : (fp16 ? "NSS FP16 / 50%" : "NSS FP32 / 50%");
         }
+        const std::string unavailable = fsrUnavailable && nssUnavailable && status == fsrUnavailable
+            ? std::string(fsrUnavailable) + " / " + nssUnavailable : std::string{};
+        if (!unavailable.empty() && MeasureVoxelText(unavailable, 17.0f) <= 548.0f) status = unavailable.c_str();
         DrawText(renderer, status, panel.x + 22.0f * scale, panel.y + 45.0f * scale,
                  17.0f * scale, kTextSecondary, 204);
         const Rect close = CloseRect();

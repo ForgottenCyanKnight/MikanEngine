@@ -167,7 +167,7 @@ bool EnumerateDeviceExtensions(VkPhysicalDevice device, ImVector<VkExtensionProp
     return true;
 }
 
-#if defined(__ANDROID__) && MIKAN_ENABLE_RASTER_NSS
+#if MIKAN_ENABLE_RASTER_NSS
 VkInstance CreateNssEmulationInstance(const VkInstanceCreateInfo& nativeInfo, const char*& unavailable)
 {
     constexpr const char* graph = "VK_LAYER_ML_Graph_Emulation";
@@ -185,7 +185,7 @@ VkInstance CreateNssEmulationInstance(const VkInstanceCreateInfo& nativeInfo, co
         });
     };
     if (!hasLayer(graph) || !hasLayer(tensor)) {
-        LOGW("[Arm NSS] Android Vulkan loader did not discover both ML emulation layers");
+        LOGW("[Arm NSS] Vulkan loader did not discover both ML emulation layers");
         return VK_NULL_HANDLE;
     }
 
@@ -204,6 +204,25 @@ VkInstance CreateNssEmulationInstance(const VkInstanceCreateInfo& nativeInfo, co
         return VK_NULL_HANDLE;
     }
     return instance;
+}
+
+VkPhysicalDevice FindEmulatedDevice(VkInstance instance, VkPhysicalDevice nativeDevice)
+{
+    VkPhysicalDeviceProperties native{};
+    vkGetPhysicalDeviceProperties(nativeDevice, &native);
+    uint32_t count = 0;
+    if (vkEnumeratePhysicalDevices(instance, &count, nullptr) != VK_SUCCESS) return VK_NULL_HANDLE;
+    std::vector<VkPhysicalDevice> devices(count);
+    if (vkEnumeratePhysicalDevices(instance, &count, devices.data()) != VK_SUCCESS) return VK_NULL_HANDLE;
+    for (uint32_t i = 0; i < count; ++i) {
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(devices[i], &properties);
+        if (properties.vendorID == native.vendorID && properties.deviceID == native.deviceID &&
+            std::strcmp(properties.deviceName, native.deviceName) == 0) {
+            return devices[i];
+        }
+    }
+    return VK_NULL_HANDLE;
 }
 #endif
 
@@ -395,15 +414,46 @@ VkResult SetupVulkanDevice(uint32_t instanceApiVersion, const ImVector<const cha
         if (!g_Standalone2DRuntime) {
             rayTracingRequest.PrependFeatures(pNextChain);
         }
-        VkPhysicalDeviceShaderFloat16Int8Features dlssRRFloat16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
-        if (!g_Standalone2DRuntime && mikan::denoising::IsDlssRayReconstructionSupported(g_PhysicalDevice)) {
+        const bool dlssFloat16 = !g_Standalone2DRuntime && mikan::denoising::IsDlssRayReconstructionSupported(g_PhysicalDevice);
+        bool fsr2Float16 = false;
+#if defined(_WIN32) && MIKAN_ENABLE_FSR2
+        // The desktop FidelityFX SDK selects permutations from physical device
+        // capabilities. Enable the corresponding features on the logical device.
+        fsr2Float16 = !g_Standalone2DRuntime && g_VulkanApiVersion >= VK_API_VERSION_1_1 &&
+            IsExtensionAvailable(props, VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME);
+        VkPhysicalDeviceSubgroupSizeControlFeatures fsr2Subgroup{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};
+        if (!g_Standalone2DRuntime && g_VulkanApiVersion >= VK_API_VERSION_1_1 &&
+            IsExtensionAvailable(props, VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME)) {
             if (const auto getFeatures = LoadPhysicalDeviceFeatures2(g_Instance)) {
                 VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-                supported.pNext = &dlssRRFloat16;
+                supported.pNext = &fsr2Subgroup;
                 getFeatures(g_PhysicalDevice, &supported);
-                dlssRRFloat16.shaderInt8 = VK_FALSE;
-                dlssRRFloat16.pNext = pNextChain;
-                pNextChain = &dlssRRFloat16;
+                if (fsr2Subgroup.subgroupSizeControl) {
+                    if (g_VulkanApiVersion < VK_API_VERSION_1_3)
+                        device_extensions.push_back(VK_EXT_SUBGROUP_SIZE_CONTROL_EXTENSION_NAME);
+                    fsr2Subgroup.pNext = pNextChain;
+                    pNextChain = &fsr2Subgroup;
+                }
+            }
+        }
+#endif
+        VkPhysicalDeviceShaderFloat16Int8Features shaderFloat16{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES};
+        if (dlssFloat16 || fsr2Float16) {
+            if (const auto getFeatures = LoadPhysicalDeviceFeatures2(g_Instance)) {
+                VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+                supported.pNext = &shaderFloat16;
+                getFeatures(g_PhysicalDevice, &supported);
+                if (fsr2Float16 && shaderFloat16.shaderFloat16 && g_VulkanApiVersion < VK_API_VERSION_1_2 &&
+                    std::none_of(device_extensions.begin(), device_extensions.end(), [](const char* name) {
+                        return std::strcmp(name, VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME) == 0;
+                    })) {
+                    device_extensions.push_back(VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME);
+                }
+                if (shaderFloat16.shaderFloat16 || dlssFloat16) {
+                    shaderFloat16.shaderInt8 = VK_FALSE;
+                    shaderFloat16.pNext = pNextChain;
+                    pNextChain = &shaderFloat16;
+                }
             }
         }
 
@@ -416,7 +466,7 @@ VkResult SetupVulkanDevice(uint32_t instanceApiVersion, const ImVector<const cha
             vkGetPhysicalDeviceQueueFamilyProperties(g_PhysicalDevice, &qfCount, families.data());
             return families[g_QueueFamily].queueFlags;
         }() : VkQueueFlags{0};
-        unavailable = nssFeatures.Enable(props, device_extensions, dlssRRFloat16, pNextChain, queueFlags, emulated);
+        unavailable = nssFeatures.Enable(props, device_extensions, shaderFloat16, pNextChain, queueFlags, emulated);
         nssEnabled = unavailable == nullptr;
         nssFp16Enabled = nssEnabled && nssFeatures.fp16Enabled;
         LOGI("[Arm NSS] %s (%s, Vulkan %u.%u)",
@@ -727,7 +777,7 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
     const char* compatFailure = nullptr;
     bool emulated = false;
     bool nssFp16Enabled = false;
-#if defined(__ANDROID__) && MIKAN_ENABLE_RASTER_NSS
+#if MIKAN_ENABLE_RASTER_NSS
     ImVector<VkExtensionProperties> nativeExtensions;
     if (!g_Standalone2DRuntime && application.apiVersion >= VK_API_VERSION_1_3 &&
         EnumerateDeviceExtensions(g_PhysicalDevice, nativeExtensions) &&
@@ -737,7 +787,7 @@ void SetupVulkan(ImVector<const char*> instance_extensions)
         const VkPhysicalDevice nativePhysicalDevice = g_PhysicalDevice;
         if (const VkInstance compatInstance = CreateNssEmulationInstance(create_info, compatFailure)) {
             g_Instance = compatInstance;
-            g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
+            g_PhysicalDevice = FindEmulatedDevice(g_Instance, nativePhysicalDevice);
             err = SetupVulkanDevice(application.apiVersion, instance_extensions, true, compatFailure, nssFp16Enabled);
             if (err == VK_SUCCESS) {
                 emulated = true;

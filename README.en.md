@@ -177,12 +177,13 @@ Windows Jolt, Box2D, msdfgen, ImGui and NRD are managed in a separate PC depende
 Use the `linux-runtime` preset for the editor and runtime. To build a project's C++ gameplay module, configure with `-DMIKAN_PROJECT_PATH=/path/to/project`. [Dependencies, builds and packaging](docs/LINUX.md)
 
 ```sh
-cmake --preset linux-runtime
-cmake --build --preset linux-runtime
-out/build/linux-runtime/MikanEngine --project "$PWD/projects/voxel-sandbox" --no-editor
+git submodule update --init --depth 1 -- dependencies/FidelityFX-FSR2
+cmake --preset linux-voxel
+cmake --build --preset linux-voxel
+out/build/linux-voxel/MikanEngine --project "$PWD/projects/voxel-sandbox" --no-editor
 ```
 
-Use the `linux-cpu` preset for CPU validation. To test raster FSR 2, initialize `dependencies/FidelityFX-FSR2` and configure with `-DMIKAN_ENABLE_PORTABLE_FSR2=ON`.
+Use the `linux-cpu` preset for CPU validation. The `linux-voxel` build includes FSR 2. The voxel sandbox guide covers the desktop Arm NSS SDK and emulation layers. [Voxel sandbox build guide](projects/voxel-sandbox/README.md#桌面运行)
 
 ### Android arm64
 

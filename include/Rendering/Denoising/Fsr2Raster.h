@@ -8,6 +8,7 @@
 namespace Rendering {
 
 MIKAN_API bool IsRasterFsr2Supported();
+MIKAN_API const char* GetRasterFsr2UnavailableReason();
 
 class Fsr2Raster {
 public:
