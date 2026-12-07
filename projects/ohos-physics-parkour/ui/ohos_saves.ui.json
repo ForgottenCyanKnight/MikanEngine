@@ -1,0 +1,494 @@
+{
+  "formatVersion": 1,
+  "canvas": {
+    "name": "鸿蒙玩法原型 · 存档",
+    "width": 1920,
+    "height": 1080,
+    "stretchToViewport": true,
+    "layer": 120
+  },
+  "nodes": [
+    {
+      "id": "saves.dim",
+      "name": "背景遮罩",
+      "position": [0, 0],
+      "sprite": {
+        "type": "rect",
+        "isUI": true,
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0, 0],
+        "anchorMax": [1, 1],
+        "color": [0.01, 0.02, 0.04, 0.3],
+        "layer": 120
+      }
+    },
+    {
+      "id": "saves.title",
+      "name": "存档标题",
+      "position": [0, 18.0792],
+      "text": {
+        "text": "选择存档",
+        "fontSize": 58.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.12],
+        "anchorMax": [0.5, 0.12],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.deleteHint",
+      "name": "删除提示",
+      "position": [0, 9.0396],
+      "visible": false,
+      "text": {
+        "text": "点击要删除的存档",
+        "fontSize": 29.16,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.2],
+        "anchorMax": [0.5, 0.2],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.back",
+      "name": "返回",
+      "position": [0, 0],
+      "action": "saves.back",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.0225, 0.055],
+        "anchorMax": [0.1125, 0.125],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true,
+        "label": "返回",
+        "labelFontSize": 29.16,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "saves.delete",
+      "name": "进入删除模式",
+      "position": [0, 0],
+      "action": "saves.deleteMode",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.8875, 0.055],
+        "anchorMax": [0.9775, 0.125],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true,
+        "label": "删除",
+        "labelFontSize": 29.16,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "saves.deleteDone",
+      "name": "完成删除",
+      "position": [0, 0],
+      "visible": false,
+      "action": "saves.deleteMode",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.8875, 0.055],
+        "anchorMax": [0.9775, 0.125],
+        "color": [0.52, 0.15, 0.16, 0.97],
+        "layer": 123,
+        "isUI": true,
+        "label": "完成",
+        "labelFontSize": 29.16,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "saves.empty",
+      "name": "没有存档",
+      "position": [0, 11.718],
+      "visible": false,
+      "text": {
+        "text": "没有存档请创建新游戏",
+        "fontSize": 37.8,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.43],
+        "anchorMax": [0.5, 0.43],
+        "pivot": [0.5, 0],
+        "color": [0.68, 0.76, 0.84, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.0",
+      "name": "存档 1 · 按钮",
+      "position": [0, 0],
+      "action": "saves.choose",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.23, 0.245],
+        "anchorMax": [0.77, 0.375],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.0.title",
+      "name": "存档 1 · 标题",
+      "position": [0, 9.7092],
+      "text": {
+        "text": "存档 {id}  {scene}",
+        "fontSize": 31.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.284],
+        "anchorMax": [0.5, 0.284],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.0.date",
+      "name": "存档 1 · 日期",
+      "position": [0, 8.0352],
+      "text": {
+        "text": "最后保存 {date}",
+        "fontSize": 25.92,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.339],
+        "anchorMax": [0.5, 0.339],
+        "pivot": [0.5, 0],
+        "color": [0.68, 0.76, 0.84, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.1",
+      "name": "存档 2 · 按钮",
+      "position": [0, 0],
+      "action": "saves.choose",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.23, 0.405],
+        "anchorMax": [0.77, 0.535],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.1.title",
+      "name": "存档 2 · 标题",
+      "position": [0, 9.7092],
+      "text": {
+        "text": "存档 {id}  {scene}",
+        "fontSize": 31.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.444],
+        "anchorMax": [0.5, 0.444],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.1.date",
+      "name": "存档 2 · 日期",
+      "position": [0, 8.0352],
+      "text": {
+        "text": "最后保存 {date}",
+        "fontSize": 25.92,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.499],
+        "anchorMax": [0.5, 0.499],
+        "pivot": [0.5, 0],
+        "color": [0.68, 0.76, 0.84, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.2",
+      "name": "存档 3 · 按钮",
+      "position": [0, 0],
+      "action": "saves.choose",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.23, 0.565],
+        "anchorMax": [0.77, 0.695],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.2.title",
+      "name": "存档 3 · 标题",
+      "position": [0, 9.7092],
+      "text": {
+        "text": "存档 {id}  {scene}",
+        "fontSize": 31.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.604],
+        "anchorMax": [0.5, 0.604],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.row.2.date",
+      "name": "存档 3 · 日期",
+      "position": [0, 8.0352],
+      "text": {
+        "text": "最后保存 {date}",
+        "fontSize": 25.92,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.659],
+        "anchorMax": [0.5, 0.659],
+        "pivot": [0.5, 0],
+        "color": [0.68, 0.76, 0.84, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.new",
+      "name": "创建新游戏",
+      "position": [0, 0],
+      "action": "saves.new",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.365, 0.778],
+        "anchorMax": [0.635, 0.882],
+        "color": [0.12, 0.36, 0.54, 0.97],
+        "layer": 123,
+        "isUI": true,
+        "label": "创建新游戏",
+        "labelFontSize": 30.24,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "saves.previous",
+      "name": "上页",
+      "position": [0, 0],
+      "action": "saves.previous",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.26375, 0.788],
+        "anchorMax": [0.3425, 0.872],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true,
+        "label": "上页",
+        "labelFontSize": 29.16,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "saves.next",
+      "name": "下页",
+      "position": [0, 0],
+      "action": "saves.next",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.6575, 0.788],
+        "anchorMax": [0.73625, 0.872],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true,
+        "label": "下页",
+        "labelFontSize": 29.16,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "saves.page",
+      "name": "当前页码",
+      "position": [0, 7.7004],
+      "text": {
+        "text": "{page} / {pages}",
+        "fontSize": 24.84,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.94],
+        "anchorMax": [0.5, 0.94],
+        "pivot": [0.5, 0],
+        "color": [0.68, 0.76, 0.84, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.busy",
+      "name": "存档处理中",
+      "position": [0, 9.7092],
+      "visible": false,
+      "text": {
+        "text": "正在处理存档…",
+        "fontSize": 31.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.72],
+        "anchorMax": [0.5, 0.72],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "saves.message",
+      "name": "存档消息",
+      "position": [0, 9.3744],
+      "visible": false,
+      "text": {
+        "text": "{message}",
+        "fontSize": 30.24,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.725],
+        "anchorMax": [0.5, 0.725],
+        "pivot": [0.5, 0],
+        "color": [1, 0.84, 0.43, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "confirm.title",
+      "name": "删除确认 · 标题",
+      "position": [0, 18.0792],
+      "visible": false,
+      "text": {
+        "text": "删除存档",
+        "fontSize": 58.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.12],
+        "anchorMax": [0.5, 0.12],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "confirm.prompt",
+      "name": "删除确认 · 存档编号",
+      "position": [0, 12.7224],
+      "visible": false,
+      "text": {
+        "text": "确认删除存档 {id}？",
+        "fontSize": 41.04,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.4],
+        "anchorMax": [0.5, 0.4],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "confirm.warning",
+      "name": "删除确认 · 提示",
+      "position": [0, 9.3744],
+      "visible": false,
+      "text": {
+        "text": "删除后无法恢复",
+        "fontSize": 30.24,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.5],
+        "anchorMax": [0.5, 0.5],
+        "pivot": [0.5, 0],
+        "color": [0.68, 0.76, 0.84, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "confirm.delete",
+      "name": "确认删除",
+      "position": [0, 0],
+      "visible": false,
+      "action": "confirm.delete",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.365, 0.778],
+        "anchorMax": [0.635, 0.882],
+        "color": [0.52, 0.15, 0.16, 0.97],
+        "layer": 123,
+        "isUI": true,
+        "label": "确认删除",
+        "labelFontSize": 31.32,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "confirm.cancel",
+      "name": "取消删除",
+      "position": [0, 0],
+      "visible": false,
+      "action": "confirm.cancel",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.0225, 0.055],
+        "anchorMax": [0.1125, 0.125],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true,
+        "label": "取消",
+        "labelFontSize": 28.08,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "confirm.message",
+      "name": "删除确认 · 消息",
+      "position": [0, 8.37],
+      "visible": false,
+      "text": {
+        "text": "{message}",
+        "fontSize": 27.0,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.72],
+        "anchorMax": [0.5, 0.72],
+        "pivot": [0.5, 0],
+        "color": [1, 0.84, 0.43, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    }
+  ]
+}

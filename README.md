@@ -30,7 +30,7 @@ Linux 构建、Android APK 打包与游戏移植注意事项见[文档索引](do
 
 Windows 桌面端是编辑器与渲染开发的主要入口；仓库同时保留 Android arm64 运行时构建与 APK 资源打包路径。功能可用性取决于平台、GPU 扩展和构建选项。
 
-项目内容与引擎分离。仓库包含 [OHOS 3D 原型示例](projects/ohos-3d-prototype/README.md)，其他本地项目默认不随仓库分发。使用项目管理器导入示例或创建自己的项目，再通过 `--project` 或 `-ProjectPath` 指定路径。
+项目内容与引擎分离。仓库包含 [OHOS 3D 原型示例](projects/ohos-3d-prototype/README.md) 和 [鸿蒙玩法原型（Windows 编辑器）](projects/ohos-physics-parkour/README.md)，其他本地项目默认不随仓库分发。使用项目管理器导入示例或创建自己的项目，再通过 `--project` 或 `-ProjectPath` 指定路径。
 
 ## 技术栈与模块
 

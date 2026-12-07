@@ -238,6 +238,10 @@ projects/engine-samples/test/log/
 # Public, self-contained OHOS 3D example; generated files remain ignored above.
 !/projects/ohos-3d-prototype/
 
+# Desktop OHOS gameplay prototype; imported player saves stay local.
+!/projects/ohos-physics-parkour/
+/projects/ohos-physics-parkour/data/ohos/saves/
+
 # Local project registry (machine-specific paths and recent projects).
 /projects.json
 

@@ -1,0 +1,4938 @@
+{
+  "formatVersion": 1,
+  "game": "ohos_prototype",
+  "entities": [
+    {
+      "id": 0,
+      "name": {
+        "name": "Main Camera"
+      },
+      "transform": {
+        "position": [
+          0,
+          9.257865971534528,
+          3.900391469421343
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0.9820042351172703,
+          -0.18885889497650057,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "camera": {
+        "fov": 60,
+        "nearPlane": 0.1,
+        "farPlane": 600,
+        "isMainCamera": true,
+        "isOrthographic": false,
+        "orthographicSize": 5,
+        "postProcessChain": "",
+        "enableFrustumCulling": true,
+        "showFrustumWireframe": false,
+        "useSubMeshCulling": false,
+        "showBVHWireframe": false,
+        "showCollisionWireframe": false,
+        "useBVHCulling": false,
+        "thirdPersonEnabled": true,
+        "thirdPersonTargetName": "OHOS Player",
+        "thirdPersonTargetOffset": [
+          0,
+          1.68,
+          0
+        ],
+        "thirdPersonDistance": 4.2,
+        "thirdPersonMinDistance": 2,
+        "thirdPersonMaxDistance": 12,
+        "thirdPersonYaw": 0,
+        "thirdPersonPitch": 21.772396214971284,
+        "thirdPersonMinPitch": -25,
+        "thirdPersonMaxPitch": 70,
+        "thirdPersonOrbitSensitivity": 0.12,
+        "thirdPersonZoomSensitivity": 1,
+        "thirdPersonPositionDamping": 8,
+        "thirdPersonRotationDamping": 16,
+        "thirdPersonCaptureMouse": false,
+        "thirdPersonPreserveDistanceWhenOccluded": true,
+        "thirdPersonCollisionEnabled": true,
+        "thirdPersonCollisionRadius": 0.22,
+        "thirdPersonCollisionBuffer": 0.08,
+        "thirdPersonCollisionMinDistance": 0.75,
+        "thirdPersonCollisionDampingIn": 24,
+        "thirdPersonCollisionDampingOut": 6,
+        "thirdPersonCollisionSmoothingTime": 0.12,
+        "thirdPersonAimEnabled": true,
+        "thirdPersonAimShoulderOffset": 0.55,
+        "thirdPersonAimFov": 50,
+        "thirdPersonAimSensitivity": 0.08,
+        "thirdPersonAimPositionDamping": 18,
+        "thirdPersonAimRotationDamping": 20,
+        "thirdPersonLockOnEnabled": true,
+        "thirdPersonLockTargetName": "",
+        "thirdPersonLockOnMaxDistance": 25,
+        "thirdPersonLockOnLookAtBlend": 0.5
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 1,
+      "name": {
+        "name": "Directional Light"
+      },
+      "transform": {
+        "position": [
+          0,
+          12,
+          10
+        ],
+        "rotation": [
+          0.875426,
+          0.408218,
+          -0.23457,
+          0.109382
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "light": {
+        "type": 0,
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1.2,
+        "range": 10,
+        "spotAngle": 45,
+        "castShadow": true
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 2,
+      "name": {
+        "name": "Skybox"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "skybox": {
+        "enabled": true,
+        "textureName": "skybox",
+        "tint": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 9500,
+      "name": {
+        "name": "Course_00"
+      },
+      "transform": {
+        "position": [
+          0,
+          5.75,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2.6,
+          0.25,
+          2.6
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9501,
+      "name": {
+        "name": "Platform 1 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -2.52,
+          6.012,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.52
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9502,
+      "name": {
+        "name": "Platform 1 moving light strip"
+      },
+      "transform": {
+        "position": [
+          2.52,
+          6.012,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.52
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9503,
+      "name": {
+        "name": "Platform 1 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          6.015,
+          -0.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9504,
+      "name": {
+        "name": "Platform 1 arrow"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          6.015,
+          -0.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9510,
+      "name": {
+        "name": "Course_01"
+      },
+      "transform": {
+        "position": [
+          0,
+          6.05,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.25,
+          1.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9511,
+      "name": {
+        "name": "Platform 2 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -1.22,
+          6.311999999999999,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.22
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9512,
+      "name": {
+        "name": "Platform 2 moving light strip"
+      },
+      "transform": {
+        "position": [
+          1.22,
+          6.311999999999999,
+          -4.65
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.22
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9513,
+      "name": {
+        "name": "Platform 2 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          6.3149999999999995,
+          -4.8100000000000005
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9514,
+      "name": {
+        "name": "Platform 2 arrow"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          6.3149999999999995,
+          -4.8100000000000005
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9520,
+      "name": {
+        "name": "Course_02"
+      },
+      "transform": {
+        "position": [
+          0,
+          6.4,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9521,
+      "name": {
+        "name": "Platform 3 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -1.1199999999999999,
+          6.662,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9522,
+      "name": {
+        "name": "Platform 3 moving light strip"
+      },
+      "transform": {
+        "position": [
+          1.1199999999999999,
+          6.662,
+          -7.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.1199999999999999
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9523,
+      "name": {
+        "name": "Platform 3 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          6.665,
+          -8.06
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9524,
+      "name": {
+        "name": "Platform 3 arrow"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          6.665,
+          -8.06
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9530,
+      "name": {
+        "name": "Course_03"
+      },
+      "transform": {
+        "position": [
+          0,
+          6.75,
+          -11
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.15,
+          0.25,
+          1.15
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9531,
+      "name": {
+        "name": "Platform 4 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -1.0699999999999998,
+          7.012,
+          -11
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.0699999999999998
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9532,
+      "name": {
+        "name": "Platform 4 moving light strip"
+      },
+      "transform": {
+        "position": [
+          1.0699999999999998,
+          7.012,
+          -11
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          1.0699999999999998
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9533,
+      "name": {
+        "name": "Platform 4 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.015,
+          -11.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9534,
+      "name": {
+        "name": "Platform 4 arrow"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.015,
+          -11.16
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9540,
+      "name": {
+        "name": "Course_04"
+      },
+      "transform": {
+        "position": [
+          0,
+          6.75,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2.2,
+          0.25,
+          2.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9541,
+      "name": {
+        "name": "Platform 5 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -2.12,
+          7.012,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9542,
+      "name": {
+        "name": "Platform 5 moving light strip"
+      },
+      "transform": {
+        "position": [
+          2.12,
+          7.012,
+          -15.05
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9543,
+      "name": {
+        "name": "Platform 5 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.015,
+          -15.21
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9544,
+      "name": {
+        "name": "Platform 5 arrow"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.015,
+          -15.21
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9550,
+      "name": {
+        "name": "Course_05"
+      },
+      "transform": {
+        "position": [
+          0,
+          7.05,
+          -19.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.5,
+          0.25,
+          1.5
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          9551,
+          9552,
+          9553,
+          9554
+        ]
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9551,
+      "name": {
+        "name": "Platform 6 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -0.9466666666666667,
+          1.0479999999999983,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.03,
+          0.048,
+          0.9466666666666667
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9550,
+        "children": []
+      }
+    },
+    {
+      "id": 9552,
+      "name": {
+        "name": "Platform 6 moving light strip"
+      },
+      "transform": {
+        "position": [
+          0.9466666666666667,
+          1.0479999999999983,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.03,
+          0.048,
+          0.9466666666666667
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9550,
+        "children": []
+      }
+    },
+    {
+      "id": 9553,
+      "name": {
+        "name": "Platform 6 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.09333333333333334,
+          1.0599999999999987,
+          -0.10666666666666676
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.023333333333333334,
+          0.06,
+          0.16
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9550,
+        "children": []
+      }
+    },
+    {
+      "id": 9554,
+      "name": {
+        "name": "Platform 6 arrow"
+      },
+      "transform": {
+        "position": [
+          0.09333333333333334,
+          1.0599999999999987,
+          -0.10666666666666676
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.023333333333333334,
+          0.06,
+          0.16
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9550,
+        "children": []
+      }
+    },
+    {
+      "id": 9560,
+      "name": {
+        "name": "Course_06"
+      },
+      "transform": {
+        "position": [
+          0,
+          7.05,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          2.2,
+          0.25,
+          2.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9561,
+      "name": {
+        "name": "Platform 7 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -2.12,
+          7.311999999999999,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9562,
+      "name": {
+        "name": "Platform 7 moving light strip"
+      },
+      "transform": {
+        "position": [
+          2.12,
+          7.311999999999999,
+          -26.5
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.045,
+          0.012,
+          2.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9563,
+      "name": {
+        "name": "Platform 7 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.14,
+          7.3149999999999995,
+          -26.66
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9564,
+      "name": {
+        "name": "Platform 7 arrow"
+      },
+      "transform": {
+        "position": [
+          0.14,
+          7.3149999999999995,
+          -26.66
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.015,
+          0.24
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9570,
+      "name": {
+        "name": "Course_07"
+      },
+      "transform": {
+        "position": [
+          -1,
+          7.35,
+          -30.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          9571,
+          9572,
+          9573,
+          9574
+        ]
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9571,
+      "name": {
+        "name": "Platform 8 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -0.9333333333333335,
+          1.0479999999999983,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.0375,
+          0.048,
+          0.9333333333333332
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9570,
+        "children": []
+      }
+    },
+    {
+      "id": 9572,
+      "name": {
+        "name": "Platform 8 moving light strip"
+      },
+      "transform": {
+        "position": [
+          0.9333333333333332,
+          1.0479999999999983,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.0375,
+          0.048,
+          0.9333333333333332
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9570,
+        "children": []
+      }
+    },
+    {
+      "id": 9573,
+      "name": {
+        "name": "Platform 8 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.11666666666666678,
+          1.0599999999999987,
+          -0.13333333333333347
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.02916666666666667,
+          0.06,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9570,
+        "children": []
+      }
+    },
+    {
+      "id": 9574,
+      "name": {
+        "name": "Platform 8 arrow"
+      },
+      "transform": {
+        "position": [
+          0.11666666666666668,
+          1.0599999999999987,
+          -0.13333333333333347
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.02916666666666667,
+          0.06,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9570,
+        "children": []
+      }
+    },
+    {
+      "id": 9580,
+      "name": {
+        "name": "Course_08"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          7.7,
+          -34.1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.1,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          9581,
+          9582,
+          9583,
+          9584
+        ]
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9581,
+      "name": {
+        "name": "Platform 9 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -0.9272727272727272,
+          1.0479999999999983,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.0409090909090909,
+          0.048,
+          0.9333333333333332
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9580,
+        "children": []
+      }
+    },
+    {
+      "id": 9582,
+      "name": {
+        "name": "Platform 9 moving light strip"
+      },
+      "transform": {
+        "position": [
+          0.9272727272727272,
+          1.0479999999999983,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.0409090909090909,
+          0.048,
+          0.9333333333333332
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9580,
+        "children": []
+      }
+    },
+    {
+      "id": 9583,
+      "name": {
+        "name": "Platform 9 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.1272727272727273,
+          1.0599999999999987,
+          -0.1333333333333305
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.03181818181818182,
+          0.06,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9580,
+        "children": []
+      }
+    },
+    {
+      "id": 9584,
+      "name": {
+        "name": "Platform 9 arrow"
+      },
+      "transform": {
+        "position": [
+          0.12727272727272737,
+          1.0599999999999987,
+          -0.1333333333333305
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.03181818181818182,
+          0.06,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9580,
+        "children": []
+      }
+    },
+    {
+      "id": 9590,
+      "name": {
+        "name": "Course_09"
+      },
+      "transform": {
+        "position": [
+          -1,
+          8.05,
+          -37.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.1,
+          0.25,
+          1.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          9591,
+          9592,
+          9593,
+          9594
+        ]
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9591,
+      "name": {
+        "name": "Platform 10 moving light strip"
+      },
+      "transform": {
+        "position": [
+          -0.9272727272727272,
+          1.0480000000000018,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.0409090909090909,
+          0.048,
+          0.9333333333333332
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9590,
+        "children": []
+      }
+    },
+    {
+      "id": 9592,
+      "name": {
+        "name": "Platform 10 moving light strip"
+      },
+      "transform": {
+        "position": [
+          0.9272727272727272,
+          1.0480000000000018,
+          0.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.0409090909090909,
+          0.048,
+          0.9333333333333332
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9590,
+        "children": []
+      }
+    },
+    {
+      "id": 9593,
+      "name": {
+        "name": "Platform 10 arrow"
+      },
+      "transform": {
+        "position": [
+          -0.12727272727272737,
+          1.0600000000000023,
+          -0.1333333333333305
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.03181818181818182,
+          0.06,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9590,
+        "children": []
+      }
+    },
+    {
+      "id": 9594,
+      "name": {
+        "name": "Platform 10 arrow"
+      },
+      "transform": {
+        "position": [
+          0.1272727272727273,
+          1.0600000000000023,
+          -0.1333333333333305
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.03181818181818182,
+          0.06,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/violet.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 9590,
+        "children": []
+      }
+    },
+    {
+      "id": 9800,
+      "name": {
+        "name": "Start return left"
+      },
+      "transform": {
+        "position": [
+          -1.1,
+          7.4,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9801,
+      "name": {
+        "name": "Start return right"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          7.4,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9802,
+      "name": {
+        "name": "Start return lintel"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.95,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9803,
+      "name": {
+        "name": "Start return pad"
+      },
+      "transform": {
+        "position": [
+          0,
+          5.975,
+          1.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10000,
+      "name": {
+        "name": "Workshop lower floor"
+      },
+      "transform": {
+        "position": [
+          0,
+          7.950000000000001,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.35,
+          7.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10001,
+      "name": {
+        "name": "Workshop push crate"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.950000000000001,
+          -45.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          11204
+        ]
+      },
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 0,
+        "size": [
+          1.2,
+          1.2,
+          1.2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10002,
+      "name": {
+        "name": "Workshop sliding gate"
+      },
+      "transform": {
+        "position": [
+          0,
+          9.9,
+          -52.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.15,
+          1.6,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10003,
+      "name": {
+        "name": "Workshop lift"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.05,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.4,
+          0.25,
+          1.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 2,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10004,
+      "name": {
+        "name": "Workshop upper landing"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.950000000000001,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.35,
+          2.8
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10005,
+      "name": {
+        "name": "Workshop left wall"
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          9.4,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.1,
+          7.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10006,
+      "name": {
+        "name": "Workshop right wall"
+      },
+      "transform": {
+        "position": [
+          3.4,
+          9.4,
+          -46.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.1,
+          7.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10008,
+      "name": {
+        "name": "Gate overhead frame"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.8,
+          -52.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.6,
+          0.25,
+          0.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10009,
+      "name": {
+        "name": "Lift left guide"
+      },
+      "transform": {
+        "position": [
+          -1.7,
+          10.3,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          2.4,
+          0.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10010,
+      "name": {
+        "name": "Lift right guide"
+      },
+      "transform": {
+        "position": [
+          1.7,
+          10.3,
+          -55.199999999999996
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          2.4,
+          0.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10011,
+      "name": {
+        "name": "Upper left rail"
+      },
+      "transform": {
+        "position": [
+          -3.3,
+          12.75,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          0.45,
+          2.8
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10012,
+      "name": {
+        "name": "Upper right rail"
+      },
+      "transform": {
+        "position": [
+          3.3,
+          12.75,
+          -59.4
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.12,
+          0.45,
+          2.8
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 10014,
+      "name": {
+        "name": "Pressure plate"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.325000000000001,
+          -48.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          0.025,
+          1
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10100,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -42.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10101,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -43.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10102,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -46.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10103,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -47.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10104,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -50.1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10105,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -51.0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10106,
+      "name": {
+        "name": "Workshop route marking"
+      },
+      "transform": {
+        "position": [
+          0,
+          8.312000000000001,
+          -52.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.15,
+          0.012,
+          0.18
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10110,
+      "name": {
+        "name": "Plate edge light"
+      },
+      "transform": {
+        "position": [
+          -1,
+          8.350000000000001,
+          -48.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.025,
+          1
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 10111,
+      "name": {
+        "name": "Plate edge light"
+      },
+      "transform": {
+        "position": [
+          1,
+          8.350000000000001,
+          -48.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.035,
+          0.025,
+          1
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/amber.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 11003,
+      "name": {
+        "name": "Pool approach checkpoint"
+      },
+      "transform": {
+        "position": [
+          0,
+          12.05,
+          -63.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.25,
+          2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11004,
+      "name": {
+        "name": "Pool entry step"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.5,
+          -66.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.3,
+          0.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11005,
+      "name": {
+        "name": "Pool floor"
+      },
+      "transform": {
+        "position": [
+          0,
+          9.75,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.25,
+          5
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11006,
+      "name": {
+        "name": "Pool left wall"
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          11.3,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.55,
+          5.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11007,
+      "name": {
+        "name": "Pool right wall"
+      },
+      "transform": {
+        "position": [
+          3.4,
+          11.3,
+          -71.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.2,
+          1.55,
+          5.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11008,
+      "name": {
+        "name": "Final deck"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.95,
+          -81.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.35,
+          2.4
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11009,
+      "name": {
+        "name": "Final back railing"
+      },
+      "transform": {
+        "position": [
+          0,
+          12.75,
+          -83.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.4,
+          0.45,
+          0.12
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11100,
+      "name": {
+        "name": "Pool exit stair"
+      },
+      "transform": {
+        "position": [
+          0,
+          10.600000000000001,
+          -76.7
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11101,
+      "name": {
+        "name": "Pool exit stair"
+      },
+      "transform": {
+        "position": [
+          0,
+          10.900000000000002,
+          -77.25
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11102,
+      "name": {
+        "name": "Pool exit stair"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.200000000000001,
+          -77.8
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11103,
+      "name": {
+        "name": "Pool exit stair"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.500000000000002,
+          -78.35000000000001
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11104,
+      "name": {
+        "name": "Pool exit stair"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.8,
+          -78.9
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3.2,
+          0.2,
+          0.3
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11200,
+      "name": {
+        "name": "Combined finish left"
+      },
+      "transform": {
+        "position": [
+          -1.1,
+          13.700000000000001,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 11201,
+      "name": {
+        "name": "Combined finish right"
+      },
+      "transform": {
+        "position": [
+          1.1,
+          13.700000000000001,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.16,
+          1.4,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 11202,
+      "name": {
+        "name": "Combined finish lintel"
+      },
+      "transform": {
+        "position": [
+          0,
+          15.25,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.26,
+          0.15,
+          0.2
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/models/parkour/cyan.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 11203,
+      "name": {
+        "name": "Combined finish pad"
+      },
+      "transform": {
+        "position": [
+          0,
+          12.275,
+          -82.3
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1.3,
+          0.025,
+          0.85
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 11204,
+      "name": {
+        "name": "Workshop push crate Visual"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.6,
+          0.6,
+          0.6
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 10001,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11205,
+      "name": {
+        "name": "OHOS Water"
+      },
+      "transform": {
+        "position": [
+          0,
+          11.8,
+          -71.7
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "water": {
+        "enabled": true,
+        "size": [
+          6.4,
+          10
+        ],
+        "surfaceOffset": 0,
+        "depth": 1.8,
+        "buoyancy": 1.15,
+        "drag": 2,
+        "color": [
+          0.035,
+          0.2,
+          0.25
+        ],
+        "roughness": 0.08,
+        "affectPlayersOnly": true
+      }
+    },
+    {
+      "id": 11206,
+      "name": {
+        "name": "OHOS Player"
+      },
+      "transform": {
+        "position": [
+          0,
+          6.0200000000000005,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          11207,
+          11208
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/Quaternius/AnimationLibrary_Standard.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "animator": {
+        "clipIndex": 9,
+        "speed": 1,
+        "loop": true,
+        "playing": true,
+        "time": 0
+      },
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 2,
+        "size": [
+          0.7,
+          1.18,
+          0.7
+        ],
+        "offset": [
+          0,
+          0.94,
+          0
+        ],
+        "mass": 70,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      },
+      "playerController": {
+        "enabled": false,
+        "cameraName": "Main Camera",
+        "moveSpeed": 1.3,
+        "jumpSpeed": 5.0
+      }
+    },
+    {
+      "id": 11207,
+      "name": {
+        "name": "OHOS Held Pistol"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 11206,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/weapons/pistol.glb"
+      },
+      "render": {
+        "visible": false,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11208,
+      "name": {
+        "name": "OHOS Held Sword"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 11206,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/weapons/sword.glb"
+      },
+      "render": {
+        "visible": false,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 11209,
+      "name": {
+        "name": "OHOS Portal: RETURN TO HUB"
+      },
+      "transform": {
+        "position": [
+          0,
+          7.420000000000001,
+          1.4
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/physics_parkour_portal_1.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11210,
+      "name": {
+        "name": "OHOS Portal: COURSE CLEAR - RETURN TO HUB"
+      },
+      "transform": {
+        "position": [
+          0,
+          13.719999999999999,
+          -82.3
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/physics_parkour_portal_2.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11211,
+      "name": {
+        "name": "OHOS Save Point 1"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          6.0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11212,
+      "name": {
+        "name": "OHOS Save Point 2"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          7.0,
+          -15.05
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11213,
+      "name": {
+        "name": "OHOS Save Point 3"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          7.299999999999999,
+          -26.5
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11214,
+      "name": {
+        "name": "OHOS Save Point 4"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          8.299999999999999,
+          -41.1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11215,
+      "name": {
+        "name": "OHOS Save Point 5"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          12.299999999999999,
+          -59.4
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11216,
+      "name": {
+        "name": "OHOS Save Point 6"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          12.299999999999999,
+          -63.9
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11217,
+      "name": {
+        "name": "OHOS Save Point 7"
+      },
+      "transform": {
+        "position": [
+          -1.0,
+          12.299999999999999,
+          -81.3
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/markers/save_point.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": false,
+        "receiveShadow": false
+      }
+    },
+    {
+      "id": 11218,
+      "name": {
+        "name": "OHOS Scene: physics_parkour"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    }
+  ]
+}

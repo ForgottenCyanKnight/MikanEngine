@@ -1,0 +1,82 @@
+{
+  "formatVersion": 1,
+  "canvas": {
+    "name": "鸿蒙玩法原型 · 主菜单",
+    "width": 1920,
+    "height": 1080,
+    "stretchToViewport": true,
+    "layer": 120
+  },
+  "nodes": [
+    {
+      "id": "title.heading",
+      "name": "引擎标题",
+      "position": [0, 35.154],
+      "text": {
+        "text": "MikanEngine",
+        "fontSize": 113.4,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.2],
+        "anchorMax": [0.5, 0.2],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "title.subtitle",
+      "name": "副标题",
+      "position": [0, 9.7092],
+      "text": {
+        "text": "基于自研游戏引擎的鸿蒙系统客户端实例",
+        "fontSize": 31.32,
+        "renderMode": "msdf",
+        "anchorMin": [0.5, 0.3],
+        "anchorMax": [0.5, 0.3],
+        "pivot": [0.5, 0],
+        "color": [0.96, 0.98, 1, 1],
+        "layer": 124,
+        "isUI": true
+      }
+    },
+    {
+      "id": "title.start",
+      "name": "开始游戏",
+      "position": [0, 0],
+      "action": "title.start",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.365, 0.528],
+        "anchorMax": [0.635, 0.672],
+        "color": [0.12, 0.36, 0.54, 0.97],
+        "layer": 123,
+        "isUI": true,
+        "label": "开始游戏",
+        "labelFontSize": 50.76,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    },
+    {
+      "id": "title.settings",
+      "name": "设置",
+      "position": [0, 0],
+      "action": "title.settings",
+      "sprite": {
+        "type": "button",
+        "width": 0,
+        "height": 0,
+        "anchorMin": [0.365, 0.768],
+        "anchorMax": [0.635, 0.892],
+        "color": [0.12, 0.22, 0.33, 0.94],
+        "layer": 123,
+        "isUI": true,
+        "label": "设置",
+        "labelFontSize": 43.2,
+        "labelColor": [0.96, 0.98, 1, 1]
+      }
+    }
+  ]
+}

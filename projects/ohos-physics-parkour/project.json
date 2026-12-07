@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "name": "鸿蒙玩法原型",
+  "resourceRoot": ".",
+  "codeRoot": "games",
+  "game": "ohos_prototype",
+  "scene": "scenes/ohos/main.json",
+  "editorPostProcessChain": "",
+  "assets": [
+    "scenes/ohos",
+    "data/ohos",
+    "models",
+    "assets/ohos",
+    "audio",
+    "html",
+    "skybox",
+    "terrain",
+    "ui",
+    "music.mp3",
+    "splash.wav",
+    "spring.wav",
+    "sword.wav"
+  ]
+}

@@ -1,0 +1,607 @@
+{
+  "formatVersion": 1,
+  "game": "ohos_prototype",
+  "entities": [
+    {
+      "id": 9001,
+      "name": {
+        "name": "Heightmap terrain"
+      },
+      "transform": {
+        "position": [
+          0,
+          -0.94,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "terrain": {
+        "enabled": true,
+        "heightmapPath": "terrain/demo_height16.png",
+        "worldSize": [
+          20,
+          20
+        ],
+        "heightScale": 4,
+        "heightOffset": 0,
+        "chunkCount": 4,
+        "patchResolution": 17,
+        "collisionEnabled": true,
+        "collisionResolution": 65,
+        "materialTiling": 8,
+        "blendSharpness": 1,
+        "layer0Path": "terrain/demo_layer0.png",
+        "layer1Path": "terrain/demo_layer1.png",
+        "layer2Path": "terrain/demo_layer2.png"
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    },
+    {
+      "id": 9002,
+      "name": {
+        "name": "OHOS demo stone floor"
+      },
+      "transform": {
+        "position": [
+          0,
+          -1.14,
+          0
+        ],
+        "scale": [
+          20,
+          0.2,
+          20
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/CrackedStonebrick/cube.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "rigidBody": {
+        "type": 0,
+        "shapeType": 0,
+        "size": [
+          2,
+          2,
+          2
+        ],
+        "offset": [
+          0,
+          0,
+          0
+        ],
+        "mass": 12,
+        "restitution": 0,
+        "useGravity": false,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      }
+    },
+    {
+      "id": 9003,
+      "name": {
+        "name": "OHOS Helmet Display: ALBEDO"
+      },
+      "transform": {
+        "position": [
+          -7.954047676124083,
+          -0.4400052601095879,
+          4.081527088459464
+        ],
+        "scale": [
+          0.4999999701976795,
+          0.4999999701976795,
+          0.4999999701976795
+        ],
+        "rotation": [
+          0.9689124217106447,
+          0,
+          0.24740395925452294,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/DamagedHelmet/glTF/DamagedHelmet.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9004,
+      "name": {
+        "name": "OHOS Helmet Display: WORLD NORMAL"
+      },
+      "transform": {
+        "position": [
+          -7.954047676124083,
+          -0.4400052601095879,
+          1.081527088459464
+        ],
+        "scale": [
+          0.4999999701976795,
+          0.4999999701976795,
+          0.4999999701976795
+        ],
+        "rotation": [
+          0.9689124217106447,
+          0,
+          0.24740395925452294,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/DamagedHelmet/glTF/DamagedHelmet.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9005,
+      "name": {
+        "name": "OHOS Helmet Display: PBR: R=METAL G=ROUGH B=AO"
+      },
+      "transform": {
+        "position": [
+          -7.954047676124083,
+          -0.4400052601095879,
+          -1.918472911540536
+        ],
+        "scale": [
+          0.4999999701976795,
+          0.4999999701976795,
+          0.4999999701976795
+        ],
+        "rotation": [
+          0.9689124217106447,
+          0,
+          0.24740395925452294,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/DamagedHelmet/glTF/DamagedHelmet.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9006,
+      "name": {
+        "name": "OHOS Helmet Display: FULL PBR LIGHTING"
+      },
+      "transform": {
+        "position": [
+          -7.954047676124083,
+          -0.4400052601095879,
+          -4.918472911540536
+        ],
+        "scale": [
+          0.4999999701976795,
+          0.4999999701976795,
+          0.4999999701976795
+        ],
+        "rotation": [
+          0.9689124217106447,
+          0,
+          0.24740395925452294,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/DamagedHelmet/glTF/DamagedHelmet.gltf"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9007,
+      "name": {
+        "name": "Main Camera"
+      },
+      "transform": {
+        "position": [
+          0,
+          0.72,
+          2.8
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1.0,
+          -0.0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "camera": {
+        "fov": 60,
+        "nearPlane": 0.1,
+        "farPlane": 600,
+        "isMainCamera": true,
+        "isOrthographic": false,
+        "orthographicSize": 5,
+        "postProcessChain": "",
+        "enableFrustumCulling": true,
+        "showFrustumWireframe": false,
+        "useSubMeshCulling": false,
+        "showBVHWireframe": false,
+        "showCollisionWireframe": false,
+        "useBVHCulling": false,
+        "thirdPersonEnabled": true,
+        "thirdPersonTargetName": "OHOS Player",
+        "thirdPersonTargetOffset": [
+          0,
+          1.68,
+          0
+        ],
+        "thirdPersonDistance": 2.8,
+        "thirdPersonMinDistance": 2,
+        "thirdPersonMaxDistance": 12,
+        "thirdPersonYaw": 0,
+        "thirdPersonPitch": 0.0,
+        "thirdPersonMinPitch": -25,
+        "thirdPersonMaxPitch": 70,
+        "thirdPersonOrbitSensitivity": 0.12,
+        "thirdPersonZoomSensitivity": 1,
+        "thirdPersonPositionDamping": 8,
+        "thirdPersonRotationDamping": 16,
+        "thirdPersonCaptureMouse": false,
+        "thirdPersonPreserveDistanceWhenOccluded": true,
+        "thirdPersonCollisionEnabled": true,
+        "thirdPersonCollisionRadius": 0.22,
+        "thirdPersonCollisionBuffer": 0.08,
+        "thirdPersonCollisionMinDistance": 0.75,
+        "thirdPersonCollisionDampingIn": 24,
+        "thirdPersonCollisionDampingOut": 6,
+        "thirdPersonCollisionSmoothingTime": 0.12,
+        "thirdPersonAimEnabled": true,
+        "thirdPersonAimShoulderOffset": 0.55,
+        "thirdPersonAimFov": 50,
+        "thirdPersonAimSensitivity": 0.08,
+        "thirdPersonAimPositionDamping": 18,
+        "thirdPersonAimRotationDamping": 20,
+        "thirdPersonLockOnEnabled": true,
+        "thirdPersonLockTargetName": "",
+        "thirdPersonLockOnMaxDistance": 25,
+        "thirdPersonLockOnLookAtBlend": 0.5
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 9008,
+      "name": {
+        "name": "Directional Light"
+      },
+      "transform": {
+        "position": [
+          0,
+          12,
+          10
+        ],
+        "rotation": [
+          0.875426,
+          0.408218,
+          -0.23457,
+          0.109382
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "light": {
+        "type": 0,
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1.2,
+        "range": 10,
+        "spotAngle": 45,
+        "castShadow": true
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 9009,
+      "name": {
+        "name": "Skybox"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      },
+      "skybox": {
+        "enabled": true,
+        "textureName": "skybox",
+        "tint": [
+          1,
+          1,
+          1
+        ],
+        "intensity": 1
+      },
+      "script": {
+        "scriptName": ""
+      }
+    },
+    {
+      "id": 9010,
+      "name": {
+        "name": "OHOS Player"
+      },
+      "transform": {
+        "position": [
+          0,
+          -0.96,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": [
+          9011,
+          9012
+        ]
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "models/Quaternius/AnimationLibrary_Standard.glb"
+      },
+      "render": {
+        "visible": true,
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "animator": {
+        "clipIndex": 9,
+        "speed": 1,
+        "loop": true,
+        "playing": true,
+        "time": 0
+      },
+      "rigidBody": {
+        "type": 1,
+        "shapeType": 2,
+        "size": [
+          0.7,
+          1.18,
+          0.7
+        ],
+        "offset": [
+          0,
+          0.94,
+          0
+        ],
+        "mass": 70,
+        "restitution": 0,
+        "useGravity": true,
+        "isTrigger": false,
+        "useOBB": false,
+        "autoFitToModel": false,
+        "syncWithModel": false
+      },
+      "playerController": {
+        "enabled": false,
+        "cameraName": "Main Camera",
+        "moveSpeed": 1.3,
+        "jumpSpeed": 5.0
+      }
+    },
+    {
+      "id": 9011,
+      "name": {
+        "name": "OHOS Held Pistol"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 9010,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/weapons/pistol.glb"
+      },
+      "render": {
+        "visible": false,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9012,
+      "name": {
+        "name": "OHOS Held Sword"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 9010,
+        "children": []
+      },
+      "mesh": {
+        "type": 4,
+        "modelPath": "assets/ohos/weapons/sword.glb"
+      },
+      "render": {
+        "visible": false,
+        "castShadow": true,
+        "receiveShadow": true
+      }
+    },
+    {
+      "id": 9013,
+      "name": {
+        "name": "OHOS Scene: terrain_demo"
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "hierarchy": {
+        "parent": 4294967295,
+        "children": []
+      }
+    }
+  ]
+}
