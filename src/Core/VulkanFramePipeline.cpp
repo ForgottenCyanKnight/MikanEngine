@@ -36,6 +36,7 @@
 #include "SkyboxRenderer.h"
 #include "UI/Canvas2D.h"
 #include "UI/RuntimeSettingsOverlay.h"
+#include "World/World.h"
 #include "World/WorldGlobals.h"
 
 #include <SDL3/SDL_timer.h>
@@ -45,6 +46,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 extern AtmosphereRenderer g_AtmosphereRenderer;
@@ -163,7 +165,22 @@ static void SetCameraWaterlineState(PostProcessChain::ExternalInputs& ext)
 {
     ext.pushData.cameraPos = ext.cameraUBO.cameraPos;
     ext.pushData.cameraPos.w = 0.0f;
+    ext.pushData.frameInfo.x = 0.0f;
     ext.waterlinePlane = glm::vec4(0.0f, 1.0f, 0.0f, 1e6f);
+    if (g_World) {
+        const glm::vec3 cameraCell = glm::floor(glm::vec3(ext.cameraUBO.cameraPos));
+        const float cellLimit = static_cast<float>(std::numeric_limits<int>::max());
+        if (cameraCell.y >= 0.0f && cameraCell.y < Chunk::HEIGHT &&
+            glm::all(glm::lessThan(glm::abs(cameraCell), glm::vec3(cellLimit)))) {
+            const auto cell = glm::ivec3(cameraCell);
+            if (g_World->GetBlockAt(cell.x, cell.y, cell.z) == BlockManager::WATER) {
+                // A negative value identifies voxel immersion in the water pass.
+                ext.pushData.frameInfo.x = -1.0f;
+                ext.pushData.cameraPos.w = 1.0f;
+                return;
+            }
+        }
+    }
     glm::vec3 airNormal(0.0f, 1.0f, 0.0f);
     float signedDistance = 1e6f;
     if (g_SceneRenderer.GetCameraWaterlinePlane(
@@ -408,8 +425,7 @@ void RenderSceneProbeCapture(VkCommandBuffer commandBuffer,
     // 结果（降频轮转下 = 各面最近一次被解析的那一帧，最坏 kFaceCount 帧前）。
 }
 
-// 几何 pass 结束后构建草地使用的引擎通用 Hi-Z。地形 MDI 不消费这份
-// 金字塔；草地叶片级剔除按视图读取各自的上一帧历史。
+// Produce the depth pyramid after geometry for next-frame raster occlusion.
 static bool GenerateGrassHiZ(VkCommandBuffer commandBuffer,
                              RenderTarget& target,
                              HiZComputeShader& hiZ)
@@ -432,9 +448,9 @@ static bool GenerateGrassHiZ(VkCommandBuffer commandBuffer,
     return true;
 }
 
-static bool GenerateGrassGameHiZ(VkCommandBuffer commandBuffer, const glm::mat4& mainViewProj)
+static bool GenerateGameHiZ(VkCommandBuffer commandBuffer, const glm::mat4& mainViewProj)
 {
-    if (!g_SceneRenderer.IsGameGrassHiZCullingEnabled()) {
+    if (!HiZHistory::MainCameraDepthRequested() || !g_SceneRenderer.IsGameGrassHiZCullingEnabled()) {
         return false;
     }
     Core::VulkanGpuScope timing(commandBuffer, "game_hiz");
@@ -445,6 +461,7 @@ static bool GenerateGrassGameHiZ(VkCommandBuffer commandBuffer, const glm::mat4&
         const auto& world = g_SceneRenderer.GetRenderWorld();
         hiZ.SetCullingHistory(mainViewProj, g_CurrentTAAJitter,
                               HiZHistory::OccluderRevision(world), world.frameNumber);
+        HiZHistory::MarkMainCameraDepthGenerated();
     }
     return generated;
 }
@@ -822,7 +839,7 @@ void RenderGameToTarget(const glm::mat4& view, const glm::mat4& proj, const glm:
         glm::inverse(sampleProj * view), glm::vec3(glm::inverse(view)[3]), sunDir, sampleProj, view,
         glm::vec4(lightColor * lightIntensity, 1.0f));   // 场景平行光进合成：调强度/颜色立即生效
     g_GameRenderTarget.EndRender(commandBuffer);
-    GenerateGrassGameHiZ(commandBuffer, proj * view);
+    GenerateGameHiZ(commandBuffer, proj * view);
     Core::g_VulkanGpuProfiler.EndScope(commandBuffer, gameViewGeometryScope);
     // A hidden GameView still supplies main-camera occlusion to SceneView.
     // Only its geometry/depth source is required; skip presentation effects.
@@ -1130,7 +1147,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
                 g_GameRenderTarget.GetWidth(),g_GameRenderTarget.GetHeight(),view,proj,
                 sunDir,lightColor*lightIntensity,g_CurrentTAAJitter,1);
             g_GameRenderTarget.EndRender(commandBuffer);
-            GenerateGrassGameHiZ(commandBuffer, proj * view);
+            GenerateGameHiZ(commandBuffer, proj * view);
         }
         // 水面目标 RT（独立 pass）：水面已移出 G-buffer（deferred water compositing）。
         if (renderGameplayScene && !g_ShowTriangleDebug && g_SwapChain.UsesInput("watertarget")) {
@@ -1354,7 +1371,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             glm::vec4(lightColor * lightIntensity, 1.0f));
         g_GameRenderTarget.EndCompositeRender(commandBuffer);
     }
-    GenerateGrassGameHiZ(commandBuffer, proj * view);
+    GenerateGameHiZ(commandBuffer, proj * view);
     Core::g_VulkanGpuProfiler.EndScope(commandBuffer, gameGeometryScope);
     if (renderGameplayScene && !g_ShowTriangleDebug && outputChain.UsesInput("watertarget")) {
         const glm::mat4 sampleProjView = sampleProj * view;
@@ -1364,7 +1381,7 @@ void RenderGameComposite(const glm::mat4& view, const glm::mat4& proj, uint32_t 
             sampleProjView, sampleProjView, glm::vec3(glm::inverse(view)[3]), 1);
     }
     // 独立透明前向粒子 pass：在后处理前读取深度并写入 HDR composite。
-    if (renderGameplayScene) {
+    if (renderGameplayScene && HasForwardRenderWork()) {
         const Core::VulkanGpuProfiler::ScopeId gameParticleScope =
             Core::g_VulkanGpuProfiler.BeginScope(commandBuffer, "game_particles");
         g_GameRenderTarget.BeginParticleRender(commandBuffer);

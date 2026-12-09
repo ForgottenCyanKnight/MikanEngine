@@ -19,6 +19,7 @@
 #include "Core/VulkanCompositeResources.h"
 #include "Core/VulkanContext.h"
 #include "Core/VulkanFrameLoop.h"
+#include "Core/VulkanPostProcessChains.h"
 #include "Core/VulkanPostProcessHistory.h"
 #include "Core/VulkanRuntimeResources.h"
 #include "AtmosphereRenderer.h"
@@ -41,6 +42,29 @@ extern CMAA2 g_SwapCMAA2;
 extern AtmosphereRenderer g_AtmosphereRenderer;
 extern InfiniteGridRenderer g_InfiniteGridRenderer;
 
+namespace {
+std::array<int, 2> GameRenderSize(int viewportWidth, int viewportHeight,
+                                 int outputWidth, int outputHeight)
+{
+#ifdef __ANDROID__
+    if (EngineAssets::IsAndroidVoxelPrototype() && outputWidth > 0 && outputHeight > 0) {
+        viewportWidth = outputWidth;
+        viewportHeight = outputHeight;
+    }
+#elif !defined(MIKAN_OPENHARMONY)
+    const auto& graphics = GetGameGraphicsOverrides();
+    if (!g_EditorActive && (graphics.fsr2 || graphics.nss) && !graphics.rgbEmissionBuffer) {
+        // Fit the preset to the window before applying the temporal upscaler's render percentage.
+        const auto fitted = ViewportResolution::FitToOutput(viewportWidth, viewportHeight,
+                                                            outputWidth, outputHeight);
+        viewportWidth = fitted[0];
+        viewportHeight = fitted[1];
+    }
+#endif
+    return {ScaleGameRenderDimension(viewportWidth), ScaleGameRenderDimension(viewportHeight)};
+}
+}
+
 void InitViewportRenderTargets(int viewportWidth, int viewportHeight)
 {
     const auto& window = g_MainWindowData;
@@ -50,14 +74,7 @@ void InitViewportRenderTargets(int viewportWidth, int viewportHeight)
     viewportWidth = fitted[0];
     viewportHeight = fitted[1];
 #endif
-    int gameWidth = ScaleGameRenderDimension(viewportWidth);
-    int gameHeight = ScaleGameRenderDimension(viewportHeight);
-#ifdef __ANDROID__
-    if (EngineAssets::IsAndroidVoxelPrototype() && window.Width > 0 && window.Height > 0) {
-        gameWidth = ScaleGameRenderDimension(window.Width);
-        gameHeight = ScaleGameRenderDimension(window.Height);
-    }
-#endif
+    const auto [gameWidth, gameHeight] = GameRenderSize(viewportWidth, viewportHeight, window.Width, window.Height);
     g_SceneRenderTarget.Init(viewportWidth, viewportHeight, true);
     g_GameRenderTarget.Init(gameWidth, gameHeight, true);
     LOGI("[Viewport] internal render size: %ux%u (swapchain %dx%d)",
@@ -106,13 +123,7 @@ void RecreateSwapChain(int width, int height)
     const auto fitted = ViewportResolution::FitToOutput(targetWidth, targetHeight, width, height);
     targetWidth = fitted[0]; targetHeight = fitted[1];
 #endif
-    int gameWidth = ScaleGameRenderDimension(targetWidth), gameHeight = ScaleGameRenderDimension(targetHeight);
-#ifdef __ANDROID__
-    if (EngineAssets::IsAndroidVoxelPrototype()) {
-        gameWidth = ScaleGameRenderDimension(width);
-        gameHeight = ScaleGameRenderDimension(height);
-    }
-#endif
+    const auto [gameWidth, gameHeight] = GameRenderSize(targetWidth, targetHeight, width, height);
     const bool viewportChanged =
         ViewportResolution::NeedsRebuild(g_SceneRenderTarget.GetWidth(), g_SceneRenderTarget.GetHeight(), targetWidth, targetHeight) ||
         ViewportResolution::NeedsRebuild(g_GameRenderTarget.GetWidth(), g_GameRenderTarget.GetHeight(), gameWidth, gameHeight);
@@ -134,12 +145,17 @@ void RecreateSwapChain(int width, int height)
             if (framebuffer != VK_NULL_HANDLE) vkDestroyFramebuffer(g_Device, framebuffer, g_Allocator);
         }
         g_CompositeFramebuffers.clear();
+        const int oldWidth = wd->Width;
+        const int oldHeight = wd->Height;
         ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, wd,
             g_QueueFamily, g_Allocator, width, height, g_MinImageCount, GetSwapchainImageUsage());
         VulkanComposite_CreateFramebuffers(wd);
         Renderer2D::GetInstance().Init(g_GameRenderTarget.GetRenderPass(), wd->RenderPass,
             g_GameRenderTarget.GetDisplayUIRenderPass(), g_CompositeUIPass);
         UI::Canvas2D::GetInstance().SetViewport(wd->Width, wd->Height);
+        if (g_SwapChain.IsFsr2Active() && (wd->Width != oldWidth || wd->Height != oldHeight)) {
+            RequestPostProcessRebuild();
+        }
         LOGI("[Viewport] presentation restored to %dx%d; render targets preserved at %dx%d",
              wd->Width, wd->Height, gameWidth, gameHeight);
         return;

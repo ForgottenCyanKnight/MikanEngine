@@ -1324,6 +1324,8 @@ void TerrainRenderer::RecordGrassBladeCull(VkCommandBuffer commandBuffer,
         }
     }
     HiZComputeShader* grassHiZ = g_SceneRenderer.GetGrassHiZShader(hizViewSlot);
+    const bool wantsMainHiZ = grassHiZ == &g_SceneRenderer.GetHiZShader() &&
+        g_SceneRenderer.IsGrassHiZCullingEnabled(hizViewSlot);
     if (!g_SceneRenderer.IsGameGrassHiZCullingEnabled()) {
         // Re-enabling must obtain a fresh main-camera depth frame first.
         m_GrassHiZHasPreviousView.fill(false);
@@ -1338,7 +1340,8 @@ void TerrainRenderer::RecordGrassBladeCull(VkCommandBuffer commandBuffer,
         hizCurrentViewProj, m_GrassHiZPreviousViewProj[static_cast<size_t>(hizViewSlot)],
         occluderRevision, m_GrassHiZOccluderRevision[static_cast<size_t>(hizViewSlot)],
         m_GrassHiZHasPreviousView[static_cast<size_t>(hizViewSlot)]);
-    const bool hasPreviousFrameHiZ = grassHiZ != nullptr && grassHiZ->GetCullingHistory().valid &&
+    const bool hasPreviousFrameHiZ = grassHiZ != nullptr && HiZHistory::HasPreviousMainCameraDepth() &&
+        grassHiZ->GetCullingHistory().valid &&
         grassHiZ->GetCullingHistory().epoch + 1 == renderEpoch;
     const bool grassHiZEnabled =
         g_SceneRenderer.IsGrassHiZCullingEnabled(hizViewSlot) &&
@@ -1465,7 +1468,10 @@ void TerrainRenderer::RecordGrassBladeCull(VkCommandBuffer commandBuffer,
             }
             break;
         }
-        if (reusedResult) continue;
+        if (reusedResult) {
+            if (wantsMainHiZ) HiZHistory::RequestMainCameraDepth();
+            continue;
+        }
         const bool grassCullCacheHit = EnsureGrassCullCache(*resource, camPos, effectiveCullPlanes);
         vkCmdUpdateBuffer(commandBuffer, resource->grassBladeParamsBuffers[frame].GetBuffer(),
                           static_cast<VkDeviceSize>(viewSlot) * sizeof(GrassBladeCullParams),
@@ -1561,6 +1567,7 @@ void TerrainRenderer::RecordGrassBladeCull(VkCommandBuffer commandBuffer,
         } else if (coarseOverflow) {
             vkCmdDispatch(commandBuffer, (resource->grassInstanceCount + 63) / 64, 1, 1);
         }
+        if (wantsMainHiZ && (useCoarse || coarseOverflow)) HiZHistory::RequestMainCameraDepth();
         // ⑤ compute 写（紧凑流/命令段）→ 顶点属性读取 + 间接命令读取。
         VkMemoryBarrier toDraw{};
         toDraw.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;

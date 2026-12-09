@@ -99,14 +99,13 @@ bool IsRasterNssSupported()
 bool IsRasterNssEmulated() { return IsRasterNssSupported() && s_Emulated; }
 bool IsRasterNssFp16Enabled() { return IsRasterNssSupported() && s_Fp16Enabled; }
 
-bool NssRaster::Init(VkExtent2D render)
+bool NssRaster::Init(VkExtent2D render, VkExtent2D output)
 {
-    if (!IsRasterNssSupported() || render.width < 8 || render.height < 8) return false;
+    if (!IsRasterNssSupported() || render.width < 8 || render.height < 8 ||
+        render.width > output.width || render.height > output.height) return false;
     auto state = std::make_unique<State>();
     state->render = render;
-    // Exact 2x selects the SDK's static LUT. Tonemapping handles the one-pixel
-    // difference if the physical display extent is odd.
-    state->output = {render.width * 2, render.height * 2};
+    state->output = output;
     if (!state->depth.Init(render)) return false;
     for (auto& slot : state->outputs) {
         if (!slot.image.Create(state->output.width, state->output.height, kColorFormat, VK_IMAGE_TILING_OPTIMAL,
@@ -135,8 +134,8 @@ bool NssRaster::Init(VkExtent2D render)
 
     const auto created = ffxCreateContext(&state->context, &info.header, nullptr);
     if (created != FFX_API_RETURN_OK) {
-        LOGW("[Arm NSS] Context creation failed (%u)", unsigned(created));
-        if (s_Emulated) s_UnavailableReason = "NSS ML context creation failed";
+        LOGW("[Arm NSS] Context creation failed for %ux%u -> %ux%u (%u)",
+             render.width, render.height, output.width, output.height, unsigned(created));
         return false;
     }
     int32_t phaseCount = 0;
@@ -254,7 +253,7 @@ const char* GetRasterNssUnavailableReason() { return "NSS absent from this build
 bool IsRasterNssSupported() { return false; }
 bool IsRasterNssEmulated() { return false; }
 bool IsRasterNssFp16Enabled() { return false; }
-bool NssRaster::Init(VkExtent2D) { return false; }
+bool NssRaster::Init(VkExtent2D, VkExtent2D) { return false; }
 glm::vec2 NssRaster::Jitter(uint32_t) const { return {}; }
 void NssRaster::ResetHistory() {}
 NssRaster::Image NssRaster::Record(VkCommandBuffer, const Frame&, float) { return {}; }

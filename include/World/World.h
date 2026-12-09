@@ -17,6 +17,7 @@
 #include <chrono>
 #include <thread>
 #include <future>
+#include <memory>
 #include <shared_mutex>
 #include <atomic>
 #include <tuple>
@@ -106,19 +107,15 @@ public:
     std::optional<MeshSnapshot> CaptureChunkMeshes(uint64_t since) const;
     // Deltas contain changed meshes and removals (revision zero). A full update replaces the cache.
     std::optional<RasterMeshUpdates> CaptureRasterMeshUpdates(uint64_t since) const;
-    // Wait for submitted mesh work before inspecting or destroying the world.
+    // Wait for submitted terrain and mesh jobs. Update activates finished terrain.
     // The frame loop remains asynchronous; this is for teardown/tests and
     // explicit streaming barriers only.
     void WaitForAsyncWork();
     HitResult RayCast(const glm::vec3& start, const glm::vec3& direction, float maxDistance);
     std::vector<Chunk*> GetActiveChunks();
     void PlaceBlock(const glm::ivec3& position, int blockType);
-    void Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frustumPlanes);
-    // Settings-driven distance changes load nearby chunks first over several updates.
-    void SetStreamingRadius(int radius, bool incremental) {
-        renderRadius = radius;
-        incrementalStreaming = incremental;
-    }
+    void Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frustumPlanes, float deltaTime = 0.0f);
+    void SetStreamingRadius(int radius) { renderRadius = radius; }
     void CollectPointLights();
     struct PointLight {
         glm::vec3 position;
@@ -128,7 +125,7 @@ public:
     std::vector<PointLight> pointLights;
     static const int MAX_LIGHTS = 32;
     const std::vector<PointLight>& GetPointLights() const { return pointLights; }
-    bool IsTransparent(int neighborType) {
+    static bool IsTransparent(int neighborType) {
         return (neighborType == 5 || neighborType == 6 || neighborType == 13 || neighborType == 14 || neighborType == 12);
     }
 
@@ -142,7 +139,11 @@ public:
 
     // 线程安全查询世界方块类型（锁内 find + 读；供碰撞检测等外部线程调用）
     uint8_t GetBlockAt(int x, int y, int z) const;
+    bool IsChunkLoaded(const glm::vec3& position) const;
+    bool IntersectsSolidBlocks(glm::vec3 min, glm::vec3 max) const;
+    glm::vec3 ClipBlockMovement(glm::vec3 min, glm::vec3 max, glm::vec3 movement) const;
 private:
+    uint8_t GetBlockAtUnlocked(int x, int y, int z, uint8_t missingChunk) const;
     struct ChunkUpdateTask {
         std::pair<int, int> coord;
         float distance;
@@ -170,21 +171,33 @@ private:
     void RecordRasterMeshChange(const std::pair<int, int>& coordinate);
     int streamedRadius = 0;
     size_t nextStreamOffset = 0;
-    bool incrementalStreaming = false;
+    std::vector<std::pair<int, int>> pendingUnloads;
+    struct TerrainJob {
+        std::pair<int, int> coord;
+        std::shared_ptr<ChunkMap::node_type> result;
+        JobSystem::JobHandle ready;
+    };
+    std::vector<TerrainJob> terrainJobs;
+    size_t maxTerrainJobs = 1;
+    void StreamChunks(int camChunkX, int camChunkZ, glm::ivec2 lead);
+    void ScheduleMeshJobs(glm::vec2 lead);
+    void SubmitTerrainJob(const std::pair<int, int>& coord);
+    void ActivateChunk(ChunkMap::node_type node);
+    void CacheChunk(ChunkMap::node_type node);
     // Preserve edits even when reducing the radius evicts a chunk from the bounded cache.
     std::unordered_map<std::pair<int, int>, std::unordered_map<int, uint8_t>, ChunkCoordinateHash> blockEdits;
     std::mutex meshJobsMutex;
-    std::vector<JobSystem::JobHandle> meshJobs;
+    struct MeshJob {
+        std::pair<int, int> coord;
+        JobSystem::JobHandle ready;
+    };
+    std::vector<MeshJob> meshJobs;
     std::mutex instanceMutex;
     mutable std::shared_mutex chunksMutex; // 互斥锁（mutable：const 查询方法 GetBlockAt 也要加锁）
     void SubmitMeshTask(const std::pair<int, int>& coord);
     void WaitForMeshTasks();
     void ProcessMeshTask(const std::pair<int, int>& coord);
     int maxUpdatesPerFrame = 1;
-    // 网格生成耗时统计（仅用于日志；C++17 下不用 atomic<double>）
-    double totalMeshTime = 0.0;
-    std::mutex timeMutex;
-    double lastPrintedMeshTime = 0.0;
 
     struct NeighborCache {
         Chunk* east = nullptr;
@@ -233,15 +246,12 @@ public:
     void UpdatePhysics(float deltaTime);
     void CleanupPhysics();
     std::vector<PointLight> manualPointLights;
-    void GenerateLODMesh(Chunk* chunk, const int LOD_SIZE);
     void EnqueueChunkUpdate(const std::pair<int, int>& coord);
     void MarkNeighborsForUpdate(int cx, int cz);
     void MarkNeighborEdgeForUpdate(int cx, int cz, int direction);
-    void GenerateMesh(Chunk* chunk);
     void ProcessModifications();
     ChunkMap chunks;
     std::unordered_set<std::pair<int, int>, ChunkCoordinateHash> inQueueChunks;
-    std::priority_queue<ChunkUpdateTask> chunkUpdateQueue;
     std::mutex modificationMutex;
     std::queue<std::tuple<int, int, int, int>> modificationQueue;
     std::array<Plane, 6> currentFrustumPlanes;

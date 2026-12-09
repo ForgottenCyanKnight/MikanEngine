@@ -439,7 +439,8 @@ void VoxelMeshMultiDrawIndirect::PrepareGpuCull(VkCommandBuffer commandBuffer, i
     updateResident(frame.commands, frame.residentCommands, commands.data(), commands.size() * sizeof(FaceDrawCommand), sizeof(FaceDrawCommand));
     auto& hiZ = g_SceneRenderer.GetHiZShader();
     const auto& history = hiZ.GetCullingHistory();
-    const bool useHiZ = g_SceneRenderer.IsGameGrassHiZCullingEnabled() &&
+    const bool wantsHiZ = g_SceneRenderer.IsGameGrassHiZCullingEnabled();
+    const bool useHiZ = wantsHiZ && HiZHistory::HasPreviousMainCameraDepth() &&
         hiZ.IsInitialized() && hiZ.HasValidCullingData() && hiZ.GetCullingMipLevels() > 0 &&
         history.epoch != UINT64_MAX && history.epoch + 1 == epoch &&
         HiZHistory::CanReuse(mainProjView, history.viewProj,
@@ -526,6 +527,7 @@ void VoxelMeshMultiDrawIndirect::PrepareGpuCull(VkCommandBuffer commandBuffer, i
     phase = 0;
     vkCmdPushConstants(commandBuffer, m_IndirectCullLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(phase), &phase);
     vkCmdDispatch(commandBuffer, (params.counts.x + 63) / 64, 1, 1);
+    if (wantsHiZ) HiZHistory::RequestMainCameraDepth();
     // Small models need no propagation pass. Segments share their direction's list.
     if (hasSegmentedDraws) {
         vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,

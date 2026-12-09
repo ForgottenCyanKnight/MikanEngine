@@ -11,9 +11,13 @@
 #include "ECS/SceneECS.h"
 #include "ECS/Components.h"
 #include "Core/EngineConfig.h"
+#include "Core/CpuStageTrace.h"
 #include "Rendering/Renderer2D.h"
 #include "Rendering/TextRenderer.h"
+#include "UI/RuntimeSettingsOverlay.h"
 #include "World/BlockManager.h"
+#include "World/VoxelCollision.h"
+#include "World/WorldGlobals.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -21,6 +25,18 @@
 namespace {
     constexpr SDL_FingerID kTouchMouseFingerId = static_cast<SDL_FingerID>(-2);
     constexpr Uint64 kVoxelTouchHoldNs = SDL_MS_TO_NS(420);
+    constexpr glm::vec3 kVoxelCameraMin{-0.30f, -1.62f, -0.30f};
+    constexpr glm::vec3 kVoxelCameraMax{0.30f, 0.18f, 0.30f};
+
+    bool HasVoxelWorld() {
+        return g_EnableVoxelWorld && g_World;
+    }
+
+    glm::vec3 SceneMovementForward(const glm::quat& rotation, float yaw, bool horizontal) {
+        if (!horizontal) return rotation * glm::vec3(0.0f, 0.0f, -1.0f);
+        const float angle = glm::radians(yaw);
+        return {std::cos(angle), 0.0f, std::sin(angle)};
+    }
 
     bool IsVoxelTouchHold(Uint64 startedAt, Uint64 now) {
         return now >= startedAt && now - startedAt >= kVoxelTouchHoldNs;
@@ -390,6 +406,18 @@ void InputController::HandleBlockInteraction(World& world, int currentBlockType,
     // Minecraft 风格的放置逻辑（右键）
     if ((touchPlace || (rightButtonPressed && placeCooldown <= 0.0f)) && hit.hit && hit.normal != glm::ivec3(0)) {
         const glm::ivec3 target = hit.position + hit.normal;
+        if (voxelCameraCollision && hasSceneCamera && world.GetId() == voxelPhysicsWorldId &&
+            BlockManager::GetInstance().IsCollidable(static_cast<uint8_t>(currentBlockType))) {
+            auto& coordinator = ECS::Coordinator::GetInstance();
+            if (coordinator.HasComponent<ECS::TransformComponent>(sceneCameraEntity)) {
+                const glm::vec3 eye = coordinator.GetComponent<ECS::TransformComponent>(sceneCameraEntity).position;
+                const auto first = VoxelCollision::FirstCell(eye + kVoxelCameraMin);
+                const auto last = VoxelCollision::LastCell(eye + kVoxelCameraMax);
+                if (glm::all(glm::greaterThanEqual(target, first)) && glm::all(glm::lessThanEqual(target, last))) {
+                    return;
+                }
+            }
+        }
         if (world.GetBlockAt(target.x, target.y, target.z) == 0) {
             world.PlaceBlock(target, currentBlockType);
             placeCooldown = 0.2f;
@@ -475,7 +503,23 @@ void InputController::RenderTouchControls(Renderer2D& renderer, int viewWidth, i
         ? ApplyUIOpacity(glm::vec4(0.78f, 0.80f, 0.83f, 0.84f))
         : ApplyUIOpacity(glm::vec4(0.56f, 0.58f, 0.61f, 0.62f)), 92);
 
-    if (voxelTouchEnabled) return;
+    if (voxelTouchEnabled) {
+        if (voxelCameraGravity && HasVoxelWorld()) {
+            const glm::vec2 position = voxelJumpPosition * scale;
+            const float radius = voxelJumpRadius * radiusScale;
+            drawCircle(position, radius, ApplyUIOpacity(glm::vec4(0.25f, 0.27f, 0.30f, 0.76f)), 94);
+            Quad2D arrow;
+            arrow.p0 = position + glm::vec2(0.0f, -0.44f * radius);
+            arrow.p1 = position + glm::vec2(-0.40f, 0.24f) * radius;
+            arrow.p2 = position + glm::vec2(0.40f, 0.24f) * radius;
+            arrow.p3 = arrow.p2;
+            arrow.color = ApplyUIOpacity(glm::vec4(0.95f, 0.96f, 0.99f, 0.95f));
+            arrow.texture = renderer.GetWhiteTexture();
+            arrow.layer = 95;
+            renderer.DrawQuad(arrow);
+        }
+        return;
+    }
 
     static constexpr const char* kTouchButtonTextureNames[] = {
         "touch_action_attack",
@@ -561,6 +605,8 @@ void InputController::CancelVoxelTouch() {
     voxelTouchLookDelta = glm::vec2(0.0f);
     voxelPlaceRequested = false;
     voxelBreakRequested = false;
+    voxelTouchJumpRequested = false;
+    voxelJumpFinger = static_cast<SDL_FingerID>(-1);
 }
 
 void InputController::UpdateVoxelTouchLayout() {
@@ -575,6 +621,9 @@ void InputController::UpdateVoxelTouchLayout() {
     voxelJoystick.SetScreenSize(static_cast<float>(windowWidth), static_cast<float>(windowHeight));
     voxelJoystick.SetPosition(static_cast<float>(safe.x) + shortSide * 0.14f,
                               static_cast<float>(safe.y + safe.h) - shortSide * 0.20f);
+    voxelJumpPosition = {static_cast<float>(safe.x + safe.w) - shortSide * 0.14f,
+                         static_cast<float>(safe.y + safe.h) - shortSide * 0.20f};
+    voxelJumpRadius = shortSide * 0.066f;
 }
 
 void InputController::ProcessVoxelTouch(SDL_Event& event) {
@@ -583,6 +632,19 @@ void InputController::ProcessVoxelTouch(SDL_Event& event) {
     if (finger.touchID == SDL_MOUSE_TOUCHID) return;
     if (event.type != SDL_EVENT_FINGER_CANCELED && (!std::isfinite(finger.x) || !std::isfinite(finger.y))) return;
     const glm::vec2 position = glm::vec2(finger.x, finger.y) * glm::vec2(windowWidth, windowHeight);
+    if (finger.fingerID == voxelJumpFinger) {
+        if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
+            voxelJumpFinger = static_cast<SDL_FingerID>(-1);
+        }
+        return;
+    }
+    if (event.type == SDL_EVENT_FINGER_DOWN && voxelCameraGravity && HasVoxelWorld() &&
+        voxelJumpFinger == static_cast<SDL_FingerID>(-1) &&
+        glm::distance(position, voxelJumpPosition) <= voxelJumpRadius) {
+        voxelJumpFinger = finger.fingerID;
+        voxelTouchJumpRequested = true;
+        return;
+    }
 #ifdef MIKAN_OPENHARMONY
     // The XComponent provides native event timestamps. Use SDL's clock for both the gesture and its hold timer.
     const Uint64 now = SDL_GetTicksNS();
@@ -1131,6 +1193,7 @@ glm::vec3 InputController::GetKeyboardMovementOffset(float deltaTime) const {
 }
 
 void InputController::FindSceneCamera() {
+    voxelPhysicsWorldId = 0;
     auto& sceneECS = ECS::SceneECS::GetInstance();
     auto& coordinator = ECS::Coordinator::GetInstance();
     
@@ -1165,6 +1228,7 @@ void InputController::FindSceneCamera() {
 void InputController::UpdateSceneCamera(float deltaTime) {
     // Gameplay script owns the scene camera (e.g. third-person follow) - engine yields control
     if (IsSceneCameraControlLocked()) {
+        voxelPhysicsWorldId = 0;
         return;
     }
 
@@ -1184,22 +1248,96 @@ void InputController::UpdateSceneCamera(float deltaTime) {
 
     // 第三人称系统接管主相机实体，避免这里的自由相机输入与轨道相机互相覆盖。
     if (camera.thirdPersonEnabled) {
+        voxelPhysicsWorldId = 0;
         return;
     }
-    
+
+    const bool simulate = voxelCameraCollision && HasVoxelWorld();
+    if (simulate && UI::RuntimeSettingsOverlay::GetInstance().IsOpen()) return;
+    if (simulate) deltaTime = std::clamp(deltaTime, 0.0f, 0.05f);
+    const glm::vec3 start = transform.position;
     ProcessKeyboardForSceneCamera(deltaTime, camera, transform);
     ProcessMouseForSceneCamera(deltaTime, camera, transform);
     ProcessTouchForSceneCamera(deltaTime, camera, transform);
+    if (simulate) ApplyVoxelCameraMotion(transform, start, deltaTime);
+    else voxelPhysicsWorldId = 0;
+    if (transform.position != start) transform.MarkDirty();
+}
+
+void InputController::SetVoxelCameraCollision(bool enabled) {
+    if (voxelCameraCollision == enabled) return;
+    voxelCameraCollision = enabled;
+    voxelPhysicsWorldId = 0;
+    if (!enabled) SetVoxelCameraGravity(false);
+}
+
+void InputController::SetVoxelCameraGravity(bool enabled) {
+    if (voxelCameraGravity == enabled) return;
+    if (enabled) SetVoxelCameraCollision(true);
+    voxelCameraGravity = enabled;
+    voxelFallVelocity = 0.0f;
+    voxelCameraGrounded = false;
+    voxelJumpKeyWasDown = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_SPACE];
+    voxelTouchJumpRequested = false;
+}
+
+void InputController::ApplyVoxelCameraMotion(ECS::TransformComponent& transform, glm::vec3 start, float deltaTime) {
+    Core::CpuStageTrace timing("voxel.camera_physics");
+    glm::vec3 movement = transform.position - start;
+    if (voxelPhysicsWorldId != g_World->GetId()) {
+        // Do the initial overlap recovery once the spawn terrain has arrived.
+        if (!g_World->IsChunkLoaded(start)) {
+            transform.position = start;
+            return;
+        }
+        voxelPhysicsWorldId = g_World->GetId();
+        voxelFallVelocity = 0.0f;
+        voxelCameraGrounded = false;
+        // A free-flying camera can enable collision while inside terrain.
+        if (g_World->IntersectsSolidBlocks(start + kVoxelCameraMin, start + kVoxelCameraMax)) {
+            int floorHeight = int(std::floor(start.y + kVoxelCameraMin.y));
+            do {
+                start.y = float(++floorHeight) - kVoxelCameraMin.y;
+            } while (g_World->IntersectsSolidBlocks(start + kVoxelCameraMin, start + kVoxelCameraMax));
+        }
+    }
+
+    if (voxelCameraGravity) {
+        constexpr float gravity = 24.0f;
+        constexpr float jumpSpeed = 7.8f;
+        constexpr float terminalFallSpeed = 32.0f;
+        const bool jumpKey = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_SPACE];
+        const bool touchJump = std::exchange(voxelTouchJumpRequested, false);
+        if (voxelCameraGrounded && ((jumpKey && !voxelJumpKeyWasDown) || touchJump)) {
+            voxelFallVelocity = jumpSpeed;
+        }
+        voxelJumpKeyWasDown = jumpKey;
+        voxelFallVelocity = std::max(voxelFallVelocity - gravity * deltaTime, -terminalFallSpeed);
+        movement.y = voxelFallVelocity * deltaTime;
+    }
+
+    if (movement == glm::vec3(0.0f)) {
+        transform.position = start;
+        return;
+    }
+
+    const auto clipped = g_World->ClipBlockMovement(start + kVoxelCameraMin, start + kVoxelCameraMax, movement);
+    if (voxelCameraGravity) {
+        voxelCameraGrounded = movement.y < 0.0f && clipped.y > movement.y;
+        if (clipped.y != movement.y) voxelFallVelocity = 0.0f;
+    }
+    transform.position = start + clipped;
 }
 
 void InputController::ProcessKeyboardForSceneCamera(float deltaTime, ECS::CameraComponent& camera, ECS::TransformComponent& transform) {
     const bool* keyState = SDL_GetKeyboardState(NULL);
     
-    glm::vec3 front = transform.rotation * glm::vec3(0.0f, 0.0f, -1.0f);
-    glm::vec3 right = transform.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+    const bool walking = voxelCameraGravity && HasVoxelWorld();
+    glm::vec3 front = SceneMovementForward(transform.rotation, sceneCameraYaw, walking);
     glm::vec3 up = glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 right = walking ? glm::cross(front, up) : transform.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
     
-    float velocity = 20.0f * deltaTime;
+    float velocity = (walking ? 5.0f : 20.0f) * deltaTime;
     glm::vec3 moveDirection(0.0f);
     
     if (keyState[SDL_SCANCODE_W]) {
@@ -1214,10 +1352,10 @@ void InputController::ProcessKeyboardForSceneCamera(float deltaTime, ECS::Camera
     if (keyState[SDL_SCANCODE_D]) {
         moveDirection += right;
     }
-    if (keyState[SDL_SCANCODE_SPACE]) {
+    if (!walking && keyState[SDL_SCANCODE_SPACE]) {
         moveDirection += up;
     }
-    if (keyState[SDL_SCANCODE_LSHIFT] || keyState[SDL_SCANCODE_RSHIFT]) {
+    if (!walking && (keyState[SDL_SCANCODE_LSHIFT] || keyState[SDL_SCANCODE_RSHIFT])) {
         moveDirection -= up;
     }
     
@@ -1286,9 +1424,11 @@ void InputController::ProcessTouchForSceneCamera(float deltaTime, ECS::CameraCom
     const float moveLength = glm::length(moveDir);
     if (voxelTouchEnabled && moveLength > 0.1f) {
         const glm::vec2 move = moveDir * ((moveLength - 0.1f) / (0.9f * moveLength));
-        const glm::vec3 front = transform.rotation * glm::vec3(0.0f, 0.0f, -1.0f);
-        const glm::vec3 right = transform.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
-        transform.position += (right * move.x - front * move.y) * (20.0f * deltaTime);
+        const bool walking = voxelCameraGravity && HasVoxelWorld();
+        const glm::vec3 front = SceneMovementForward(transform.rotation, sceneCameraYaw, walking);
+        const glm::vec3 right = walking ? glm::cross(front, glm::vec3(0.0f, 1.0f, 0.0f))
+                                        : transform.rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+        transform.position += (right * move.x - front * move.y) * ((walking ? 5.0f : 20.0f) * deltaTime);
         transform.MarkDirty();
     } else if (!voxelTouchEnabled && moveLength > 0.1f) {
         glm::vec3 front = transform.rotation * glm::vec3(0.0f, 0.0f, -1.0f);

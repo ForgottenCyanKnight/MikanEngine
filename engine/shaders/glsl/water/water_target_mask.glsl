@@ -1,0 +1,7 @@
+#ifndef MIKAN_WATER_TARGET_MASK_GLSL
+#define MIKAN_WATER_TARGET_MASK_GLSL
+
+const float WATER_TARGET_TERRAIN = 2.0;
+const float WATER_TARGET_VOXEL = 3.0;
+
+#endif

@@ -60,8 +60,8 @@ Android 项目打包会在构建目录将原生遮罩和引擎内开屏转换为
 并核对 Git LFS 二进制的 SHA-256。[体素沙盒项目](../projects/voxel-sandbox/README.md)
 
 该配置要求 Android 13（API 33）、ARM64 和 Vulkan 1.3 或更高版本。原生 NSS 需要驱动暴露
-`VK_ARM_tensors`、`VK_ARM_data_graph` 及其依赖。NSS 使用
-Balanced 预设，将 50% 场景输入重建为显示分辨率。现有 FSR 2、FXAA 和无 AA
+`VK_ARM_tensors`、`VK_ARM_data_graph` 及其依赖。NSS 使用 Balanced 预设，支持
+100%、75%、50% 和 33% 渲染比例。现有 FSR 2、FXAA 和无 AA
 选项可以独立选择。APK 内的 `META-INF/mikan/arm-nss` 提供 SDK 与模型许可。
 
 可为 ARM64 APK 加入 Arm v0.11.0 的实验性 ML 模拟层。使用 CMake 3.25+、Ninja、

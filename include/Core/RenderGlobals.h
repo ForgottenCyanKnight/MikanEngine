@@ -84,5 +84,7 @@ struct GameGraphicsOverrides {
 
 MIKAN_API void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides);
 const GameGraphicsOverrides& GetGameGraphicsOverrides();
+bool IsSimpleVoxelWaterEnabled();
+void SetSimpleVoxelWaterEnabled(bool enabled);
 int ScaleGameRenderDimension(int size);
 MIKAN_API bool IsRgbEmissionBufferActive();

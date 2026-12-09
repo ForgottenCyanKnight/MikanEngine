@@ -90,6 +90,12 @@ struct WaterPushConstants {
     glm::vec4 cameraPosition;
     glm::vec2 facePageOrigin;
 };
+struct ShadowPushConstants {
+    glm::mat4 shadowMatrix;
+    glm::vec2 facePageOrigin;
+};
+static_assert(offsetof(ShadowPushConstants, facePageOrigin) == 64);
+static_assert(sizeof(ShadowPushConstants) == 72);
 static_assert(offsetof(WaterPushConstants, cameraPosition) == 64);
 static_assert(offsetof(WaterPushConstants, facePageOrigin) == 80);
 static_assert(offsetof(WorldPushConstants, facePageOrigin) == 120);
@@ -216,10 +222,13 @@ struct WorldRenderer::ResidentMeshes {
     std::map<ChunkCoord, World::RasterChunkUpdate> pending;
     std::array<std::vector<Range>, kMaterialCount> draws;
     PreparedWater preparedWater;
+    VkRenderPass shadowRenderPass = VK_NULL_HANDLE;
+    std::array<VulkanPipeline, kWaterMaterial> shadowPipelines;
     std::vector<std::unique_ptr<VulkanBuffer>> commandBuffers;
     size_t nextCommandBuffer = 0;
     uint64_t worldId = 0;
     uint64_t revision = 0;
+    uint64_t shadowRevision = 0;
     uint64_t serial = UINT64_MAX;
     size_t chunkCount = 0;
     size_t uploadBytes = 0;
@@ -401,6 +410,7 @@ struct WorldRenderer::ResidentMeshes {
         }
         auto updates = world.CaptureRasterMeshUpdates(revision);
         if (!updates && pending.empty()) return;
+        bool meshesChanged = updates.has_value();
         if (updates) {
             if (updates->full) ClearChunks();
             revision = updates->revision;
@@ -418,9 +428,14 @@ struct WorldRenderer::ResidentMeshes {
             }
         }
         for (auto it = pending.begin(); it != pending.end();) {
-            if (Upload(it->second)) it = pending.erase(it);
-            else ++it;
+            if (Upload(it->second)) {
+                meshesChanged = true;
+                it = pending.erase(it);
+            } else {
+                ++it;
+            }
         }
+        if (meshesChanged) ++shadowRevision;
         if (!pending.empty() && !allocationFailed) {
             LOGW("[WorldRenderer] Instance page allocation failed; pending chunks will retry");
         }
@@ -441,7 +456,7 @@ struct WorldRenderer::ResidentMeshes {
     }
 
     void Collect(const std::array<Plane, 6>& frustum, glm::vec3 cameraPosition,
-                 int radius, FrameStats& frameStats)
+                 int radius, FrameStats& frameStats, size_t materialCount = kMaterialCount)
     {
         Core::CpuStageTrace timing("raster.voxel_cull");
         for (auto& list : draws) list.clear();
@@ -463,7 +478,7 @@ struct WorldRenderer::ResidentMeshes {
                 if (visibility == RegionVisibility::Partial && !chunk->bounds.IsInsideFrustum(frustum)) continue;
 
                 ++frameStats.visibleChunks;
-                for (size_t material = 0; material < kMaterialCount; ++material) {
+                for (size_t material = 0; material < materialCount; ++material) {
                     const Range range = chunk->ranges[material];
                     if (!range.count) continue;
                     draws[material].push_back(range);
@@ -673,6 +688,70 @@ void WorldRenderer::RenderWorld(VkCommandBuffer commandBuffer, int width, int he
         m_GameViewStats.indirectDraws = frameStats.subDraws;
     }
     resident.WriteStats(viewSlot, probeFace, frameStats);
+}
+
+std::array<uint64_t, 2> WorldRenderer::PrepareCsmDepth(VkRenderPass renderPass)
+{
+    if (!m_Initialized || !m_World || !renderPass) return {};
+
+    auto& resident = *m_ResidentMeshes;
+    resident.BeginFrame(*m_World, GetCurrentFrameSerial());
+    if (!resident.chunkCount) return {};
+
+    if (resident.shadowRenderPass != renderPass) {
+        resident.shadowRenderPass = renderPass;
+        for (auto& pipeline : resident.shadowPipelines) pipeline.Cleanup();
+
+        PipelineConfig config;
+        ConfigureVoxelQuad(config);
+        config.vertShader = "voxel_world_csm.vert.spv";
+        config.fragShader = "voxel_world_csm.frag.spv";
+        config.colorAttachmentCount = 0;
+        config.cullMode = VK_CULL_MODE_NONE;
+        config.depthTest = true;
+        config.depthWrite = true;
+        config.depthCompareOp = VK_COMPARE_OP_LESS;
+        config.depthBiasEnable = true;
+        config.depthBiasConstantFactor = 2.0f;
+        config.depthBiasSlopeFactor = 2.0f;
+        config.usePushConstants = true;
+        config.pushConstantRange = {VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ShadowPushConstants)};
+
+        for (size_t material = 0; material < resident.shadowPipelines.size(); ++material) {
+            config.fragmentSpecialization = FragmentSpecializationConstant{0, material == 1 ? VK_TRUE : VK_FALSE};
+            if (!resident.shadowPipelines[material].Create(renderPass, m_Descriptor.GetLayout(), config)) {
+                for (auto& pipeline : resident.shadowPipelines) pipeline.Cleanup();
+                LOGE("[WorldRenderer] Failed to create voxel world shadow pipelines");
+                return {};
+            }
+        }
+    }
+
+    if (!resident.shadowPipelines[0].GetPipeline()) return {};
+    return {resident.worldId, resident.shadowRevision};
+}
+
+void WorldRenderer::RenderCsmDepth(VkCommandBuffer commandBuffer, const glm::mat4& shadowMatrix,
+                                  const std::array<Plane, 6>& cascadePlanes)
+{
+    auto& resident = *m_ResidentMeshes;
+    ResidentMeshes::FrameStats frameStats;
+    resident.Collect(cascadePlanes, glm::vec3(0.0f), 0, frameStats, kWaterMaterial);
+    const VkBuffer indirect = resident.WriteIndirectCommands(frameStats);
+    VkDeviceSize commandOffset = 0;
+    for (size_t material = 0; material < resident.shadowPipelines.size(); ++material) {
+        const auto& list = resident.draws[material];
+        if (list.empty()) continue;
+        const auto& pipeline = resident.shadowPipelines[material];
+        const auto layout = pipeline.GetLayout();
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.GetPipeline());
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
+                                0, 1, &m_MipAtlasDescriptorSet, 0, nullptr);
+        vkCmdPushConstants(commandBuffer, layout, VK_SHADER_STAGE_VERTEX_BIT,
+                           0, sizeof(shadowMatrix), &shadowMatrix);
+        resident.RecordRanges(commandBuffer, m_QuadVertexBuffer, indirect, commandOffset, list, frameStats,
+            {layout, VK_SHADER_STAGE_VERTEX_BIT, offsetof(ShadowPushConstants, facePageOrigin)});
+    }
 }
 
 bool WorldRenderer::HasPreparedWater(VkCommandBuffer commandBuffer, int viewSlot) const

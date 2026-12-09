@@ -38,7 +38,8 @@ public:
 
     // 每帧：给定相机 view/proj + 方向光方向，计算 4 级联正交投影矩阵（含锚点防抖），上传 UBO
     // lightDir：从场景指向光源的方向（与合成 shader pc.sunDir 同语义）
-    void UpdateCascades(int slot, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& lightDir);
+    void UpdateCascades(int slot, const glm::mat4& view, const glm::mat4& proj,
+                        const glm::vec3& lightDir, float distanceScale = 1.0f);
 
     // 逐级联渲染：begin depth-only render pass（层 framebuffer）+ viewport/scissor（无效级联自动跳过）
     void BeginCascade(VkCommandBuffer cmd, int slot, int cascade, int width, int height);

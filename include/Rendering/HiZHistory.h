@@ -6,6 +6,13 @@
 #include <glm/glm.hpp>
 
 namespace HiZHistory {
+// Raster culling requests the main camera's depth for the following frame
+// even when it has no previous pyramid to sample yet.
+void RequestMainCameraDepth();
+bool MainCameraDepthRequested();
+void MarkMainCameraDepthGenerated();
+bool HasPreviousMainCameraDepth();
+
 // Any occluder edit invalidates temporal visibility. Animated meshes are unstable.
 inline uint64_t OccluderRevision(const RenderWorld& world) {
     uint64_t hash = 14695981039346656037ull;

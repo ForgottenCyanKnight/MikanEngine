@@ -43,21 +43,12 @@ void main() {
     outBlockType = int(blockType);
     outTextureIndex = int(uvIndex);
     outTexScale = faceSize;
-    outTexCoord = vec2(gl_VertexIndex % 2, 1.0 - float((gl_VertexIndex / 2) % 2));
+    outTexCoord = voxelWorldFaceUV(gl_VertexIndex);
     outNormal = faceNormals[faceIndex];
     outTintColor = vec3(1.0);
 
-    vec3 rpos = aPos * vec3(faceSize, 1.0);
-    vec3 rotatedPos = rotatePosition(faceIndex, rpos);
-
-    // 植物（玫瑰/草丛）：CPU 生成两个交叉面（face 0 和 face 2），
-        // Use the face index to orient the two crossed vegetation planes.
-    if (blockType == 13u || blockType == 14u) {
-        bool useZX = faceIndex > 0;
-        vec2 p = useZX ? rpos.zx : rpos.xz;
-        rotatedPos.xz = mat2(0.7071, 0.7071, -0.7071, 0.7071) * p * 1.41414;
-        if (blockType == 14u) outTintColor = vec3(MIKAN_VOXEL_WORLD_GRASS_TINT);
-    }
+    vec3 rotatedPos = voxelWorldFaceVertex(faceIndex, blockType, aPos, faceSize);
+    if (blockType == 14u) outTintColor = vec3(MIKAN_VOXEL_WORLD_GRASS_TINT);
 
     // Tint the top face of grass blocks.
     if (blockType == 3u && faceIndex == 4) {

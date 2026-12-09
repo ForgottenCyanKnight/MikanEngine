@@ -86,7 +86,7 @@ MikanTestRunner.exe        CPU-only 玩法测试宿主
 
 - Vulkan 模型与 PBR 材质、天空/大气、阴影、地形、体素/VOX、粒子、水体及 2D 渲染。
 - glTF 骨骼动画、GPU skinning 与 CPU 回退、骨骼运动矢量，以及 PMX 模型和 VMD 动作播放。
-- OHOS 3D 原型和体素沙盒接入光栅 FSR 2。体素沙盒的 Arm NSS 使用 50% 渲染比例，Android 可选打包 Arm ML 兼容层，按设备能力使用 FP16 或 FP32。[NSS 设备要求](docs/ANDROID.md#体素沙盒-nss)
+- OHOS 3D 原型和体素沙盒接入光栅 FSR 2。体素沙盒的 Arm NSS 支持 100%、75%、50% 和 33% 渲染比例。Android 可选打包 Arm ML 兼容层，按设备能力使用 FP16 或 FP32。[NSS 设备要求](docs/ANDROID.md#体素沙盒-nss)
 - 体素地形使用 8 字节面实例，保留半格精度。体素沙盒提供 12、18、32 区块视距、独立 FSR 2 锐化和 CPU/GPU 性能面板。[体素面格式](include/World/Chunk.h)
 - 桌面硬件光追路径覆盖受支持的模型与 VOX 几何，包含直接光、间接光和反射；默认 NEE/MIS，另有可选的 ReSTIR Enhanced 路径。
 - NRD REBLUR 漫反射/镜面去噪，以及 NVIDIA 设备上的可选 DLSS Super Resolution、Ray Reconstruction 和 Streamline Frame Generation。对应路径需要合适的 GPU、驱动和 SDK。

@@ -115,8 +115,11 @@ static int RunEngineLoop(SDL_Window* window,
             continue;
         }
         Core::CpuStageTrace iterationTrace("application.iteration");
-        static const bool lodCameraSmoke=[](){const char* v=std::getenv("MIKAN_RT_LOD_CAMERA_SMOKE");return v&&v[0]=='1';}();
-        if(lodCameraSmoke){
+        static const float lodCameraSmokeSpeed = [] {
+            const char* value = std::getenv("MIKAN_RT_LOD_CAMERA_SMOKE");
+            return value ? float(std::clamp(std::strtol(value, nullptr, 10), 0L, 8L)) : 0.0f;
+        }();
+        if(lodCameraSmokeSpeed > 0){
             static ECS::Entity target=ECS::INVALID_ENTITY;static glm::vec3 initial{};
             if(target==ECS::INVALID_ENTITY)for(auto entity:ECS::SceneECS::GetInstance().GetHierarchyEntities())
                 if(coordinator.HasComponent<ECS::CameraComponent>(entity)&&coordinator.HasComponent<ECS::TransformComponent>(entity)&&coordinator.GetComponent<ECS::CameraComponent>(entity).isMainCamera){
@@ -124,7 +127,8 @@ static int RunEngineLoop(SDL_Window* window,
                     LOGI("[LOD camera smoke] entity=%u; continuous XYZ travel, no scene edits",unsigned(target));break;
                 }
             if(target!=ECS::INVALID_ENTITY){auto& transform=coordinator.GetComponent<ECS::TransformComponent>(target);
-                transform.position=initial+glm::vec3(45*std::sin(float(frameCount)*.02f),15*std::sin(float(frameCount)*.01f),45*std::sin(float(frameCount)*.013f));transform.MarkDirty();}
+                const float travelTime=float(frameCount)*lodCameraSmokeSpeed;
+                transform.position=initial+glm::vec3(45*std::sin(travelTime*.02f),15*std::sin(travelTime*.01f),45*std::sin(travelTime*.013f));transform.MarkDirty();}
         }
         static const bool transformSmoke=[](){const char* v=std::getenv("MIKAN_RT_TRANSFORM_SMOKE");return v&&v[0]=='1';}();
         if(transformSmoke){

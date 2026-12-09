@@ -30,6 +30,10 @@ inline bool NeedsRebuild(unsigned currentWidth, unsigned currentHeight, int widt
     return currentWidth != unsigned(width) || currentHeight != unsigned(height);
 }
 
+inline constexpr float NssInputScale(float scale) {
+    return scale == 0.33f ? 1.0f / 3.0f : scale;
+}
+
 inline std::array<int, 2> FitToOutput(int maxWidth, int maxHeight, int outputWidth, int outputHeight) {
     if (outputWidth <= 0 || outputHeight <= 0) return {maxWidth, maxHeight};
 

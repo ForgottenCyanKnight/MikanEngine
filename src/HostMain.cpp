@@ -6,6 +6,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#if MIKAN_ENABLE_RASTER_NSS
+#include <filesystem>
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
@@ -20,6 +23,36 @@ extern "C" int MikanEngineMain(int argc, char* argv[]);
 
 #ifdef _WIN32
 namespace {
+
+#if MIKAN_ENABLE_RASTER_NSS
+void AddBundledArmNssLayerPath() {
+    // VK_LAYER_PATH overrides the loader's normal search paths.
+    if (GetEnvironmentVariableW(L"VK_LAYER_PATH", nullptr, 0)) return;
+
+    std::wstring executablePath(32768, L'\0');
+    const auto length = GetModuleFileNameW(nullptr, executablePath.data(),
+                                           static_cast<DWORD>(executablePath.size()));
+    if (length == 0 || length >= executablePath.size()) return;
+    executablePath.resize(length);
+    const auto layerDir = std::filesystem::path(executablePath).parent_path() / L"arm-nss-layers";
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(layerDir / L"VkLayer_Graph.json", error) ||
+        !std::filesystem::is_regular_file(layerDir / L"VkLayer_Tensor.json", error)) return;
+
+    constexpr wchar_t variable[] = L"VK_ADD_LAYER_PATH";
+    const DWORD existingSize = GetEnvironmentVariableW(variable, nullptr, 0);
+    std::wstring paths;
+    if (existingSize > 1) {
+        paths.resize(existingSize);
+        const DWORD read = GetEnvironmentVariableW(variable, paths.data(), existingSize);
+        if (read == 0 || read >= existingSize) return;
+        paths.resize(read);
+        paths += L';';
+    }
+    paths += layerDir.native();
+    SetEnvironmentVariableW(variable, paths.c_str());
+}
+#endif
 
 std::string WideToUtf8(const wchar_t* value) {
     if (!value) return {};
@@ -46,6 +79,9 @@ std::string WideToUtf8(const wchar_t* value) {
 int main(int argc, char* argv[])
 {
 #ifdef _WIN32
+#if MIKAN_ENABLE_RASTER_NSS
+    AddBundledArmNssLayerPath();
+#endif
     // The MSVC narrow argv uses the active ANSI code page.  Rebuild it from
     // the Unicode Windows command line before it reaches the UTF-8 engine API.
     int wideArgc = 0;

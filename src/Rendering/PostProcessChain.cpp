@@ -1,5 +1,6 @@
 #include "Core/AssetIO.h"
 #include "Rendering/PostProcessChain.h"
+#include "Core/ViewportResolution.h"
 #include "World/WorldGlobals.h"
 #include <json.hpp>
 #include <cmath>
@@ -647,6 +648,7 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
     Cleanup();
     if (m_Passes.empty() || GetEnabledPassCount() == 0) return false;
     auto temporalPass = m_Passes.end();
+    auto temporalOutputSize = m_UpscalerOutputSize;
     const auto findUpscaler = [&](std::string_view shader) {
         const auto pass = std::find_if(m_Passes.begin(), m_Passes.end(), [&](const PassDef& def) {
             return def.enabled && def.shader == shader;
@@ -660,8 +662,16 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
     if (m_NssRequested) {
         temporalPass = findUpscaler("builtin:nss");
         if (temporalPass != m_Passes.end()) {
+            // The SDK's dynamic 3x path can show a grid on some devices. Keep NSS at
+            // at most 2x and let the final pass scale the remaining distance to the target.
+            const float scale = std::max(0.5f, ViewportResolution::NssInputScale(GetGameGraphicsOverrides().renderScale));
+            const VkExtent2D output{uint32_t(std::lround(m_UpscalerRenderSize.width / scale)),
+                                    uint32_t(std::lround(m_UpscalerRenderSize.height / scale))};
             auto upscaler = std::make_unique<Rendering::NssRaster>();
-            if (upscaler->Init(m_UpscalerRenderSize)) m_Nss = std::move(upscaler);
+            if (upscaler->Init(m_UpscalerRenderSize, output)) {
+                m_Nss = std::move(upscaler);
+                temporalOutputSize = output;
+            }
         }
     }
     if (m_Fsr2Requested && !m_Nss) {
@@ -714,8 +724,8 @@ bool PostProcessChain::Build(uint32_t workingWidth, uint32_t workingHeight, VkRe
             const VkFormat outFmt = def.outputFormat;
             rt.usesFinalTarget = false;
             const bool afterUpscaler = IsTemporalUpscalerActive() && m_Passes.begin() + i > temporalPass;
-            const uint32_t width = afterUpscaler ? m_UpscalerOutputSize.width : workingWidth;
-            const uint32_t height = afterUpscaler ? m_UpscalerOutputSize.height : workingHeight;
+            const uint32_t width = afterUpscaler ? temporalOutputSize.width : workingWidth;
+            const uint32_t height = afterUpscaler ? temporalOutputSize.height : workingHeight;
             rt.width = (uint32_t)glm::max(1, (int)(width * def.scale));
             rt.height = (uint32_t)glm::max(1, (int)(height * def.scale));
             const uint32_t pw = rt.width;
@@ -1342,11 +1352,18 @@ void PostProcessChain::Execute(VkCommandBuffer cmd, int outputWidth, int outputH
             passPush.parameters[0].y = 0.5f * ext.rasterJitter.x;
             passPush.parameters[0].z = 0.5f * ext.rasterJitter.y;
         }
-        if (def.shader == "water_composite.frag.spv") {
+        const bool waterComposite = def.shader == "water_composite.frag.spv";
+        if (waterComposite || def.shader == "voxel_fog_volume.frag.spv" ||
+            def.shader == "voxel_fog_composite.frag.spv") {
             const bool voxelTaa = g_World && IsPassEnabled("taa");
             const glm::vec2 jitter = IsTemporalUpscalerActive() || voxelTaa ? ext.rasterJitter : glm::vec2(0.0f);
             passPush.frameInfo.y = jitter.x;
             passPush.frameInfo.z = jitter.y;
+        }
+        if (waterComposite) {
+            passPush.frameInfo.x = ext.pushData.frameInfo.x;
+            const bool gameOutput = this == &g_SwapChain || this == &g_GameChain;
+            passPush.frameInfo.w = gameOutput && g_World && IsSimpleVoxelWaterEnabled() ? 1.0f : 0.0f;
         }
         rt.quad.Render(cmd, (int)pw, (int)ph, &passPush);
         vkCmdEndRenderPass(cmd);

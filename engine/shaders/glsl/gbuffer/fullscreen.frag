@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "../atmosphere/atmo_common.glsl"
+#include "voxel/voxel_world_material.glsl"
 
 // 全屏四边形片段着色器（合成 subpass 1）
 // 经 input attachment 从 tile 内读取 G-Buffer 颜色0/深度/法线（subpassLoad，像素 1:1，不写回主存）
@@ -81,7 +82,7 @@ layout(set = 0, binding = 14) uniform sampler2DArrayShadow csmShadowMaps;
 layout(set = 0, binding = 15) uniform CsmUBO {
     mat4 shadowMatrices[MAX_CSM_CASCADES];   // 世界 → 光 NDC
     vec4 splitDepths;                        // 每级联 far 存分量（view depth；无效级联 = -1）
-    vec4 csmParams;                          // x = 有效级联数，y = 启用（>0）
+    vec4 csmParams;                          // x: cascade count, y: enabled, w: voxel casters active
 } csm;
 layout(set = 0, binding = 16) uniform sampler2D brdfLUT;
 
@@ -163,6 +164,10 @@ vec3 reconstructWorldPosition(vec2 uv, float depth) {
     return world.xyz * invW;
 }
 
+#ifndef MIKAN_SUBPASS_LOAD
+#include "voxel/voxel_screen_lighting.glsl"
+#endif
+
 //   SHADOW_MODE: 0=硬阴影（1 tap） 1=普通 PCF（3×3 高斯） 2=圆盘抖动 PCF（16 tap Poisson 盘 + 每像素 hash 旋转）
 //   SHADOW_BLUR_LEVEL: 0=小半径(0.75 texel) 1=中(1.5) 2=大(2.5)——模糊半径 × texel → 远级联自然更软（世界半径随 texel 放大）
 #define SHADOW_MODE 2
@@ -238,8 +243,34 @@ float ShadowFilterImpl(vec2 sampleBase, int layer, float currentDepth, float bia
 }
 
 // 单级联阴影采样（深度比较 + bias；模式/模糊半径由 SHADOW_MODE/SHADOW_BLUR_LEVEL 编译期决定）
-float SampleCsmCascadeAtIndex(int cascadeIndex, vec3 worldPos, float ndl) {
-    vec4 clipPos = csm.shadowMatrices[cascadeIndex] * vec4(worldPos, 1.0);
+// Group the four cubic B-spline weights on each axis into hardware bilinear
+// comparisons. Four taps integrate sixteen shadow texels.
+float SampleVoxelCubicPcf(vec2 uv, float layer, float depth, vec2 texelSize) {
+    vec2 pixel = uv / texelSize - 0.5;
+    vec2 f = fract(pixel);
+    vec2 f2 = f * f;
+    vec2 f3 = f2 * f;
+    vec2 a = (1.0 - f) * (1.0 - f) * (1.0 - f);
+    vec2 b = 4.0 - 6.0 * f2 + 3.0 * f3;
+    vec2 c = 1.0 + 3.0 * (f + f2 - f3);
+    vec2 d = f3;
+    vec2 w0 = a + b;
+    vec2 w1 = c + d;
+    vec2 p0 = (floor(pixel) - 0.5 + b / w0) * texelSize;
+    vec2 p1 = (floor(pixel) + 1.5 + d / w1) * texelSize;
+    float s00 = texture(csmShadowMaps, vec4(p0, layer, depth));
+    float s10 = texture(csmShadowMaps, vec4(p1.x, p0.y, layer, depth));
+    float s01 = texture(csmShadowMaps, vec4(p0.x, p1.y, layer, depth));
+    float s11 = texture(csmShadowMaps, vec4(p1, layer, depth));
+    return (s00 * w0.x * w0.y + s10 * w1.x * w0.y +
+            s01 * w0.x * w1.y + s11 * w1.x * w1.y) / 36.0;
+}
+
+float SampleCsmCascadeAtIndex(int cascadeIndex, vec3 worldPos, vec3 normalDir, float ndl, bool solidVoxel) {
+    bool voxelContact = solidVoxel && cascadeIndex < 2 && ndl > 0.12;
+    mat4 shadowMatrix = csm.shadowMatrices[cascadeIndex];
+    vec3 receiverPos = voxelContact ? worldPos : worldPos + normalDir * 0.01;
+    vec4 clipPos = shadowMatrix * vec4(receiverPos, 1.0);
     if (abs(clipPos.w) <= 0.000001) return 1.0;
     vec3 ndc = clipPos.xyz / clipPos.w;
     // uv 与 curD 同源（*2-1 重建 worldPos，RenderDoc 手算验证数学精确）
@@ -249,8 +280,36 @@ float SampleCsmCascadeAtIndex(int cascadeIndex, vec3 worldPos, float ndl) {
     float currentDepth = ndc.z;
     if (localUv.x < 0.0 || localUv.x > 1.0 || localUv.y < 0.0 || localUv.y > 1.0) return 1.0;
 
-    float bias = mix(0.002, 0.0001, ndl);   // N·L 相关 bias（掠射角加大防 acne）
     vec2 texelSize = 1.0 / vec2(textureSize(csmShadowMaps, 0).xy);
+    if (voxelContact) {
+        // Transform the flat receiver plane into the orthographic shadow map.
+        mat3 axes = transpose(mat3(shadowMatrix));
+        vec3 plane = vec3(dot(normalDir, axes[0]) / dot(axes[0], axes[0]),
+                          dot(normalDir, axes[1]) / dot(axes[1], axes[1]),
+                          dot(normalDir, axes[2]) / dot(axes[2], axes[2]));
+        vec2 depthGradient = -2.0 * plane.xy / plane.z;
+        // Leave room for D16 rounding and the hardware filter's subtexel footprint.
+        float refDepth = currentDepth - (2.0 / 65535.0 + 0.5 * dot(abs(depthGradient), texelSize));
+        float center = texture(csmShadowMaps, vec4(localUv, float(cascadeIndex), refDepth));
+        float sum = center * 2.0;
+        const vec2 offsets[4] = vec2[](
+            vec2(-2.0, -2.0), vec2(2.0, -2.0), vec2(-2.0, 2.0), vec2(2.0, 2.0));
+        for (int i = 0; i < 4; ++i) {
+            vec2 offset = offsets[i] * texelSize;
+            float visible = texture(csmShadowMaps, vec4(localUv + offset, float(cascadeIndex),
+                                                        refDepth + dot(depthGradient, offset)));
+            sum += visible;
+        }
+        // A blocked center preserves hard contacts. A dark neighboring tap
+        // contributes only its filter weight when the receiver is lit.
+        float filtered = sum / 6.0;
+        float texelWorldSize = 2.0 * texelSize.x / length(axes[0]);
+        float contactWeight = 0.97 * (1.0 - smoothstep(0.02, 0.12, texelWorldSize));
+        return mix(filtered, min(filtered, center), contactWeight);
+    }
+
+    float bias = mix(0.002, 0.0001, ndl);   // N·L 相关 bias（掠射角加大防 acne）
+    if (solidVoxel) return SampleVoxelCubicPcf(localUv, float(cascadeIndex), currentDepth - bias, texelSize);
     float radius = ShadowBlurRadius();   // 多级模糊半径（texel 单位，SHADOW_BLUR_LEVEL 档位）
     return ShadowFilterImpl(localUv, cascadeIndex, currentDepth, bias, texelSize.x, radius,
                             false, vec3(0.0), vec3(0.0), vec3(0.0));
@@ -267,7 +326,8 @@ vec3 ComputeCsmLightDirection(vec3 sunDirection) {
 }
 
 // Cascade selection by view-space depth, 15% edge blending, and far fade.
-float SampleDirectionalShadow(vec3 worldPos, vec3 normalDir, vec3 lightDir, float viewDepth, out int cascadeIndex) {
+float SampleDirectionalShadow(vec3 worldPos, vec3 normalDir, vec3 lightDir, float viewDepth,
+                              bool solidVoxel, out int cascadeIndex) {
     cascadeIndex = -1;   // 无阴影/未选中时 -1（debug 染色用）
     if (csm.csmParams.y < 0.5) return 1.0;
     int cascadeCount = int(csm.csmParams.x + 0.5);
@@ -283,7 +343,7 @@ float SampleDirectionalShadow(vec3 worldPos, vec3 normalDir, vec3 lightDir, floa
     cascadeIndex = selected;   // debug 染色：当前像素所属级联
 
     float ndl = saturate(dot(normalDir, lightDir));
-    float shadowCurrent = SampleCsmCascadeAtIndex(selected, worldPos, ndl);
+    float shadowCurrent = SampleCsmCascadeAtIndex(selected, worldPos, normalDir, ndl, solidVoxel);
 
     if (selected == cascadeCount - 1) {
         // 末级联：视锥远边界淡出（阴影渐隐，防远距硬切）
@@ -297,7 +357,7 @@ float SampleDirectionalShadow(vec3 worldPos, vec3 normalDir, vec3 lightDir, floa
     float prevFar = (selected > 0) ? csm.splitDepths[selected - 1] : 0.0;
     float blendWidth = max((csm.splitDepths[selected] - prevFar) * 0.15, 0.05);
     if (viewDepth < csm.splitDepths[selected] - blendWidth) return shadowCurrent;
-    float shadowNext = SampleCsmCascadeAtIndex(selected + 1, worldPos, ndl);
+    float shadowNext = SampleCsmCascadeAtIndex(selected + 1, worldPos, normalDir, ndl, solidVoxel);
     float blendT = smoothstep(csm.splitDepths[selected] - blendWidth, csm.splitDepths[selected], viewDepth);
     return mix(shadowCurrent, shadowNext, blendT);
 }
@@ -575,9 +635,19 @@ void main() {
                        * (0.2 + 0.8 * nightFade) * smoothstep(-0.05, 0.05, moonAlt);
         vec3 sunLight = sunDiskColor * dayFactor;
 
-        vec3 worldPosCsm = worldPos + n * 0.01;
+        bool solidVoxel = abs(gBufferColor.a - solidVoxelColorTag) < 0.5 / 255.0;
         int debugCascade = -1;
-        float shadowFactor = SampleDirectionalShadow(worldPosCsm, n, csmLightDir, viewZ, debugCascade);   // 太阳/月光阴影（无 CSM 数据时 = 1.0）
+        float shadowFactor = SampleDirectionalShadow(worldPos, n, csmLightDir, viewZ, solidVoxel, debugCascade);
+#ifndef MIKAN_SUBPASS_LOAD
+        if (csm.csmParams.w > 0.5 && shadowFactor > 0.02 && viewZ > 0.0 &&
+            dot(n, csmLightDir) > 0.0) {
+            mat3 worldToView = transpose(mat3(pc.invView));
+            float screenOcclusion = VoxelScreenSpaceShadow(vpZ.xyz / vpZ.w, worldToView * n,
+                                                           worldToView * csmLightDir);
+            // Both estimates describe visibility along the same light ray.
+            shadowFactor = min(shadowFactor, 1.0 - screenOcclusion);
+        }
+#endif
         float D = D_GGX(NoH, roughness);
         float Vis = V_SmithGGXCorrelated(NoV, NoL, roughness);
         float LoH = clamp(dot(L, H), 0.0, 1.0);
@@ -695,6 +765,15 @@ void main() {
         // 恢复完整环境光：SH 漫反射和 cubemap 镜面反射都不受方向光 CSM 衰减。
         // shadowFactor 只控制太阳/月光直射；不修改 albedo。
         vec3 ambient = (kD_ibl * diffuseIBL + specularIBL) * ao;
+#endif
+#ifndef MIKAN_SUBPASS_LOAD
+        if (solidVoxel && viewZ < 88.0) {
+            mat3 worldToView = transpose(mat3(pc.invView));
+            float visibility = VoxelSSAO(vpZ.xyz / vpZ.w, worldToView * n);
+            float nearWeight = 1.0 - smoothstep(48.0, 88.0, viewZ);
+            vec3 bounced = VoxelAOMultiBounce(visibility * visibility * visibility, albedo);
+            ambient *= mix(vec3(1.0), bounced, nearWeight);
+        }
 #endif
 
         // ⚠️ 8bit 材质附件 clamp 到 1，model.frag 内放大无效——合成端 composite 是 r11g11b10 HDR 才放大得了。

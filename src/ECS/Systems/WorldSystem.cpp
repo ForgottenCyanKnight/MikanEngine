@@ -52,9 +52,9 @@ void WorldSystem::Update(float deltaTime, const glm::vec3& cameraPos, const std:
     if (!m_World) return;
 
     const int radiusOverride = GetGameGraphicsOverrides().voxelViewDistanceChunks;
-    m_World->SetStreamingRadius(radiusOverride > 0 ? radiusOverride : wc->renderRadius, radiusOverride > 0);
+    m_World->SetStreamingRadius(radiusOverride > 0 ? radiusOverride : wc->renderRadius);
     // 每帧驱动世界更新（chunk 生成/卸载/网格重建队列在内部按帧预算执行）
-    m_World->Update(cameraPos, frustumPlanes);
+    m_World->Update(cameraPos, frustumPlanes, deltaTime);
     m_WorldActive = true;
 }
 

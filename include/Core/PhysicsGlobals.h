@@ -6,5 +6,5 @@
 #include "ECS/PhysicsSystem.h"
 
 // Physics manager (Jolt) and ECS physics system
-extern class MIKAN_API Physics::PhysicsManager g_PhysicsManager;
+extern MIKAN_API Physics::PhysicsManager g_PhysicsManager;
 extern MIKAN_API std::shared_ptr<class ECS::PhysicsSystem> g_PhysicsSystemPtr;

@@ -18,7 +18,7 @@ public:
 
     NssRaster();
     ~NssRaster();
-    bool Init(VkExtent2D render);
+    bool Init(VkExtent2D render, VkExtent2D output);
     glm::vec2 Jitter(uint32_t index) const;
     void ResetHistory();
     Image Record(VkCommandBuffer cmd, const Frame& frame, float exposure);

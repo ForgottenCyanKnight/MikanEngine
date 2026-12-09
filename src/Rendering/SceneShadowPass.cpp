@@ -6,6 +6,7 @@
 #include "Rendering/ModelRendererInternals.h"
 #include "Rendering/ModelVisualEffects.h"
 #include "Rendering/VoxRenderer.h"
+#include "World/WorldGlobals.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -228,7 +229,24 @@ void SceneShadowPass::RenderCascadeShadowMaps(
     // 蒙皮/动画场景：骨骼姿势不在哈希内 → 强制每帧重渲（帧计数搅入哈希）
     if (hasSkinnedOrAnimated) sceneHash ^= ++s_frameCounter * 0x9E3779B97F4A7C15ull;
 
-    csm->UpdateCascades(slot, view, proj, lightDir);
+    WorldRenderer* voxelWorld = nullptr;
+    if (sceneRenderer.m_WorldRenderEnabled && sceneRenderer.m_WorldRenderer && g_World) {
+        const auto sun = std::find_if(world.lights.begin(), world.lights.end(), [](const auto& light) {
+            return light.type == RenderLightType::Directional;
+        });
+        if (sun == world.lights.end() || sun->castShadow) {
+            auto* renderer = sceneRenderer.m_WorldRenderer.get();
+            const auto [worldId, meshRevision] = renderer->PrepareCsmDepth(csm->GetRenderPass());
+            if (worldId != 0) {
+                voxelWorld = renderer;
+                sceneHash = (sceneHash ^ worldId) * 1099511628211ull;
+                sceneHash = (sceneHash ^ meshRevision) * 1099511628211ull;
+            }
+        }
+    }
+    // The voxel valley is often viewed from above. Extend the last split from
+    // 80 to 240 blocks with the same four maps and the normal far-edge fade.
+    csm->UpdateCascades(slot, view, proj, lightDir, voxelWorld ? 3.0f : 1.0f);
 
     // Terrain 是独立于 ModelRenderer 的 caster。CSM 在 RenderECS 之前执行，
     // 所以不能依赖主几何阶段稍后填充的 m_PreparedResources；这里先按相机距离
@@ -316,6 +334,7 @@ void SceneShadowPass::RenderCascadeShadowMaps(
             }
         }
         csm->BeginCascade(commandBuffer, slot, c, w, h);
+        if (voxelWorld) voxelWorld->RenderCsmDepth(commandBuffer, shadowMatrix, cascadePlanes);
         if (!visBatches.empty()) {
             static bool s_csmLogged = false;   // 一次性诊断（用户偏好：进度类日志用 LOGD）
             if (!s_csmLogged) {

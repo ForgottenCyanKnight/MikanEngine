@@ -27,6 +27,24 @@ vec3 rotatePosition(int faceIndex, vec3 pos) {
     }
 }
 
+bool voxelWorldIsCrossPlant(uint blockType) {
+    return blockType == 13u || blockType == 14u;
+}
+
+vec3 voxelWorldFaceVertex(int faceIndex, uint blockType, vec3 vertex, vec2 faceSize) {
+    vec3 scaled = vertex * vec3(faceSize, 1.0);
+    vec3 rotated = rotatePosition(faceIndex, scaled);
+    if (voxelWorldIsCrossPlant(blockType)) {
+        vec2 p = faceIndex > 0 ? scaled.zx : scaled.xz;
+        rotated.xz = mat2(0.7071, 0.7071, -0.7071, 0.7071) * p * 1.41414;
+    }
+    return rotated;
+}
+
+vec2 voxelWorldFaceUV(int vertexIndex) {
+    return vec2(vertexIndex % 2, 1.0 - float((vertexIndex / 2) % 2));
+}
+
 const vec3 faceNormals[6] = vec3[6](
     vec3(0.0, 0.0, 1.0),
     vec3(0.0, 0.0, -1.0),

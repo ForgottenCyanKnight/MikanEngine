@@ -1,6 +1,8 @@
 #include "HiZComputeShader.h"
 #include "Core/EngineGlobal.h"
 #include "Core/EngineConfig.h"
+#include "Core/VulkanManager.h"
+#include "Rendering/HiZHistory.h"
 #include "Rendering/RendererBase.h"
 #include "Rendering/RenderTarget.h"
 #include "Core/LogStream.h"
@@ -11,6 +13,30 @@
 #include <cmath>
 
 extern RenderTarget g_GameRenderTarget;
+
+namespace HiZHistory {
+namespace {
+uint64_t mainCameraRequestSerial = UINT64_MAX;
+uint64_t mainCameraGenerationSerial = UINT64_MAX;
+}
+
+void RequestMainCameraDepth() {
+    mainCameraRequestSerial = GetCurrentFrameSerial();
+}
+
+bool MainCameraDepthRequested() {
+    return mainCameraRequestSerial == GetCurrentFrameSerial();
+}
+
+void MarkMainCameraDepthGenerated() {
+    mainCameraGenerationSerial = GetCurrentFrameSerial();
+}
+
+bool HasPreviousMainCameraDepth() {
+    return mainCameraGenerationSerial != UINT64_MAX &&
+           mainCameraGenerationSerial + 1 == GetCurrentFrameSerial();
+}
+}
 
 static uint32_t FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) {
     VkPhysicalDeviceMemoryProperties memProperties;

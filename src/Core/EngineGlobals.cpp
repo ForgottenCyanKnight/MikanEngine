@@ -23,6 +23,7 @@
 #include "Core/VulkanManager.h"
 #include "Core/VulkanPostProcessChains.h"
 #include "Core/VulkanPostProcessHistory.h"
+#include "Core/ViewportResolution.h"
 #include "Game/GameManager.h"
 #include "SceneSerializer.h"
 #include "Core/Physics2DSystem.h"
@@ -136,11 +137,26 @@ extern "C" MIKAN_API void MikanEngine_RequestViewportResolutionApply()
 
 namespace {
 GameGraphicsOverrides g_GameGraphicsOverrides;
+bool g_SimpleVoxelWater = false;
 }
 
 const GameGraphicsOverrides& GetGameGraphicsOverrides()
 {
     return g_GameGraphicsOverrides;
+}
+
+bool IsSimpleVoxelWaterEnabled()
+{
+    return g_SimpleVoxelWater;
+}
+
+void SetSimpleVoxelWaterEnabled(bool enabled)
+{
+    if (g_SimpleVoxelWater == enabled) return;
+    g_SimpleVoxelWater = enabled;
+    g_GameTAAHistoryNeedsClear = true;
+    g_SwapChain.ResetUpscalerHistory();
+    g_GameChain.ResetUpscalerHistory();
 }
 
 bool IsRgbEmissionBufferActive()
@@ -150,14 +166,20 @@ bool IsRgbEmissionBufferActive()
 
 int ScaleGameRenderDimension(int size)
 {
-    return std::max(1, static_cast<int>(size * g_GameGraphicsOverrides.renderScale + 0.5f));
+    float scale = g_GameGraphicsOverrides.renderScale;
+    if (g_GameGraphicsOverrides.nss) {
+        // Keep the SDK's dynamic LUT small by using the same reduced ratio on both axes.
+        if (scale == 0.75f) return std::max(1, (size + 2) / 4) * 3;
+        scale = ViewportResolution::NssInputScale(scale);
+    }
+    return std::max(1, static_cast<int>(size * scale + 0.5f));
 }
 
 void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides)
 {
     const auto previous = g_GameGraphicsOverrides;
     g_GameGraphicsOverrides = overrides;
-    g_GameGraphicsOverrides.renderScale = overrides.nss ? 0.5f : std::clamp(overrides.renderScale, 0.25f, 1.0f);
+    g_GameGraphicsOverrides.renderScale = std::clamp(overrides.renderScale, overrides.nss ? 0.33f : 0.25f, 1.0f);
     g_GameGraphicsOverrides.directionalShadowSize =
         std::clamp(overrides.directionalShadowSize, 0, 4096);
     g_GameGraphicsOverrides.voxelViewDistanceChunks =
@@ -167,7 +189,12 @@ void SetGameGraphicsOverrides(const GameGraphicsOverrides& overrides)
         g_SwapChain.ResetUpscalerHistory();
         g_GameChain.ResetUpscalerHistory();
     }
-    if (previous.renderScale != g_GameGraphicsOverrides.renderScale ||
+    bool standaloneFsr2Changed = false;
+#if !defined(__ANDROID__) && !defined(MIKAN_OPENHARMONY)
+    standaloneFsr2Changed = !g_EditorActive && previous.fsr2 != overrides.fsr2;
+#endif
+    if (standaloneFsr2Changed || previous.nss != overrides.nss ||
+        previous.renderScale != g_GameGraphicsOverrides.renderScale ||
         previous.directionalShadowSize != g_GameGraphicsOverrides.directionalShadowSize ||
         previous.rgbEmissionBuffer != g_GameGraphicsOverrides.rgbEmissionBuffer) {
         MikanEngine_RequestViewportResolutionApply();

@@ -19,6 +19,29 @@
       ]
     },
     {
+      "name": "voxel_fog_volume",
+      "shader": "voxel_fog_volume.frag.spv",
+      "format": "rgba16f",
+      "scale": 0.5,
+      "inputs": [
+        { "slot": 0, "source": "depth", "filter": "Nearest", "wrap": "Clamp" },
+        { "slot": 1, "source": "watertarget", "filter": "Nearest", "wrap": "Clamp" },
+        { "slot": 2, "source": "csm", "filter": "Nearest", "wrap": "Clamp" },
+        { "slot": 3, "source": "atmo_transmittance", "filter": "Linear", "wrap": "Clamp" }
+      ]
+    },
+    {
+      "name": "voxel_fog",
+      "shader": "voxel_fog_composite.frag.spv",
+      "format": "r11g11b10",
+      "inputs": [
+        { "slot": 0, "source": "pass:water", "filter": "Linear", "wrap": "Clamp" },
+        { "slot": 1, "source": "depth", "filter": "Nearest", "wrap": "Clamp" },
+        { "slot": 2, "source": "watertarget", "filter": "Nearest", "wrap": "Clamp" },
+        { "slot": 3, "source": "pass:voxel_fog_volume", "filter": "Nearest", "wrap": "Clamp" }
+      ]
+    },
+    {
       "name": "nss",
       "shader": "builtin:nss"
     },

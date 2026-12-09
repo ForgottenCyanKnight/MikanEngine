@@ -455,7 +455,9 @@ void ModelIndirectRenderer::Prepare(SceneRenderer& scene,VkCommandBuffer cmd,int
         UpdateResident(cmd,shared.candidates,shared.residentCandidates,shared.cpuCandidates.data(),shared.cpuCandidates.size()*4,4);
     }
     auto& hiZ=scene.GetHiZShader(); const auto& history=hiZ.GetCullingHistory();
-    bool useHiZ=scene.IsGameGrassHiZCullingEnabled() && hiZ.HasValidCullingData() && history.epoch!=UINT64_MAX && history.epoch+1==epoch &&
+    const bool wantsHiZ=scene.IsGameGrassHiZCullingEnabled();
+    const bool useHiZ=wantsHiZ && HiZHistory::HasPreviousMainCameraDepth() &&
+        hiZ.HasValidCullingData() && history.epoch!=UINT64_MAX && history.epoch+1==epoch &&
         HiZHistory::CanReuse(mainVP,history.viewProj,HiZHistory::OccluderRevision(world),history.revision,history.valid);
     Params params{};params.counts=glm::uvec4(candidates.size(),requests.size(),commands.size(),0);
     params.hizViewProj=HiZHistory::WithJitter(history.viewProj,history.jitter);
@@ -522,6 +524,7 @@ void ModelIndirectRenderer::Prepare(SceneRenderer& scene,VkCommandBuffer cmd,int
     uint32_t phase=1;vkCmdPushConstants(cmd,cullLayout,VK_SHADER_STAGE_COMPUTE_BIT,0,4,&phase);vkCmdDispatch(cmd,(params.counts.z+63)/64,1,1);
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,0,1,&ready,0,nullptr,0,nullptr);
     phase=2;vkCmdPushConstants(cmd,cullLayout,VK_SHADER_STAGE_COMPUTE_BIT,0,4,&phase);vkCmdDispatch(cmd,(params.counts.y+63)/64,1,1);
+    if(wantsHiZ) HiZHistory::RequestMainCameraDepth();
     ready.dstAccessMask=VK_ACCESS_INDIRECT_COMMAND_READ_BIT|VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT|VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,0,1,&ready,0,nullptr,0,nullptr);
     f.epoch=epoch; atlasEpoch=epoch;

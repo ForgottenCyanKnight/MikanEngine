@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../water/water_target_mask.glsl"
 
 // ===== 统一屏幕空间反射与水面合成 pass =====
 // 链位置：gtao_apply 之后、taa/bloom 之前（pass:before 自动前溯）。
@@ -17,7 +19,7 @@ layout(push_constant) uniform PC {
     vec4 cameraPos;
     vec4 sunDir;
     vec4 lightColor;
-    vec4 frameInfo;  // yz: NDC sample offset of the FSR 2 inputs.
+    vec4 frameInfo;  // x: negative when camera is in voxel water, yz: jitter, w: simplified water.
 } pc;
 
 layout(binding = 0) uniform sampler2D litTex;    // pass:gtao_apply（已光照场景色）
@@ -101,6 +103,10 @@ const float WATER_FRESNEL_BOOST = 2.5;                     // 水面 Fresnel 增
                                                            // 倒影（树/岸）几乎不可见；增益后近岸掠射行为不变，仅中景增强
 const float WATER_FRESNEL_MAX = 0.7;                       // 增益后的混合权重上限
 const float WATER_BODY_FADE   = 0.18;                      // 水体雾色浓度 1-exp(-k·d) 的 k（0.5m→~0.09，2m→~0.30，4m→~0.51）
+const float VOXEL_WATER_OPEN_PATH = 18.0;
+const vec3 VOXEL_WATER_ABSORPTION = vec3(0.38, 0.10, 0.045);
+const vec3 VOXEL_WATER_SCATTERING = vec3(0.04, 0.055, 0.07);
+const float VOXEL_WATER_REFRACTION_STRENGTH = 2.3;
 
 // GGX specular D（Smith visibility 与 Fresnel 在调用处组合）
 float D_GGX(float NoH, float a) {
@@ -120,6 +126,31 @@ vec3 OctahedronDecode(vec2 oct) {
         n.xy = (1.0 - abs(n.yx)) * SignNotZero(n.xy);
     }
     return normalize(n);
+}
+
+vec3 WaterInterfaceNormal(vec4 waterSample, vec3 worldPosition) {
+    vec3 normal = OctahedronDecode(waterSample.ba);
+    if (waterSample.r != WATER_TARGET_VOXEL) return normal.y < 0.0 ? -normal : normal;
+    if (normal.y < 0.5 || waterSample.g >= 150.0) return normal;
+
+    // Analytic height gradients give small world-space waves.
+    const vec2 largeA = vec2(0.956, 0.293);
+    const vec2 largeB = vec2(-0.426, 0.905);
+    const vec2 smallA = vec2(0.240, -0.971);
+    const vec2 smallB = vec2(0.704, 0.711);
+    vec2 p = worldPosition.xz;
+    float time = pc.lightColor.w;
+    float largeFade = 1.0 - smoothstep(42.0, 150.0, waterSample.g);
+    vec2 slope = largeFade * (
+        largeA * (0.071 * cos(dot(p, largeA) * 1.28 - time * 1.44)) +
+        largeB * (0.052 * cos(dot(p, largeB) * 2.55 - time * 2.32 + 1.4)));
+    if (waterSample.g < 58.0) {
+        float smallFade = 1.0 - smoothstep(15.0, 58.0, waterSample.g);
+        slope += smallFade * (
+            smallA * (0.038 * cos(dot(p, smallA) * 6.2 - time * 3.41)) +
+            smallB * (0.024 * cos(dot(p, smallB) * 9.7 - time * 4.28 + 2.1)));
+    }
+    return normalize(vec3(-slope.x, 1.0, -slope.y));
 }
 
 vec2 skylutuv(vec3 rayDir, float camAltMeters) {
@@ -159,6 +190,69 @@ vec3 P2V(vec3 p0) {
     p0.xy -= pc.frameInfo.yz;
     vec4 p1 = vec4(cam.invProj[0].x, cam.invProj[1].y, cam.invProj[2].zw) * p0.xyzz + cam.invProj[3];
     return p1.xyz / p1.w;
+}
+
+bool IsVoxelWaterTop(vec4 water) {
+    return water.r == WATER_TARGET_VOXEL && water.a > 0.5 && abs(water.b) < 0.5;
+}
+
+void RefractVoxelWaterBottom(vec2 uv, vec3 surfaceView, vec3 waveNormal,
+                            inout vec3 bottomColor, inout float waterPath) {
+    ivec2 size = textureSize(litTex, 0);
+    if (any(lessThan(size, ivec2(2))) || any(notEqual(size, textureSize(waterTex, 0))) ||
+        any(notEqual(size, textureSize(depthTex, 0))) || waterPath <= 0.01) return;
+
+    vec3 flatNormalView = mat3(cam.view) * vec3(0.0, 1.0, 0.0);
+    vec3 waveNormalView = mat3(cam.view) * waveNormal;
+    if (dot(waveNormalView, surfaceView) >= 0.0) return;
+
+    // HSPE uses the change in normal from the flat surface to drive the ripple,
+    // scaled by the visible water thickness and perspective distance.
+    vec2 projection = vec2(cam.proj[0][0], cam.proj[1][1]) * 0.5;
+    float strength = VOXEL_WATER_REFRACTION_STRENGTH * clamp(waterPath, 0.0, 1.0);
+    vec2 offset = (flatNormalView.xy - waveNormalView.xy) * projection *
+                  (strength / max(length(surfaceView), 0.1));
+    vec2 edge = min(uv, 1.0 - uv);
+    offset *= smoothstep(0.0, 0.035, min(edge.x, edge.y));
+    float shiftPixels = length(offset * vec2(size));
+    if (shiftPixels < 0.125) return;
+    offset *= min(1.0, (0.055 * float(min(size.x, size.y))) / shiftPixels);
+
+    vec2 pixel = (uv + offset) * vec2(size) - 0.5;
+    ivec2 baseTexel = clamp(ivec2(floor(pixel)), ivec2(0), size - 2);
+    vec2 f = clamp(pixel - vec2(baseTexel), 0.0, 1.0);
+    const ivec2 offsets[4] = ivec2[](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1));
+    vec4 weights = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y),
+                        (1.0 - f.x) * f.y, f.x * f.y);
+
+    // Each bilinear tap must have an opaque receiver below the same water plane.
+    // Invalid taps keep their share of the original pixel, including at shorelines.
+    float waterHeight = dot(flatNormalView, surfaceView);
+    vec4 original = vec4(bottomColor, waterPath);
+    vec4 warped = original;
+    for (int i = 0; i < 4; ++i) {
+        ivec2 texel = baseTexel + offsets[i];
+        vec4 tapWater = texelFetch(waterTex, texel, 0);
+        if (!IsVoxelWaterTop(tapWater)) continue;
+
+        float depth = texelFetch(depthTex, texel, 0).r;
+        if (depth >= 0.999999) continue;
+        vec2 sampleUV = (vec2(texel) + 0.5) / vec2(size);
+        vec3 receiverView = P2V(vec3(sampleUV * 2.0 - 1.0, depth));
+        float receiverDist = length(receiverView);
+        float tapPath = receiverDist - tapWater.g;
+        if (tapPath <= 0.01) continue;
+
+        float receiverHeight = dot(flatNormalView, receiverView);
+        float tapWaterHeight = receiverHeight * (tapWater.g / receiverDist);
+        if (receiverHeight >= waterHeight - 0.005 || abs(tapWaterHeight - waterHeight) > 0.12)
+            continue;
+
+        vec3 tapColor = texelFetch(litTex, texel, 0).rgb;
+        warped += weights[i] * (vec4(tapColor, tapPath) - original);
+    }
+    bottomColor = warped.rgb;
+    waterPath = warped.a;
 }
 
 // Project a Snell-refracted ray back into the current color buffer. At grazing
@@ -259,7 +353,7 @@ void DoSSR(out vec2 hit_coord, out float hitDist, out bool hit_flag,
     float sampledepth = 1.0;
     bool ishit = false;
     for (float i = 0.0; i < ssrSteps; i++) {
-        sampledepth = texture(depthSampler, testpoint.xy).x;
+        sampledepth = textureLod(depthSampler, testpoint.xy, 0.0).x;
         ishit = sampledepth >= min(depthrange.x, depthrange.y)
              && sampledepth <= max(depthrange.x, depthrange.y);
         if (ishit || clamp(testpoint.xy, -0.05, 1.05) != testpoint.xy) break;
@@ -279,6 +373,49 @@ vec3 EvaluateWaterFog() {
     float NoL_water = max(L.y, 0.0);
     vec3 waterFog = WATER_BODY_TINT * (skyAmb + sunLight * pc.sunDir.w * NoL_water * 0.08) * 0.7;
     return max(waterFog, vec3(0.03, 0.08, 0.10) * pc.sunDir.w);
+}
+
+vec3 TransportVoxelWater(vec3 background, float distanceInWater, vec3 worldRay) {
+    const vec3 extinction = VOXEL_WATER_ABSORPTION + VOXEL_WATER_SCATTERING;
+    vec3 transmittance = exp(-extinction * max(distanceInWater, 0.0));
+    vec3 sunDir = normalize(pc.sunDir.xyz);
+    vec3 sky = texture(skyRT, skylutuv(normalize(vec3(0.15, 1.0, 0.1)),
+                                      max(cam.cameraPos.y + 200.0, 0.0))).rgb;
+    float daylight = smoothstep(-0.06, 0.12, sunDir.y);
+    float phase = 0.7 + 0.3 * pow2(dot(worldRay, sunDir));
+    vec3 sunlight = max(pc.lightColor.rgb, vec3(0.0)) * (0.11 * max(sunDir.y, 0.0) * phase);
+    vec3 waterLight = sky * 0.32 + pc.sunDir.w *
+        (sunlight + mix(0.25, 1.0, daylight) * vec3(0.035, 0.065, 0.11));
+    // The homogeneous medium integral shares extinction with the transmitted scene.
+    vec3 scatter = waterLight * (VOXEL_WATER_SCATTERING / extinction) * (1.0 - transmittance);
+    return background * transmittance + scatter;
+}
+
+vec3 EvaluateTerrainRefractionCaustics(vec2 uv, vec3 sunDirection, vec3 sunLight) {
+    float depth = texture(depthTex, uv).r;
+    vec4 water = texture(waterTex, uv);
+    if (water.r != WATER_TARGET_TERRAIN || depth >= 0.999999) return vec3(0.0);
+
+    vec2 ndc = uv * 2.0 - 1.0;
+    vec3 bottomView = P2V(vec3(ndc, depth));
+    float waterDistance = max(length(bottomView) - water.g, 0.0);
+    vec3 bottomWorld = (cam.invView * vec4(bottomView, 1.0)).xyz;
+    vec3 surfaceView = normalize(P2V(vec3(ndc, 0.5))) * water.g;
+    vec3 surfaceWorld = (cam.invView * vec4(surfaceView, 1.0)).xyz;
+    float waterDepth = max(surfaceWorld.y - bottomWorld.y, 0.0);
+    float inBounds;
+    vec2 causticUV = CausticMapUV(bottomWorld.xz, inBounds);
+    if (inBounds < 0.5) return vec3(0.0);
+
+    float focus = max(SampleCausticDepth(texture(causticsTex, causticUV), waterDepth), 0.0);
+    if (focus == 0.0) return vec3(0.0);
+    vec3 receiverNormal = OctahedronDecode(texture(normalTex, uv).xy);
+    vec3 receiverAlbedo = texture(albedoTex, uv).rgb;
+    float metallic = clamp(texture(materialTex, uv).x, 0.0, 1.0);
+    float NoL = max(dot(receiverNormal, sunDirection), 0.0);
+    vec3 radiance = receiverAlbedo * ((1.0 - metallic) / PI) *
+        sunLight * (pc.sunDir.w * NoL * focus);
+    return radiance * exp(-WATER_ABSORPTION * max(waterDistance, WATER_MIN_DIST));
 }
 
 void ApplyUnderwaterFogAndCaustics(inout vec3 color, vec2 uv, float sceneDepth,
@@ -321,14 +458,11 @@ void ApplyUnderwaterFogAndCaustics(inout vec3 color, vec2 uv, float sceneDepth,
 }
 
 vec3 ShadeUnderwaterSurface(vec2 uv, vec4 waterSample, float surfaceDist,
-                            vec3 backgroundColor) {
+                            vec3 backgroundColor, bool voxelWater) {
     vec3 surfaceView = normalize(P2V(vec3(uv * 2.0 - 1.0, 0.5))) * surfaceDist;
     vec3 surfaceWorld = (cam.invView * vec4(surfaceView, 1.0)).xyz;
     vec3 incidentWorld = normalize(surfaceWorld - cam.cameraPos.xyz);
-    vec3 N = OctahedronDecode(waterSample.ba);
-    // WaterTargetRT normals may be face-forwarded on a two-sided surface.
-    // Keep the geometric normal consistently oriented toward the air side.
-    if (N.y < 0.0) N = -N;
+    vec3 N = WaterInterfaceNormal(waterSample, surfaceWorld);
     float incidentNoN = dot(incidentWorld, N);
     vec3 faceN = incidentNoN < 0.0 ? N : -N;
     float eta = incidentNoN < 0.0 ? (1.0 / WATER_IOR) : WATER_IOR;
@@ -366,6 +500,7 @@ vec3 ShadeUnderwaterSurface(vec2 uv, vec4 waterSample, float surfaceDist,
 
     float reflectionWeight = totalInternalReflection ? 1.0 : fresnel;
     vec3 surfaceColor = mix(transmitted, reflection, reflectionWeight);
+    if (voxelWater) return TransportVoxelWater(surfaceColor, surfaceDist, incidentWorld);
     float pathLength = max(surfaceDist, 0.0);
     return surfaceColor * exp(-WATER_ABSORPTION * pathLength) +
            EvaluateWaterFog() * (1.0 - exp(-WATER_BODY_FADE * pathLength));
@@ -373,6 +508,12 @@ vec3 ShadeUnderwaterSurface(vec2 uv, vec4 waterSample, float surfaceDist,
 
 void main() {
     vec3 lit = texture(litTex, fragTexCoord).rgb;
+    vec4 w = texture(waterTex, fragTexCoord);
+    bool simpleWater = pc.frameInfo.w > 0.5;
+    if (simpleWater && w.r <= 0.5) {
+        outColor = vec4(lit, 1.0);
+        return;
+    }
     float centerDepth = texture(depthTex, fragTexCoord).r;
 
     // ===== 水面合成（deferred water compositing 第二阶段）=====
@@ -382,112 +523,98 @@ void main() {
     // [0,1] 原值进 P2V；水面视距不经过 NDC。同一像元射线上的点共线于原点，
     // 射线方向 = normalize(P2V(任意 z))，视距差 = 水下路径长（精确，无近似）。
     // 折射 = 背景色 × Beer-Lambert 吸收 + 淡蓝 in-scatter；反射 = Fresnel(0.02) × 天空 + GGX 太阳高光。
-    vec4 w = texture(waterTex, fragTexCoord);
     bool hasOpaqueDepth = centerDepth < 0.999999;
     float surfaceDist = w.g;
-    float bottomDist = hasOpaqueDepth
-        ? length(P2V(vec3(fragTexCoord * 2.0 - 1.0, centerDepth))) : 1e30;
-    bool visibleWaterSurface = w.r > 0.5 &&
-        (!hasOpaqueDepth || surfaceDist - bottomDist < WATER_SHORE_TOL);
-    bool cameraUnderwater = abs(pc.cameraPos.w) > 0.001;
+    float bottomDist = 1e30;
+    bool visibleWaterSurface = w.r > 0.5;
+    if (visibleWaterSurface && hasOpaqueDepth) {
+        bottomDist = length(P2V(vec3(fragTexCoord * 2.0 - 1.0, centerDepth)));
+        visibleWaterSurface = surfaceDist - bottomDist < WATER_SHORE_TOL;
+    }
+
+    if (simpleWater) {
+        if (visibleWaterSurface) {
+            vec3 viewRay = normalize(P2V(vec3(fragTexCoord * 2.0 - 1.0, 0.5)));
+            vec3 worldRay = mat3(cam.invView) * viewRay;
+            vec3 normal = w.r == WATER_TARGET_VOXEL ? vec3(0.0, 1.0, 0.0) : OctahedronDecode(w.ba);
+            float facing = clamp(abs(dot(normal, worldRay)), 0.0, 1.0);
+            float grazing = 1.0 - facing;
+            float grazingSquared = grazing * grazing;
+            float fresnel = WATER_F0 + (1.0 - WATER_F0) * grazingSquared * grazingSquared * grazing;
+            const float baseOpacity = 0.60;
+            const vec3 waterTint = vec3(0.035, 0.16, 0.42);
+            vec3 waterColor = waterTint * (0.32 * pc.sunDir.w);
+            lit = mix(lit, waterColor, mix(baseOpacity, 1.0, fresnel));
+        }
+        outColor = vec4(lit, 1.0);
+        return;
+    }
+
+    bool cameraInVoxelWater = pc.frameInfo.x < 0.0;
+    bool cameraUnderwater = cameraInVoxelWater || abs(pc.cameraPos.w) > 0.001;
     bool terrainWater = pc.cameraPos.w < -0.001;
 
     if (cameraUnderwater && visibleWaterSurface) {
-        lit = ShadeUnderwaterSurface(fragTexCoord, w, surfaceDist, lit);
+        lit = ShadeUnderwaterSurface(fragTexCoord, w, surfaceDist, lit, cameraInVoxelWater);
     } else if (cameraUnderwater) {
-        ApplyUnderwaterFogAndCaustics(lit, fragTexCoord, centerDepth, terrainWater);
+        if (cameraInVoxelWater) {
+            vec3 view = P2V(vec3(fragTexCoord * 2.0 - 1.0, hasOpaqueDepth ? centerDepth : 0.5));
+            float path = hasOpaqueDepth ? length(view) : VOXEL_WATER_OPEN_PATH;
+            lit = TransportVoxelWater(lit, path, mat3(cam.invView) * normalize(view));
+        } else {
+            ApplyUnderwaterFogAndCaustics(lit, fragTexCoord, centerDepth, terrainWater);
+        }
     } else if (visibleWaterSurface) {
+        bool voxelWater = w.r == WATER_TARGET_VOXEL;
         // No opaque object behind the surface: still shade the interface against
         // the sky rather than dropping Fresnel/refraction for the whole pixel.
-        if (!hasOpaqueDepth) bottomDist = surfaceDist + 8.0;
+        if (!hasOpaqueDepth) bottomDist = surfaceDist + (voxelWater ? VOXEL_WATER_OPEN_PATH : 8.0);
         vec2 ndcXY = fragTexCoord * 2.0 - 1.0;
         vec3 rayDir = normalize(P2V(vec3(ndcXY, 0.5)));
         // 覆盖判定：水面在场景几何之前 → 合成；水面只落后 ≤WATER_SHORE_TOL
-        // （岸线浅滩：地形/草比水面高几厘米）→ 仍合成，路径长由
-        // max(·, WATER_MIN_DIST) 地板接管呈现浅水雾；落后更多（真正的
-        // 沙滩/岸上几何）→ 直通场景色。
+        // （岸线浅滩：地形/草比水面高几厘米）→ 仍合成；落后更多时直通场景色。
         if (surfaceDist - bottomDist < WATER_SHORE_TOL) {
             vec3 surfaceView = rayDir * surfaceDist;
-            vec3 bottomView = rayDir * bottomDist;
 
             vec3 worldPos = (cam.invView * vec4(surfaceView, 1.0)).xyz;
             vec3 V = normalize(cam.cameraPos.xyz - worldPos);
-            vec3 N = OctahedronDecode(w.ba);   // 水面法线统一朝空气侧
-            if (N.y < 0.0) N = -N;
+            vec3 N = WaterInterfaceNormal(w, worldPos);
 
-            // --- 折射项：Beer-Lambert 吸收 + 水雾/水面基色 ---
-            // 视深下限：涂刷水深普遍 <0.5m，真实路径长下水色几乎不可见。
-            // 水体表达 = mix(透射水底, 受光雾色, bodyFade)：浅水看得见底，
-            // 随视深逼近不透明的淡蓝"水雾"。雾色亮度 = 天空环境 + 太阳直射
-            //（水面朝上 NoL），并带可见量级的保底——坑底常年在阴影里，
-            // HDR 场景色 ≈1，in-scatter 小于 0.1 在 tonemap 后完全不可见
-            //（高光是几十的 HDR 值所以能看见，基色必须给到同量级）。
-            // 真实水深（带符号）：岸线容差带内 surfaceDist 可能 > bottomDist → 记 0。
-            float underwaterDist = max(length(bottomView - surfaceView), WATER_MIN_DIST);
-            vec3 transmittance = exp(-WATER_ABSORPTION * underwaterDist);
-            float bodyFade = 1.0 - exp(-WATER_BODY_FADE * underwaterDist);
+            // Use the signed visible path for voxel water. Painted shallows retain their tint floor.
+            float underwaterDist = voxelWater ? max(bottomDist - surfaceDist, 0.0)
+                                              : max(abs(bottomDist - surfaceDist), WATER_MIN_DIST);
 
-            // --- 水底折射采样：Snell 折射方向投影到屏幕空间 ---
-            // 近掠射时投影可能落到屏幕外；折射偏移会在屏幕边缘平滑收敛，
-            // 避免直接拒绝/钳制 UV 产生底边截断。水面 mask 仍阻止跨岸采样。
-            vec3 incidentWorld = normalize(worldPos - cam.cameraPos.xyz);
-            float incidentNoN = dot(incidentWorld, N);
-            vec3 refractionNormal = incidentNoN < 0.0 ? N : -N;
-            float eta = incidentNoN < 0.0 ? (1.0 / WATER_IOR) : WATER_IOR;
-            vec3 refractedWorld = refract(incidentWorld, refractionNormal, eta);
-            float refractionWeight = 0.0;
-            vec2 refrUV = fragTexCoord;
-            if (dot(refractedWorld, refractedWorld) > 1e-6) {
-                vec3 refractedView = mat3(cam.view) * normalize(refractedWorld);
-                vec2 candidateUV = ProjectRefractionUV(fragTexCoord, surfaceView,
-                    refractedView, underwaterDist, refractionWeight);
-                if (texture(waterTex, candidateUV).r < 0.5) refractionWeight = 0.0;
-                refrUV = mix(fragTexCoord, candidateUV, refractionWeight);
-            }
-            vec3 bottom = texture(litTex, refrUV).rgb * transmittance;
-
+            vec3 incidentWorld = -V;
             vec3 L = normalize(pc.sunDir.xyz);
             vec3 sunLight = max(pc.lightColor.rgb, vec3(0.0));
 
-            // 焦散图在水面波形对应的世界 XZ 空间烘焙，不跟随摄像机像素。
-            // 使用折射落点的世界坐标与局部水深采样，实体平面水不套用地形波焦散。
-            float causticFocus = 0.0;
-            float refractedDepth = texture(depthTex, refrUV).r;
-            vec4 refractedWater = texture(waterTex, refrUV);
-            float causticWaterDepth = 0.0;
-            float causticViewDepth = 0.0;
-            vec3 causticBottomWorld = vec3(0.0);
-            float causticMapInBounds = 0.0;
-            vec2 causticMapUV = vec2(0.5);
-            if (refractedWater.r > 1.5 && refractedDepth < 0.999999) {
-                vec2 refractedNdc = refrUV * 2.0 - 1.0;
-                vec3 causticBottomView = P2V(vec3(refractedNdc, refractedDepth));
-                float causticBottomDist = length(causticBottomView);
-                causticViewDepth = max(causticBottomDist - refractedWater.g, 0.0);
-                causticBottomWorld = (cam.invView * vec4(causticBottomView, 1.0)).xyz;
-                vec3 causticSurfaceView = normalize(P2V(vec3(refractedNdc, 0.5))) * refractedWater.g;
-                vec3 causticSurfaceWorld = (cam.invView * vec4(causticSurfaceView, 1.0)).xyz;
-                causticWaterDepth = max(causticSurfaceWorld.y - causticBottomWorld.y, 0.0);
-                causticMapUV = CausticMapUV(causticBottomWorld.xz, causticMapInBounds);
-                if (causticMapInBounds > 0.5) {
-                    vec4 depthSlices = texture(causticsTex, causticMapUV);
-                    causticFocus = max(SampleCausticDepth(depthSlices, causticWaterDepth), 0.0);
+            vec3 refraction;
+            if (voxelWater) {
+                vec3 bottom = lit;
+                float path = underwaterDist;
+                if (hasOpaqueDepth && IsVoxelWaterTop(w))
+                    RefractVoxelWaterBottom(fragTexCoord, surfaceView, N, bottom, path);
+                refraction = TransportVoxelWater(bottom, path, incidentWorld);
+            } else {
+                // The other water materials retain their projected Snell direction.
+                float incidentNoN = dot(incidentWorld, N);
+                vec3 refractionNormal = incidentNoN < 0.0 ? N : -N;
+                float eta = incidentNoN < 0.0 ? (1.0 / WATER_IOR) : WATER_IOR;
+                vec3 refractedWorld = refract(incidentWorld, refractionNormal, eta);
+                vec2 refrUV = fragTexCoord;
+                if (dot(refractedWorld, refractedWorld) > 1e-6) {
+                    vec3 refractedView = mat3(cam.view) * normalize(refractedWorld);
+                    float refractionWeight;
+                    vec2 candidateUV = ProjectRefractionUV(fragTexCoord, surfaceView,
+                        refractedView, underwaterDist, refractionWeight);
+                    if (texture(waterTex, candidateUV).r > 0.5)
+                        refrUV = mix(fragTexCoord, candidateUV, refractionWeight);
                 }
+                vec3 bottom = texture(litTex, refrUV).rgb * exp(-WATER_ABSORPTION * underwaterDist);
+                bottom += EvaluateTerrainRefractionCaustics(refrUV, L, sunLight);
+                float bodyFade = 1.0 - exp(-WATER_BODY_FADE * underwaterDist);
+                refraction = mix(bottom, EvaluateWaterFog(), bodyFade);
             }
-            if (causticFocus > 0.0) {
-                vec3 receiverNormal = OctahedronDecode(texture(normalTex, refrUV).xy);
-                vec3 receiverAlbedo = texture(albedoTex, refrUV).rgb;
-                float receiverMetallic = clamp(texture(materialTex, refrUV).x, 0.0, 1.0);
-                float receiverNoL = max(dot(receiverNormal, L), 0.0);
-                vec3 causticRadiance = receiverAlbedo * ((1.0 - receiverMetallic) / PI) *
-                    sunLight * (pc.sunDir.w * receiverNoL * causticFocus);
-                vec3 causticTransmittance = exp(-WATER_ABSORPTION *
-                    max(causticViewDepth, WATER_MIN_DIST));
-                bottom += causticRadiance * causticTransmittance;
-            }
-
-            vec3 waterFog = EvaluateWaterFog();
-            vec3 refraction = mix(bottom, waterFog, bodyFade);
 
             // --- 反射项：Fresnel(0.02) × [SSR 屏幕反射, 天空回退] + GGX 太阳高光 ---
             float NoV = max(dot(N, V), 1e-4);

@@ -86,7 +86,7 @@ The editor and gameplay plugins reuse the runtime in `Game.dll`. `MikanTestRunne
 
 - Vulkan model/PBR rendering, sky and atmosphere, shadows, terrain, voxel/VOX geometry, particles, water and 2D rendering.
 - glTF skeletal animation, GPU skinning with a CPU fallback, skinned motion vectors, and PMX/VMD playback.
-- Raster FSR 2 in the OHOS 3D prototype and voxel sandbox. The sandbox uses a 50% input scale for Arm NSS. Android builds can include Arm ML emulation layers, with FP16 or FP32 selected according to device capabilities. [NSS device requirements](docs/ANDROID.md#体素沙盒-nss)
+- Raster FSR 2 in the OHOS 3D prototype and voxel sandbox. The sandbox offers 100%, 75%, 50%, and 33% render scales with Arm NSS. Android builds can include Arm ML emulation layers, with FP16 or FP32 selected according to device capabilities. [NSS device requirements](docs/ANDROID.md#体素沙盒-nss)
 - Voxel terrain uses 8-byte face instances with half-cell precision. The sandbox offers 12-, 18- and 32-chunk view distances, independent FSR 2 sharpening and CPU/GPU diagnostics. [Voxel face format](include/World/Chunk.h)
 - Desktop hardware ray tracing for supported model and VOX geometry, including direct lighting, indirect lighting and reflections. NEE/MIS is the default estimator, with an optional ReSTIR Enhanced path.
 - NRD REBLUR diffuse/specular denoising, plus optional DLSS Super Resolution, Ray Reconstruction and Streamline Frame Generation on NVIDIA devices. These paths require suitable GPU, driver and SDK support.

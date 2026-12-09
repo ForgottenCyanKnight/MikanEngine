@@ -1,4 +1,5 @@
 #include "World/World.h"
+#include "World/VoxelCollision.h"
 #include "Core/CpuStageTrace.h"
 #include <algorithm>
 #include <cstdlib>
@@ -26,14 +27,16 @@ int LodForChunk(const Chunk& chunk, const glm::vec3& cameraPos) {
                            chunk.chunkZ + Chunk::SIZE / 2.0f);
     const float distance = glm::distance(center, cameraPos);
     constexpr int distanceInChunks[] = {0, 16, 32, 48, 72};
-    if (GetMeshMode() == MeshMode::ExactGreedy) {
-        // Keep the near/far material and plant rules at full mesh resolution.
-        return distance < distanceInChunks[1] * Chunk::SIZE ? 1 : 2;
+    constexpr float transitionBand = 4.0f;
+    const int lastLod = GetMeshMode() == MeshMode::ExactGreedy ? 2 : static_cast<int>(std::size(distanceInChunks));
+    for (int lod = 1; lod < lastLod; ++lod) {
+        const float boundary = float(distanceInChunks[lod] * Chunk::SIZE);
+        // Keep an existing tier while the camera moves within the boundary band.
+        const int previous = chunk.requestedLodLevel;
+        const float margin = previous < 0 ? 0.0f : (previous <= lod ? transitionBand : -transitionBand);
+        if (distance < boundary + margin) return lod;
     }
-    for (int lod = 1; lod < std::size(distanceInChunks); ++lod) {
-        if (distance < distanceInChunks[lod] * Chunk::SIZE) return lod;
-    }
-    return 5;
+    return lastLod;
 }
 
 int RequestedLod(const Chunk& chunk, const glm::vec3& cameraPos) {
@@ -181,13 +184,16 @@ void World::CalculateMaxUpdatesPerFrame() {
     }
 
     maxUpdatesPerFrame = std::max(1, maxUpdatesPerFrame);
+    maxTerrainJobs = std::clamp<std::size_t>(coreCount / 2, 1, 8);
+    terrainJobs.reserve(maxTerrainJobs);
 }
 
 World::~World() {
-    WaitForMeshTasks();
+    WaitForAsyncWork();
 }
 
 void World::WaitForAsyncWork() {
+    for (const TerrainJob& job : terrainJobs) job.ready.wait();
     WaitForMeshTasks();
 }
 
@@ -325,18 +331,71 @@ size_t World::CollectVisibleFaces(const std::array<Plane, 6>& frustumPlanes,
 uint8_t World::GetBlockAt(int x, int y, int z) const
 {
     std::shared_lock<std::shared_mutex> lock(chunksMutex);
+    return GetBlockAtUnlocked(x, y, z, BlockManager::AIR);
+}
+
+uint8_t World::GetBlockAtUnlocked(int x, int y, int z, uint8_t missingChunk) const
+{
+    if (y < 0 || y >= Chunk::HEIGHT) return BlockManager::AIR;
     constexpr int SIZE = Chunk::SIZE;
     int cx = (int)std::floor(x / (float)SIZE);
     int cz = (int)std::floor(z / (float)SIZE);
     auto it = chunks.find({ cx, cz });
-    if (it == chunks.end()) return 0;
+    if (it == chunks.end()) return missingChunk;
     int lx = x - cx * SIZE;
     int lz = z - cz * SIZE;
     if (lx < 0) lx += SIZE;
     if (lz < 0) lz += SIZE;
     if (lx >= SIZE || lz >= SIZE) return 0;
-    if (y < 0 || y >= Chunk::HEIGHT) return 0;
     return it->second.blocks[Chunk::index(lx, y, lz)];
+}
+
+bool World::IsChunkLoaded(const glm::vec3& position) const
+{
+    const int x = static_cast<int>(std::floor(position.x / Chunk::SIZE));
+    const int z = static_cast<int>(std::floor(position.z / Chunk::SIZE));
+    std::shared_lock lock(chunksMutex);
+    return chunks.contains({x, z});
+}
+
+bool World::IntersectsSolidBlocks(glm::vec3 min, glm::vec3 max) const
+{
+    const auto first = VoxelCollision::FirstCell(min);
+    const auto last = VoxelCollision::LastCell(max);
+    const auto& blocks = BlockManager::GetInstance();
+    std::shared_lock lock(chunksMutex);
+    for (int x = first.x; x <= last.x; ++x) {
+        for (int z = first.z; z <= last.z; ++z) {
+            for (int y = first.y; y <= last.y; ++y) {
+                if (blocks.IsCollidable(GetBlockAtUnlocked(x, y, z, BlockManager::AIR))) return true;
+            }
+        }
+    }
+    return false;
+}
+
+glm::vec3 World::ClipBlockMovement(glm::vec3 min, glm::vec3 max, glm::vec3 movement) const
+{
+    const auto& blocks = BlockManager::GetInstance();
+    constexpr int size = Chunk::SIZE;
+    static_assert((size & (size - 1)) == 0);
+    std::optional<std::pair<int, int>> cachedCoord;
+    const Chunk* cachedChunk = nullptr;
+    std::shared_lock lock(chunksMutex);
+    return VoxelCollision::ClipMovement(min, max, movement, [&](glm::ivec3 cell) {
+        if (cell.y < 0 || cell.y >= Chunk::HEIGHT) return false;
+        const int localX = cell.x & (size - 1);
+        const int localZ = cell.z & (size - 1);
+        const auto coord = std::pair{(cell.x - localX) / size, (cell.z - localZ) / size};
+        if (cachedCoord != coord) {
+            cachedCoord = coord;
+            const auto chunk = chunks.find(coord);
+            cachedChunk = chunk == chunks.end() ? nullptr : &chunk->second;
+        }
+        // Wait at streaming boundaries instead of moving or falling through missing terrain.
+        return cachedChunk == nullptr ||
+               blocks.IsCollidable(cachedChunk->blocks[Chunk::index(localX, cell.y, localZ)]);
+    });
 }
 
 void World::PlaceBlock(const glm::ivec3& position, int blockType) {
@@ -428,17 +487,7 @@ void World::EnqueueChunkUpdate(const std::pair<int, int>& coord) {
     if (it == chunks.end()) return;
     it->second.meshRequest = ++meshRequest;
     it->second.needsMeshUpdate = true;
-    if (inQueueChunks.insert(coord).second) {
-        int chunkX = coord.first;
-        int chunkZ = coord.second;
-        glm::vec3 chunkCenter(
-            chunkX * Chunk::SIZE + Chunk::SIZE / 2.0f,
-            Chunk::HEIGHT / 2.0f,
-            chunkZ * Chunk::SIZE + Chunk::SIZE / 2.0f
-        );
-        float distance = glm::distance(chunkCenter, currentCameraPos);
-        chunkUpdateQueue.emplace(chunkX, chunkZ, distance);
-    }
+    inQueueChunks.insert(coord);
 }
 
 std::vector<Rect> UnifiedGreedyMesh(const std::vector<glm::ivec2>& positions, float mergeThreshold = 1.0f) {
@@ -660,9 +709,9 @@ static void SplitPackedFaceRects(const std::vector<Rect>& rects, int blockScale,
 namespace {
 constexpr uint8_t kWaterBlock = BlockManager::WATER;
 
-int LodYOffset(int step) {
+int LodYOffset(int step, Chunk::TerrainType terrain) {
     if (step == 1) return 0;
-    if (GetWorldConfig().terrainType != FLAT) return -1;
+    if (terrain != FLAT) return -1;
 
     // Align the coarse cell containing the flat terrain's grass layer with
     // the top of that layer in the detailed mesh.
@@ -678,7 +727,8 @@ bool ExposesWaterFace(uint8_t adjacent) {
     return adjacent == BlockManager::AIR || IsPlantBlock(adjacent);
 }
 
-uint8_t SampleLodCell(const Chunk& chunk, const glm::ivec3& origin, int step) {
+template<class ReadBlock>
+uint8_t SampleLodCell(ReadBlock readBlock, const glm::ivec3& origin, int step) {
     // Preserve the terrain mesher's material priority and minimum occupancy.
     std::array<uint8_t, 256> counts{};
     uint8_t dominant = 0;
@@ -690,7 +740,7 @@ uint8_t SampleLodCell(const Chunk& chunk, const glm::ivec3& origin, int step) {
     for (int x = origin.x; x < origin.x + step; ++x) {
         for (int y = origin.y; y < origin.y + step; ++y) {
             for (int z = origin.z; z < origin.z + step; ++z) {
-                const uint8_t type = chunk.blocks[Chunk::index(x, y, z)];
+                const uint8_t type = readBlock(x, y, z);
                 if (type == 0 || IsPlantBlock(type)) continue;
                 if (type == 3) return 3;
                 ++occupied;
@@ -726,6 +776,35 @@ glm::ivec3 SideCell(int face, int u, int y, int step) {
     default: return {Chunk::SIZE - step, y, u};
     }
 }
+
+struct MeshBorder {
+    // The coarsest LOD reads four columns into the adjacent chunk.
+    int step = 0;
+    int firstX;
+    int firstZ;
+    int width;
+    int depth;
+    std::array<uint8_t, Chunk::HEIGHT * Chunk::SIZE * 4> blocks;
+
+    void Capture(const Chunk& chunk, int face, int stride) {
+        step = stride;
+        const auto origin = SideCell(face, 0, 0, step);
+        firstX = origin.x;
+        firstZ = origin.z;
+        width = face < 2 ? Chunk::SIZE : step;
+        depth = face < 2 ? step : Chunk::SIZE;
+        auto* row = blocks.data();
+        for (int y = 0; y < Chunk::HEIGHT; ++y) {
+            for (int z = firstZ; z < firstZ + depth; ++z, row += width) {
+                std::copy_n(chunk.blocks + Chunk::index(firstX, y, z), width, row);
+            }
+        }
+    }
+
+    uint8_t Read(int x, int y, int z) const {
+        return blocks[(y * depth + z - firstZ) * width + x - firstX];
+    }
+};
 
 glm::vec3 LocalFaceCenter(int face, int fixed, const Rect& rect, int step) {
     const float u = (rect.x + rect.width * 0.5f) * step;
@@ -767,25 +846,22 @@ void AppendMergedFaces(Chunk& chunk, uint8_t face, uint8_t type, uint8_t texture
 }
 
 void AppendChunkSides(Chunk& chunk, int step, std::span<const uint8_t> lodCells,
-                      const ChunkMap& chunks, const glm::vec3& cameraPos) {
-    const int chunkX = chunk.chunkX / Chunk::SIZE;
-    const int chunkZ = chunk.chunkZ / Chunk::SIZE;
-    const int yOffset = LodYOffset(step);
-    const bool alignWater = GetWorldConfig().terrainType == ADVANCED;
+                      const std::array<MeshBorder, 4>& borders, Chunk::TerrainType terrain) {
+    const int yOffset = LodYOffset(step, terrain);
+    const bool alignWater = terrain == ADVANCED;
     const int waterYOffset = alignWater ? 0 : yOffset;
     std::array<uint8_t, Chunk::SIZE * Chunk::HEIGHT> neighborTypes;
     std::unordered_map<uint8_t, std::vector<glm::ivec2>> facesByType;
     std::vector<Rect> split;
     for (int face = 0; face < 4; ++face) {
-        const auto direction = kFaceDirections[face];
-        const auto neighbor = chunks.find({chunkX + direction.x, chunkZ + direction.z});
-        if (neighbor == chunks.end()) continue;
-        const Chunk& other = neighbor->second;
-        const int otherStep = StepForLod(RequestedLod(other, cameraPos));
+        const MeshBorder& other = borders[face];
+        const int otherStep = other.step;
+        if (otherStep == 0) continue;
         const int edgeWidth = Chunk::SIZE / otherStep;
         const int edgeStep = std::min(step, otherStep);
-        const int otherYOffset = LodYOffset(otherStep);
+        const int otherYOffset = LodYOffset(otherStep, terrain);
         const bool otherWaterUnshifted = alignWater && otherYOffset != 0;
+        const auto readNeighbor = [&other](int x, int y, int z) { return other.Read(x, y, z); };
 
         // Sample each neighbor cell once at its own LOD, then compare coverage on
         // the finer grid along the shared plane.
@@ -793,7 +869,7 @@ void AppendChunkSides(Chunk& chunk, int step, std::span<const uint8_t> lodCells,
             for (int u = 0; u < Chunk::SIZE; u += otherStep) {
                 const glm::ivec3 cell = SideCell(face ^ 1, u, y, otherStep);
                 neighborTypes[(y / otherStep) * edgeWidth + u / otherStep] = otherStep == 1
-                    ? other.blocks[Chunk::index(cell.x, cell.y, cell.z)] : SampleLodCell(other, cell, otherStep);
+                    ? readNeighbor(cell.x, cell.y, cell.z) : SampleLodCell(readNeighbor, cell, otherStep);
             }
         }
 
@@ -828,21 +904,21 @@ void AppendChunkSides(Chunk& chunk, int step, std::span<const uint8_t> lodCells,
         }
     }
 }
-}
 
-void World::GenerateLODMesh(Chunk* chunk, int step) {
+void GenerateLODMesh(Chunk* chunk, int step, const std::array<MeshBorder, 4>& borders,
+                     Chunk::TerrainType terrain) {
     chunk->opaqueFaceInstances.clear();
     chunk->alphaFaceInstances.clear();
     chunk->transparentFaceInstances.clear();
-    const auto start = std::chrono::high_resolution_clock::now();
     const int width = Chunk::SIZE / step;
     const int height = Chunk::HEIGHT / step;
     std::vector<uint8_t> cells(width * width * height);
+    const auto readBlock = [chunk](int x, int y, int z) { return chunk->blocks[Chunk::index(x, y, z)]; };
     for (int x = 0; x < Chunk::SIZE; x += step) {
         for (int y = 0; y < Chunk::HEIGHT; y += step) {
             for (int z = 0; z < Chunk::SIZE; z += step) {
                 const glm::ivec3 cell(x, y, z);
-                cells[LodCellIndex(cell, step)] = SampleLodCell(*chunk, cell, step);
+                cells[LodCellIndex(cell, step)] = SampleLodCell(readBlock, cell, step);
             }
         }
     }
@@ -879,8 +955,8 @@ void World::GenerateLODMesh(Chunk* chunk, int step) {
     }
 
     std::vector<Rect> split;
-    const int yOffset = LodYOffset(step);
-    const int waterYOffset = GetWorldConfig().terrainType == ADVANCED ? 0 : yOffset;
+    const int yOffset = LodYOffset(step, terrain);
+    const int waterYOffset = terrain == ADVANCED ? 0 : yOffset;
     for (const auto& [key, positions] : faceGroups) {
         const auto face = static_cast<uint8_t>((key.key >> 48) & 0xff);
         const auto type = static_cast<uint8_t>((key.key >> 40) & 0xff);
@@ -889,18 +965,14 @@ void World::GenerateLODMesh(Chunk* chunk, int step) {
         AppendMergedFaces(*chunk, face, type, texture, fixed, step,
                           type == kWaterBlock ? waterYOffset : yOffset, positions, split);
     }
-    AppendChunkSides(*chunk, step, cells, chunks, currentCameraPos);
-
-    const auto end = std::chrono::high_resolution_clock::now();
-    std::lock_guard lock(timeMutex);
-    totalMeshTime += std::chrono::duration<double, std::milli>(end - start).count();
+    AppendChunkSides(*chunk, step, cells, borders, terrain);
 }
 
-void World::GenerateMesh(Chunk* chunk) {
+void GenerateMesh(Chunk* chunk, const std::array<MeshBorder, 4>& borders,
+                  const glm::vec3& cameraPos, Chunk::TerrainType terrain) {
     chunk->opaqueFaceInstances.clear();
     chunk->transparentFaceInstances.clear();
     chunk->alphaFaceInstances.clear();
-    auto start = std::chrono::high_resolution_clock::now();
     thread_local std::vector<Rect> rects;
     rects.clear();
 
@@ -914,97 +986,54 @@ void World::GenerateMesh(Chunk* chunk) {
     std::vector<glm::ivec3> plantPositions;
 
     const auto& dirs = kFaceDirections;
-    const auto faceVisible = [this](uint8_t type, uint8_t adjacent) {
+    const auto faceVisible = [](uint8_t type, uint8_t adjacent) {
         if (type == kWaterBlock) return ExposesWaterFace(adjacent);
-        return adjacent != type && (adjacent == BlockManager::AIR || IsTransparent(adjacent));
+        return adjacent != type && (adjacent == BlockManager::AIR || World::IsTransparent(adjacent));
     };
-    const int lodLevel = RequestedLod(*chunk, currentCameraPos);
+    const int lodLevel = RequestedLod(*chunk, cameraPos);
     const MeshMode meshMode = GetMeshMode();
     chunk->lodLevel = lodLevel;
     const glm::vec3 chunkCenter(chunk->chunkX + Chunk::SIZE / 2.0f, Chunk::HEIGHT / 2.0f,
                                 chunk->chunkZ + Chunk::SIZE / 2.0f);
-    const float distance = glm::distance(chunkCenter, currentCameraPos);
+    const float distance = glm::distance(chunkCenter, cameraPos);
     const int step = StepForLod(lodLevel);
     if (step > 1) {
-        GenerateLODMesh(chunk, step);
+        GenerateLODMesh(chunk, step, borders, terrain);
         return;
     }
 
-    for (int x = 0; x < Chunk::SIZE; x++) {
-        for (int z = 0; z < Chunk::SIZE; z++) {
-            for (int y = Chunk::HEIGHT - 1; y >= 0; y--) {
-                uint8_t type = chunk->blocks[Chunk::index(x, y, z)];
-                if (type == 0 || y == 0) continue;
-                if (type == 13 || type == 14) {
-                    if (lodLevel <= 1) {  // lodLevel从1开始，所以<=2表示最详细和中等级别
-                        plantPositions.emplace_back(x, y, z);
-                    }
+    // Chunk::index stores X contiguously. Visit each block and test each
+    // neighbor once before putting visible faces into the greedy groups.
+    for (int y = Chunk::HEIGHT - 1; y > 0; --y) {
+        for (int z = 0; z < Chunk::SIZE; ++z) {
+            for (int x = 0; x < Chunk::SIZE; ++x) {
+                const uint8_t type = chunk->blocks[Chunk::index(x, y, z)];
+                if (type == BlockManager::AIR) continue;
+                if (IsPlantBlock(type)) {
+                    if (lodLevel <= 1) plantPositions.emplace_back(x, y, z);
                     continue;
                 }
-                bool surrounded = true;
-                uint8_t neighborType = 0;
-                for (int i = 0; i < 6; ++i) {
-                    const auto& dir = dirs[i];
-                    int nx = x + dir.x;
-                    int ny = y + dir.y;
-                    int nz = z + dir.z;
-                    if (nx < 0 || nx >= Chunk::SIZE || nz < 0 || nz >= Chunk::SIZE) continue;
-                    neighborType = (ny < 0 || ny >= Chunk::HEIGHT)
-                        ? 0 : chunk->blocks[Chunk::index(nx, ny, nz)];
 
-                    if (faceVisible(type, neighborType)) {
-                        surrounded = false;
-                        break;
-                    }
+                for (uint8_t face = 0; face < dirs.size(); ++face) {
+                    const auto& dir = dirs[face];
+                    const int nx = x + dir.x;
+                    const int ny = y + dir.y;
+                    const int nz = z + dir.z;
+                    if (nx < 0 || nx >= Chunk::SIZE || nz < 0 || nz >= Chunk::SIZE) continue;
+                    const uint8_t neighbor = ny >= Chunk::HEIGHT
+                        ? BlockManager::AIR : chunk->blocks[Chunk::index(nx, ny, nz)];
+                    if (!faceVisible(type, neighbor)) continue;
+
+                    const int fixed = face < 2 ? z + (face == 0)
+                                    : face < 4 ? x + (face == 3) : y + (face == 4);
+                    const glm::ivec2 plane = face < 2 ? glm::ivec2(x, y)
+                                           : face < 4 ? glm::ivec2(z, y) : glm::ivec2(x, z);
+                    const FaceGroupKey key(face, type, GetFaceTextureIndex(type, face), fixed);
+                    faceGroups[key].push_back(plane);
                 }
-
-
-                if (surrounded) continue;
-
-                for (const auto& dir : dirs) {
-                    int nx = x + dir.x;
-                    int ny = y + dir.y;
-                    int nz = z + dir.z;
-
-                    if (nx < 0 || nx >= Chunk::SIZE || nz < 0 || nz >= Chunk::SIZE) continue;
-                    neighborType = (ny < 0 || ny >= Chunk::HEIGHT)
-                        ? 0 : chunk->blocks[Chunk::index(nx, ny, nz)];
-                    if (faceVisible(type, neighborType)) {
-                        uint8_t faceIndex;
-                        uint8_t texIndex;
-                        int fixedCoord;
-                        glm::ivec2 pos;
-                        const BlockType& blockType = blockTypes[type];
-                        if (dir.x != 0) {
-                            bool positive = (dir.x > 0);
-                            faceIndex = positive ? static_cast<uint8_t>(3) : static_cast<uint8_t>(2);
-                            texIndex = GetFaceTextureIndex(type, faceIndex);
-                            fixedCoord = positive ? (x + 1) : x;
-                            pos = glm::ivec2(z, y);
-                        }
-                        else if (dir.y != 0) {
-                            bool positive = (dir.y > 0);
-                            faceIndex = positive ? static_cast<uint8_t>(4) : static_cast<uint8_t>(5);
-                            texIndex = GetFaceTextureIndex(type, faceIndex);
-                            fixedCoord = positive ? (y + 1) : y;
-                            pos = glm::ivec2(x, z);
-                        }
-                        else {
-                            bool positive = (dir.z > 0);
-                            faceIndex = positive ? static_cast<uint8_t>(0) : static_cast<uint8_t>(1);
-                            texIndex = GetFaceTextureIndex(type, faceIndex);
-                            fixedCoord = positive ? (z + 1) : z;
-                            pos = glm::ivec2(x, y);
-                        }
-                        FaceGroupKey key(faceIndex, type, texIndex, fixedCoord);
-                        faceGroups[key].push_back(pos);
-                    }
-                };
             }
         }
-
     }
-
     std::vector<Rect> splitRects;
     for (auto& [key, positions] : faceGroups) {
         rects.clear();
@@ -1015,8 +1044,8 @@ void World::GenerateMesh(Chunk* chunk) {
             const float threshold = lodLevel <= 1 ? 1.0f : (lodLevel == 2 ? 0.5f : 0.1f);
             rects = UnifiedGreedyMesh(positions, threshold);
         } else if (lodLevel > 0) {
-            rects = UnifiedGreedyMesh(positions, 1.0f);
-            if (meshMode == MeshMode::Lod && lodLevel > 1) rects = UnifiedGreedyMesh(positions, 0.5f);
+            const float threshold = meshMode == MeshMode::Lod && lodLevel > 1 ? 0.5f : 1.0f;
+            rects = UnifiedGreedyMesh(positions, threshold);
         }
         else {
             rects.reserve(positions.size());
@@ -1073,268 +1102,300 @@ void World::GenerateMesh(Chunk* chunk) {
         //}
     }
 
-    AppendChunkSides(*chunk, 1, {}, chunks, currentCameraPos);
+    AppendChunkSides(*chunk, 1, {}, borders, terrain);
     chunk->lastMeshDistance = distance;
     chunk->needsMeshUpdate = false;
-    auto end = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-    std::chrono::duration<double, std::milli> ms_double = end - start;
-    //std::cout << std::fixed << std::setprecision(3) << ms_double.count() << " ms" << std::endl;
-    {
-        std::lock_guard<std::mutex> lock(timeMutex);
-        totalMeshTime += ms_double.count();
+}
+} // namespace
+
+namespace {
+bool InStreamWindow(const std::pair<int, int>& coord, int x, int z, int64_t radius) {
+    const int64_t dx = int64_t(coord.first) - x;
+    const int64_t dz = int64_t(coord.second) - z;
+    return std::abs(dx) <= radius && std::abs(dz) <= radius && dx * dx + dz * dz <= radius * radius;
+}
+}
+
+void World::SubmitTerrainJob(const std::pair<int, int>& coord) {
+    auto result = std::make_shared<ChunkMap::node_type>();
+    const auto terrain = GetWorldConfig().terrainType;
+    auto ready = JobSystem::GetInstance().Submit([coord, terrain, result] {
+        Core::CpuStageTrace timing("world.generate_chunk");
+        ChunkMap staging;
+        const auto entry = staging.try_emplace(coord).first;
+        entry->second.Generate(coord.first * Chunk::SIZE, coord.second * Chunk::SIZE, terrain);
+        *result = staging.extract(entry);
+    });
+    terrainJobs.push_back({coord, std::move(result), std::move(ready)});
+}
+
+void World::CacheChunk(ChunkMap::node_type node) {
+    if (chunkCache.size() >= MAX_CHUNK_CACHE) chunkCache.erase(chunkCache.begin());
+    chunkCache.insert(std::move(node));
+}
+
+void World::ActivateChunk(ChunkMap::node_type node) {
+    Core::CpuStageTrace timing("world.stream_activate_chunk");
+    const auto entry = chunks.insert(std::move(node)).position;
+    const auto& coord = entry->first;
+    Chunk& chunk = entry->second;
+    if (chunk.publishedMeshRevision != 0) {
+        chunk.publishedMeshRevision = ++meshRevision;
+        RecordRasterMeshChange(coord);
+    } else if (const auto edits = blockEdits.find(coord); edits != blockEdits.end()) {
+        for (const auto& [index, block] : edits->second) chunk.blocks[index] = block;
+    }
+    chunk.requestedLodLevel = LodForChunk(chunk, currentCameraPos);
+    EnqueueChunkUpdate(coord);
+    MarkNeighborsForUpdate(coord.first, coord.second);
+}
+
+void World::StreamChunks(int camChunkX, int camChunkZ, glm::ivec2 lead) {
+    const bool rebuildWindow = !initialGenerationDone || streamedRadius != renderRadius;
+    if (rebuildWindow || camChunkX != cachedCamChunkX || camChunkZ != cachedCamChunkZ) {
+        Core::CpuStageTrace timing("world.stream_window");
+        if (rebuildWindow) {
+            Core::CpuStageTrace windowTiming("world.stream_build_window");
+            const int64_t radius = renderRadius;
+            streamOffsets.clear();
+            for (int64_t dx = -radius; dx <= radius; ++dx) {
+                for (int64_t dz = -radius; dz <= radius; ++dz) {
+                    if (dx * dx + dz * dz <= radius * radius) {
+                        streamOffsets.emplace_back(static_cast<int>(dx), static_cast<int>(dz));
+                    }
+                }
+            }
+            std::stable_sort(streamOffsets.begin(), streamOffsets.end(), [](const auto& a, const auto& b) {
+                return int64_t(a.first) * a.first + int64_t(a.second) * a.second <
+                       int64_t(b.first) * b.first + int64_t(b.second) * b.second;
+            });
+            chunks.reserve(std::max(chunks.size(), streamOffsets.size()));
+            chunkCache.reserve(MAX_CHUNK_CACHE);
+        }
+
+        pendingUnloads.clear();
+        for (const auto& [coord, chunk] : chunks) {
+            if (!InStreamWindow(coord, camChunkX, camChunkZ, renderRadius)) pendingUnloads.push_back(coord);
+        }
+        cachedCamChunkX = camChunkX;
+        cachedCamChunkZ = camChunkZ;
+        streamedRadius = renderRadius;
+        initialGenerationDone = true;
+        nextStreamOffset = 0;
+    }
+
+    if (!pendingUnloads.empty()) {
+        Core::CpuStageTrace timing("world.stream_unload");
+        constexpr int maxUnloads = 16;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
+        for (int count = 0; !pendingUnloads.empty() && count < maxUnloads; ++count) {
+            if (count > 0 && std::chrono::steady_clock::now() >= deadline) break;
+            const auto coord = pendingUnloads.back();
+            pendingUnloads.pop_back();
+            auto outgoing = chunks.extract(coord);
+            if (outgoing.empty()) continue;
+            inQueueChunks.erase(coord);
+            if (outgoing.mapped().publishedMeshRevision != 0) {
+                ++meshRevision;
+                RecordRasterMeshChange(coord);
+            }
+            CacheChunk(std::move(outgoing));
+            MarkNeighborsForUpdate(coord.first, coord.second);
+        }
+    }
+
+    if (terrainJobs.empty() && nextStreamOffset == streamOffsets.size()) return;
+    Core::CpuStageTrace timing("world.stream_load");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(1);
+    for (auto job = terrainJobs.begin(); job != terrainJobs.end();) {
+        if (job->ready.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++job;
+            continue;
+        }
+        job->ready.get();
+        if (InStreamWindow(job->coord, camChunkX, camChunkZ, renderRadius)) {
+            ActivateChunk(std::move(*job->result));
+        } else {
+            CacheChunk(std::move(*job->result));
+        }
+        job = terrainJobs.erase(job);
+    }
+
+    constexpr unsigned maxRestores = 16;
+    unsigned restored = 0;
+    const auto request = [&](const std::pair<int, int>& coord) {
+        if (chunks.contains(coord)) return true;
+        if (restored == maxRestores || std::chrono::steady_clock::now() >= deadline) return false;
+        if (const auto cached = chunkCache.find(coord); cached != chunkCache.end()) {
+            Core::CpuStageTrace restoreTiming("world.restore_cached_chunk");
+            ActivateChunk(chunkCache.extract(cached));
+            ++restored;
+            return true;
+        }
+        const auto isPending = [&](const TerrainJob& job) { return job.coord == coord; };
+        if (std::any_of(terrainJobs.begin(), terrainJobs.end(), isPending)) return true;
+        if (terrainJobs.size() == maxTerrainJobs) return false;
+        SubmitTerrainJob(coord);
+        return true;
+    };
+
+    // Keep the camera's own chunk first, then prefetch a narrow strip in its path.
+    request({camChunkX, camChunkZ});
+    const int steps = std::max(std::abs(lead.x), std::abs(lead.y));
+    const glm::ivec2 side = std::abs(lead.x) >= std::abs(lead.y) ? glm::ivec2(0, 1) : glm::ivec2(1, 0);
+    for (int step = 1; step <= steps; ++step) {
+        const glm::ivec2 forward(glm::round(glm::vec2(lead) * (float(step) / steps)));
+        for (int lane : {0, -1, 1}) {
+            const glm::ivec2 offset = forward + lane * side;
+            const auto coord = std::pair{camChunkX + offset.x, camChunkZ + offset.y};
+            if (InStreamWindow(coord, camChunkX, camChunkZ, renderRadius)) request(coord);
+        }
+    }
+    for (; nextStreamOffset < streamOffsets.size(); ++nextStreamOffset) {
+        const auto& [dx, dz] = streamOffsets[nextStreamOffset];
+        if (!request({camChunkX + dx, camChunkZ + dz})) break;
     }
 }
 
-void World::Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frustumPlanes) {
+void World::Update(const glm::vec3& cameraPos, const std::array<Plane, 6>& frustumPlanes, float deltaTime) {
     Core::CpuStageTrace timing("world.update");
-    auto start = std::chrono::high_resolution_clock::now();
-    auto t0 = start;
     ProcessModifications();
 
-    int camChunkX = static_cast<int>(std::floor(cameraPos.x / Chunk::SIZE));
-    int camChunkZ = static_cast<int>(std::floor(cameraPos.z / Chunk::SIZE));
-    bool cameraChunkChanged = (camChunkX != cachedCamChunkX) || (camChunkZ != cachedCamChunkZ);
+    const int camChunkX = static_cast<int>(std::floor(cameraPos.x / Chunk::SIZE));
+    const int camChunkZ = static_cast<int>(std::floor(cameraPos.z / Chunk::SIZE));
+    glm::vec2 lead(0.0f);
     {
         Core::CpuStageTrace lockTiming("world.stream_lock");
         std::unique_lock lock(chunksMutex);
         lockTiming.Stop();
+        const bool cameraMoved = cameraPos != currentCameraPos;
+        if (initialGenerationDone && deltaTime > 0.0f) {
+            const glm::vec3 movement = cameraPos - currentCameraPos;
+            const glm::vec2 horizontal(movement.x, movement.z);
+            const float distance = glm::length(horizontal);
+            if (distance > 0.0f) {
+                constexpr float lookAheadSeconds = 0.65f;
+                constexpr float maxLookAhead = 4.0f * Chunk::SIZE;
+                lead = horizontal * std::min(lookAheadSeconds / deltaTime, maxLookAhead / distance);
+            }
+        }
         currentCameraPos = cameraPos;
         currentFrustumPlanes = frustumPlanes;
         lastFrustumPlanes = frustumPlanes;
-        const bool rebuildWindow = !initialGenerationDone || streamedRadius != renderRadius;
-        if (rebuildWindow || cameraChunkChanged) {
-            Core::CpuStageTrace streamTiming("world.stream_window");
-            const int64_t radius = renderRadius;
-            const int64_t radiusSquared = radius * radius;
-            if (rebuildWindow) {
-                Core::CpuStageTrace windowTiming("world.stream_build_window");
-                streamOffsets.clear();
-                for (int64_t dx = -radius; dx <= radius; ++dx) {
-                    for (int64_t dz = -radius; dz <= radius; ++dz) {
-                        if (dx * dx + dz * dz <= radiusSquared) {
-                            streamOffsets.emplace_back(static_cast<int>(dx), static_cast<int>(dz));
-                        }
-                    }
-                }
-                std::stable_sort(streamOffsets.begin(), streamOffsets.end(), [](const auto& a, const auto& b) {
-                    return int64_t(a.first) * a.first + int64_t(a.second) * a.second <
-                           int64_t(b.first) * b.first + int64_t(b.second) * b.second;
-                });
-                chunks.reserve(streamOffsets.size());
-                chunkCache.reserve(MAX_CHUNK_CACHE);
-            }
+        StreamChunks(camChunkX, camChunkZ, glm::ivec2(glm::round(lead / float(Chunk::SIZE))));
 
-            {
-                Core::CpuStageTrace unloadTiming("world.stream_unload");
-                auto it = chunks.begin();
-                while (it != chunks.end()) {
-                    const int64_t dx = static_cast<int64_t>(it->first.first) - camChunkX;
-                    const int64_t dz = static_cast<int64_t>(it->first.second) - camChunkZ;
-                    if (std::abs(dx) > radius || std::abs(dz) > radius || dx * dx + dz * dz > radiusSquared) {
-                        Core::CpuStageTrace chunkTiming("world.stream_unload_chunk");
-                        Core::CpuStageTrace cacheTiming("world.stream_unload_cache");
-                        const auto outgoing = it++;
-                        const auto coord = outgoing->first;
-                        if (chunkCache.size() >= MAX_CHUNK_CACHE) {
-                            chunkCache.erase(chunkCache.begin());
-                        }
-                        ++meshRevision;
-                        if (outgoing->second.publishedMeshRevision != 0) RecordRasterMeshChange(coord);
-                        // The active and cached maps have disjoint keys and identical node types.
-                        chunkCache.insert(chunks.extract(outgoing));
-                        cacheTiming.Stop();
-                        {
-                            Core::CpuStageTrace neighborTiming("world.stream_unload_neighbors");
-                            MarkNeighborsForUpdate(coord.first, coord.second);
-                        }
-                    }
-                    else {
-                        ++it;
-                    }
-                }
-            }
-
-            cachedCamChunkX = camChunkX;
-            cachedCamChunkZ = camChunkZ;
-            streamedRadius = renderRadius;
-            initialGenerationDone = true;
-            nextStreamOffset = 0;
-        }
-
-        if (nextStreamOffset < streamOffsets.size()) {
-            Core::CpuStageTrace loadTiming("world.stream_load");
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(3);
-            unsigned loaded = 0;
-            for (; nextStreamOffset < streamOffsets.size(); ++nextStreamOffset) {
-                const auto& [dx, dz] = streamOffsets[nextStreamOffset];
-                const auto coord = std::pair{camChunkX + dx, camChunkZ + dz};
-                if (!chunks.count(coord)) {
-                    if (incrementalStreaming && loaded > 0 &&
-                        (loaded >= 16 || std::chrono::steady_clock::now() >= deadline)) break;
-                    Core::CpuStageTrace chunkTiming("world.stream_load_missing");
-                    const auto cacheIt = chunkCache.find(coord);
-                    if (cacheIt != chunkCache.end()) {
-                        Core::CpuStageTrace restoreTiming("world.restore_cached_chunk");
-                        Core::CpuStageTrace insertionTiming("world.stream_activate_chunk");
-                        Chunk& chunk = chunks.insert(chunkCache.extract(cacheIt)).position->second;
-                        insertionTiming.Stop();
-                        if (chunk.publishedMeshRevision != 0) {
-                            chunk.publishedMeshRevision = ++meshRevision;
-                            RecordRasterMeshChange(coord);
-                        }
-                    }
-                    else {
-                        Core::CpuStageTrace insertionTiming("world.stream_activate_chunk");
-                        const auto entry = chunks.try_emplace(coord).first;
-                        insertionTiming.Stop();
-                        Core::CpuStageTrace generationTiming("world.generate_chunk");
-                        try {
-                            entry->second.Generate(coord.first * Chunk::SIZE, coord.second * Chunk::SIZE);
-                            const auto edits = blockEdits.find(coord);
-                            if (edits != blockEdits.end()) {
-                                for (const auto& [index, block] : edits->second) entry->second.blocks[index] = block;
-                            }
-                        } catch (...) {
-                            chunks.erase(entry);
-                            throw;
-                        }
-                    }
-                    Core::CpuStageTrace neighborTiming("world.stream_load_neighbors");
-                    EnqueueChunkUpdate(coord);
+        if (cameraMoved) {
+            Core::CpuStageTrace scanTiming("world.lod_scan");
+            for (auto& [coord, chunk] : chunks) {
+                const int lod = LodForChunk(chunk, cameraPos);
+                const int previous = chunk.requestedLodLevel;
+                if (previous == lod) continue;
+                chunk.requestedLodLevel = lod;
+                // Changing the sampling stride changes coverage on both sides of a seam.
+                if (previous >= 0 && StepForLod(previous) != StepForLod(lod)) {
                     MarkNeighborsForUpdate(coord.first, coord.second);
-                    ++loaded;
                 }
+                if (previous >= 0 || !chunk.needsMeshUpdate) EnqueueChunkUpdate(coord);
             }
         }
     }
-    auto tSetEnd = std::chrono::high_resolution_clock::now();
+    ScheduleMeshJobs(lead);
+}
 
-    // 检查所有活跃区块的LOD级别变化，如果改变则标记需要更新
-    {
-        Core::CpuStageTrace lockTiming("world.lod_lock");
-        std::optional<Core::CpuStageTrace> scanTiming;
-        std::unique_lock lock(chunksMutex);
-        lockTiming.Stop();
-        scanTiming.emplace("world.lod_scan");
-        for (auto& [coord, chunk] : chunks) {
-            const int lod = LodForChunk(chunk, currentCameraPos);
-            const int previous = chunk.requestedLodLevel;
-            if (previous == lod) continue;
-            chunk.requestedLodLevel = lod;
+void World::ScheduleMeshJobs(glm::vec2 lead) {
+    Core::CpuStageTrace queueTiming("world.mesh_queue");
+    if (inQueueChunks.empty()) return;
+    std::lock_guard jobsLock(meshJobsMutex);
+    std::erase_if(meshJobs, [](const MeshJob& job) {
+        return job.ready.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    });
+    const size_t inFlightLimit = 2 * static_cast<size_t>(maxUpdatesPerFrame);
+    if (meshJobs.size() >= inFlightLimit) return;
 
-            // Changing the sampling stride changes coverage on both sides of a seam.
-            if (previous >= 0 && StepForLod(previous) != StepForLod(lod)) {
-                MarkNeighborsForUpdate(coord.first, coord.second);
-            }
-            if (previous >= 0 || !chunk.needsMeshUpdate) EnqueueChunkUpdate(coord);
+    const glm::vec2 camera(currentCameraPos.x, currentCameraPos.z);
+    const glm::vec2 lookAhead = camera + lead;
+    std::vector<ChunkUpdateTask> pending;
+    pending.reserve(inQueueChunks.size());
+    for (const auto& coord : inQueueChunks) {
+        const glm::vec2 center((coord.first + 0.5f) * Chunk::SIZE, (coord.second + 0.5f) * Chunk::SIZE);
+        const glm::vec2 nearDelta = center - camera;
+        const glm::vec2 aheadDelta = center - lookAhead;
+        const float priority = std::min(glm::dot(nearDelta, nearDelta),
+            glm::dot(aheadDelta, aheadDelta) + Chunk::SIZE * Chunk::SIZE);
+        pending.emplace_back(coord.first, coord.second, priority);
+    }
+    std::make_heap(pending.begin(), pending.end());
+
+    int submitted = 0;
+    while (!pending.empty() && submitted < maxUpdatesPerFrame && meshJobs.size() < inFlightLimit) {
+        std::pop_heap(pending.begin(), pending.end());
+        const auto task = pending.back();
+        pending.pop_back();
+        if (std::any_of(meshJobs.begin(), meshJobs.end(), [&](const MeshJob& job) {
+                return job.coord == task.coord;
+            })) continue;
+        inQueueChunks.erase(task.coord);
+
+        bool needsMesh = false;
+        {
+            std::shared_lock lock(chunksMutex);
+            const auto it = chunks.find(task.coord);
+            needsMesh = it != chunks.end() && it->second.needsMeshUpdate;
         }
-        scanTiming->Stop();
-    }
-    auto tLodEnd = std::chrono::high_resolution_clock::now();
-
-    {
-        Core::CpuStageTrace queueTiming("world.mesh_queue");
-        int updatesThisFrame = 0;
-        while (!chunkUpdateQueue.empty() && updatesThisFrame < maxUpdatesPerFrame) {
-            auto task = chunkUpdateQueue.top();
-            chunkUpdateQueue.pop();
-            inQueueChunks.erase(task.coord);
-
-            bool needsMesh = false;
-            {
-                std::shared_lock lock(chunksMutex);
-                const auto it = chunks.find(task.coord);
-                needsMesh = it != chunks.end() && it->second.needsMeshUpdate;
-            }
-            if (needsMesh) {
-                SubmitMeshTask(task.coord);
-                ++updatesThisFrame;
-            }
-        }
-    }
-    auto tQueueEnd = std::chrono::high_resolution_clock::now();
-
-    double frameMeshTime = 0.0;
-    {
-        std::lock_guard<std::mutex> lock(timeMutex);
-        frameMeshTime = totalMeshTime;
-        //totalMeshTime = 0;
-    }
-
-    if (frameMeshTime > 0.0 && frameMeshTime != lastPrintedMeshTime) {
-        //std::cout << "Total mesh generation time: " << frameMeshTime << " ms" << std::endl;
-        lastPrintedMeshTime = frameMeshTime;
-    }
-
-    // ===== World::Update 分阶段耗时（每 240 帧输出）=====
-    {
-        static double s_accProc = 0, s_accSet = 0, s_accLod = 0, s_accQueue = 0, s_accTotal = 0;
-        static int s_fc = 0;
-        auto tEnd = std::chrono::high_resolution_clock::now();
-        const double procMs = std::chrono::duration<double, std::milli>(tSetEnd - t0).count();
-        const double setMs = std::chrono::duration<double, std::milli>(tLodEnd - tSetEnd).count();
-        const double lodMs = std::chrono::duration<double, std::milli>(tQueueEnd - tLodEnd).count();
-        const double queueMs = std::chrono::duration<double, std::milli>(tEnd - tQueueEnd).count();
-        const double totalMs = std::chrono::duration<double, std::milli>(tEnd - t0).count();
-        s_accProc += procMs; s_accSet += setMs; s_accLod += lodMs; s_accQueue += queueMs; s_accTotal += totalMs;
-        if (++s_fc >= 240) {
-            // 暂时注释：World::Update 耗时打印
-            // printf("[World::Update] avg240: proc=%.4fms set=%.4fms lod=%.4fms queue=%.4fms total=%.4fms | last=%.4fms chunks=%zu\n",
-            //     s_accProc / 240.0, s_accSet / 240.0, s_accLod / 240.0, s_accQueue / 240.0, s_accTotal / 240.0, totalMs,
-            //     chunks.size());
-            s_accProc = s_accSet = s_accLod = s_accQueue = s_accTotal = 0.0;
-            s_fc = 0;
+        if (needsMesh) {
+            SubmitMeshTask(task.coord);
+            ++submitted;
         }
     }
 }
 
 void World::SubmitMeshTask(const std::pair<int, int>& coord) {
     Core::CpuStageTrace timing("world.mesh_submit");
-    JobSystem& scheduler = JobSystem::GetInstance();
-    scheduler.Start();
-
-    std::lock_guard<std::mutex> lock(meshJobsMutex);
-    meshJobs.erase(std::remove_if(meshJobs.begin(), meshJobs.end(), [](const JobSystem::JobHandle& job) {
-        return job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-    }), meshJobs.end());
-    meshJobs.emplace_back(scheduler.Submit([this, coord] {
+    auto ready = JobSystem::GetInstance().Submit([this, coord] {
         ProcessMeshTask(coord);
-    }));
+    });
+    meshJobs.push_back({coord, std::move(ready)});
 }
 
 void World::WaitForMeshTasks() {
-    std::vector<JobSystem::JobHandle> jobs;
+    std::vector<MeshJob> jobs;
     {
         std::lock_guard<std::mutex> lock(meshJobsMutex);
         jobs.swap(meshJobs);
     }
-    for (const JobSystem::JobHandle& job : jobs) {
-        if (job.valid()) job.wait();
-    }
+    for (const MeshJob& job : jobs) job.ready.wait();
 }
 
 void World::ProcessMeshTask(const std::pair<int, int>& task) {
     Chunk mesh;
+    std::array<MeshBorder, 4> borders;
+    glm::vec3 cameraPos;
+    Chunk::TerrainType terrain;
     {
-        // The mesher reads current neighbor blocks under the shared lock.
         Core::CpuStageTrace lockTiming("world.mesh_worker_lock");
-        std::optional<Core::CpuStageTrace> workerTiming;
-        std::optional<Core::CpuStageTrace> geometryTiming;
         std::shared_lock lock(chunksMutex);
         lockTiming.Stop();
         const auto entry = chunks.find(task);
         if (entry == chunks.end() || !entry->second.needsMeshUpdate) return;
-        workerTiming.emplace("world.mesh_worker");
+        Core::CpuStageTrace snapshotTiming("world.mesh_worker_snapshot");
+        cameraPos = currentCameraPos;
+        terrain = GetWorldConfig().terrainType;
         mesh.chunkX = entry->second.chunkX;
         mesh.chunkZ = entry->second.chunkZ;
         mesh.meshRequest = entry->second.meshRequest;
         mesh.requestedLodLevel = entry->second.requestedLodLevel;
         std::copy_n(entry->second.blocks, std::size(mesh.blocks), mesh.blocks);
-        geometryTiming.emplace("world.mesh_geometry");
-        GenerateMesh(&mesh);
-        geometryTiming->Stop();
-        workerTiming->Stop();
+        for (int face = 0; face < std::ssize(borders); ++face) {
+            const auto direction = kFaceDirections[face];
+            const auto neighbor = chunks.find({task.first + direction.x, task.second + direction.z});
+            if (neighbor == chunks.end()) continue;
+            const int step = StepForLod(RequestedLod(neighbor->second, cameraPos));
+            borders[face].Capture(neighbor->second, face ^ 1, step);
+        }
+    }
+    {
+        Core::CpuStageTrace geometryTiming("world.mesh_geometry");
+        GenerateMesh(&mesh, borders, cameraPos, terrain);
     }
 
     Core::CpuStageTrace lockTiming("world.mesh_publish_lock");

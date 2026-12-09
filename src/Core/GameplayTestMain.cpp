@@ -235,18 +235,18 @@ int RunWorldJobSystemSelftest()
 
     World world(1);
     const std::array<Plane, 6> noFrustum{};
-    std::vector<Chunk*> activeChunks;
-    bool allInitialMeshesReady = false;
-    for (int update = 0; update < 16 && !allInitialMeshesReady; ++update) {
-        world.Update(glm::vec3(0.0f), noFrustum);
-        world.WaitForAsyncWork();
-        activeChunks = world.GetActiveChunks();
-        allInitialMeshesReady = !activeChunks.empty();
-        for (const Chunk* chunk : activeChunks) {
-            allInitialMeshesReady = allInitialMeshesReady &&
-                chunk != nullptr && !chunk->needsMeshUpdate;
+    const auto settle = [&](const glm::vec3& center, size_t expectedChunks) {
+        for (size_t update = 0; update < expectedChunks + 24; ++update) {
+            world.Update(center, noFrustum);
+            world.WaitForAsyncWork();
+            const auto active = world.GetActiveChunks();
+            if (active.size() == expectedChunks && std::all_of(active.begin(), active.end(), [](const Chunk* chunk) {
+                    return chunk && !chunk->needsMeshUpdate;
+                })) return true;
         }
-    }
+        return false;
+    };
+    const bool allInitialMeshesReady = settle(glm::vec3(0.0f), 5);
 
     std::vector<Chunk::FaceInstance> opaqueFaces;
     std::vector<Chunk::FaceInstance> alphaFaces;
@@ -254,20 +254,59 @@ int RunWorldJobSystemSelftest()
     const size_t initialFaceCount = world.CollectVisibleFaces(
         noFrustum, opaqueFaces, alphaFaces, transparentFaces);
 
-    const glm::ivec3 testPosition(0, 101, 0);
-    world.PlaceBlock(testPosition, 1);
-    world.Update(glm::vec3(0.0f), noFrustum);
-    world.WaitForAsyncWork();
-    const bool modificationVisible = world.GetBlockAt(
-        testPosition.x, testPosition.y, testPosition.z) == 1;
+    // Cross the negative chunk boundary with a wall placed above flat terrain.
+    const glm::ivec3 testPosition(-1, 150, 0);
+    world.PlaceBlock(testPosition, BlockManager::STONE);
+    const bool editMeshed = settle(glm::vec3(0.0f), 5);
+    const auto clipped = world.ClipBlockMovement({0.2f, 150.1f, 0.2f},
+        {0.8f, 151.9f, 0.8f}, {-3.0f, 0.0f, 0.0f});
+    const bool wallClips = std::abs(clipped.x + 0.2f) < 0.0001f;
+    const auto ground = world.ClipBlockMovement({0.2f, 131.0f, 0.2f},
+        {0.8f, 132.8f, 0.8f}, {0.0f, -5.0f, 0.0f});
+    const bool groundClips = ground.y == float(Chunk::FLAT_SURFACE_Y) - 131.0f;
+
+    world.SetStreamingRadius(0);
+    const bool unloaded = settle(glm::vec3(64.0f, 0.0f, -64.0f), 1) &&
+        !world.IsChunkLoaded(glm::vec3(testPosition));
+    world.SetStreamingRadius(1);
+    const bool restored = settle(glm::vec3(0.0f), 5) &&
+        world.GetBlockAt(testPosition.x, testPosition.y, testPosition.z) == BlockManager::STONE;
+    const auto lodAt = [&](int x, int z) {
+        const auto chunk = world.chunks.find({x, z});
+        return chunk == world.chunks.end() ? 0 : chunk->second.lodLevel;
+    };
+    // Straddle the first LOD boundary, which exists in every mesh mode.
+    const bool mixedLodReady = settle(glm::vec3(8.0f, 387.7f, 8.0f), 5) &&
+        lodAt(0, 0) == 1 && lodAt(1, 0) == 2;
+    const bool lodStable = settle(glm::vec3(8.0f, 384.2f, 8.0f), 5) &&
+        lodAt(0, 0) == 1 && lodAt(1, 0) == 2;
+    const bool lodUpdated = settle(glm::vec3(8.0f, 389.0f, 8.0f), 5) && lodAt(0, 0) == 2;
+    const bool coarseReady = settle(glm::vec3(8.0f, 899.9f, 8.0f), 5);
+    const size_t coarseFaces = world.CollectVisibleFaces(noFrustum, opaqueFaces, alphaFaces, transparentFaces);
+
+    world.SetStreamingRadius(4);
+    const bool movingStart = settle(glm::vec3(8.0f, 128.0f, 8.0f), 49);
+    int framesReady = 0;
+    constexpr int travelFrames = 80;
+    for (int frame = 1; frame <= travelFrames; ++frame) {
+        const float x = 8.0f + 3.0f * frame;
+        world.Update({x, 128.0f, 8.0f}, noFrustum, 1.0f / 60.0f);
+        world.WaitForAsyncWork();
+        const int center = static_cast<int>(x) / Chunk::SIZE;
+        const auto ahead = world.chunks.find({center + 1, 0});
+        if (lodAt(center, 0) > 0 && ahead != world.chunks.end() &&
+            ahead->second.publishedMeshRevision != 0) ++framesReady;
+    }
+    const bool movingReady = movingStart && framesReady == travelFrames;
+    const bool pass = allInitialMeshesReady && initialFaceCount > 0 && editMeshed &&
+        wallClips && groundClips && unloaded && restored && mixedLodReady && coarseReady && coarseFaces > 0 &&
+        lodStable && lodUpdated && movingReady;
 
     LOGI(
-        "[WorldJobSystem] chunks=%zu initial_faces=%zu opaque=%zu alpha=%zu transparent=%zu ""initial_meshes_ready=%s modification_visible=%s -> %s",
-        activeChunks.size(), initialFaceCount, opaqueFaces.size(), alphaFaces.size(),
-        transparentFaces.size(), allInitialMeshesReady ? "true" : "false",
-        modificationVisible ? "true" : "false",
-        allInitialMeshesReady && initialFaceCount > 0 && modificationVisible ? "PASS" : "FAIL");
-    return allInitialMeshesReady && initialFaceCount > 0 && modificationVisible ? 0 : 5;
+        "[WorldJobSystem] initial_faces=%zu ready=%d edit_meshed=%d wall=%d ground=%d unload=%d restore=%d lod_mixed=%d lod_stable=%d lod_updated=%d moving_ready=%d/%d -> %s",
+        initialFaceCount, allInitialMeshesReady, editMeshed, wallClips, groundClips, unloaded, restored,
+        mixedLodReady, lodStable, lodUpdated, framesReady, travelFrames, pass ? "PASS" : "FAIL");
+    return pass ? 0 : 5;
 }
 
 bool CheckUiDocumentSnapshot(ECS::SceneSerializer& serializer)

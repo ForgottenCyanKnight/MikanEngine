@@ -48,6 +48,10 @@ public:
     void HandleBlockInteraction(World& world, int currentBlockType, const World::HitResult& hit, float deltaTime);
     void SetBlockInteractionEnabled(bool enabled) { blockInteractionEnabled = enabled; }
     bool IsBlockInteractionEnabled() const { return blockInteractionEnabled; }
+    void SetVoxelCameraCollision(bool enabled);
+    void SetVoxelCameraGravity(bool enabled);
+    bool IsVoxelCameraCollisionEnabled() const { return voxelCameraCollision; }
+    bool IsVoxelCameraGravityEnabled() const { return voxelCameraGravity; }
 
     void SetTouchEnabled(bool enabled);
     bool IsTouchEnabled() const;
@@ -115,6 +119,7 @@ private:
     void ResetTouchTracking();
     void UpdateVoxelTouchLayout();
     void ProcessVoxelTouch(SDL_Event& event);
+    void ApplyVoxelCameraMotion(ECS::TransformComponent& transform, glm::vec3 start, float deltaTime);
     static int TouchActionIndex(TouchAction action);
 
 private:
@@ -210,6 +215,16 @@ private:
     // 用它替代旧实现的 SDL_Delay(200) 去抖，避免按住 F1 时逐帧来回切换模式、
     // 并阻塞主循环约 200ms。
     bool modeToggleKeyWasDown = false;
+    bool voxelCameraCollision = false;
+    bool voxelCameraGravity = false;
+    uint64_t voxelPhysicsWorldId = 0;
+    float voxelFallVelocity = 0.0f;
+    bool voxelCameraGrounded = false;
+    bool voxelJumpKeyWasDown = false;
+    bool voxelTouchJumpRequested = false;
+    SDL_FingerID voxelJumpFinger = static_cast<SDL_FingerID>(-1);
+    glm::vec2 voxelJumpPosition{0.0f};
+    float voxelJumpRadius = 0.0f;
 };
 
 // 场景相机控制锁：游戏玩法脚本接管相机（如第三人称跟随）时置 true，

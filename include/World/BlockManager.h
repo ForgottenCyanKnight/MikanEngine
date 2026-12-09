@@ -9,6 +9,7 @@
 #include <vector>
 #include <array>
 #include <bitset>
+#include <cstdint>
 struct BlockType {
     std::string name;
     bool isTransparent;
@@ -57,6 +58,9 @@ public:
     }
     const BlockType* GetBlockTypesArray() const {
         return fastblockTypes.data();
+    }
+    bool IsCollidable(uint8_t id) const {
+        return id != WATER && fastblockTypes[id].isSolid;
     }
     // 预定义方块ID常量
     static const int AIR = 0;

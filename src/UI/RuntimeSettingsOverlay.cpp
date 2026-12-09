@@ -43,32 +43,36 @@ constexpr float kRowGap = 10.0f;
 constexpr float kContentTop = 92.0f;
 constexpr float kContentBottomPadding = 24.0f;
 constexpr float kScrollDragThreshold = 10.0f;
-constexpr float kVoxelRowHeight = 43.0f;
-constexpr float kVoxelRowGap = 5.0f;
+constexpr float kVoxelPanelWidth = 712.0f;
+constexpr float kVoxelRowHeight = 44.0f;
+constexpr float kVoxelRowGap = 6.0f;
 constexpr float kVoxelContentTop = 70.0f;
-constexpr std::array kVoxelScales{1.0f, 0.75f, 0.5f, 0.25f};
-constexpr std::array kVoxelScaleLabels{"100%", "75%", "50%", "25%"};
+constexpr std::array kVoxelScales{1.0f, 0.75f, 0.5f, 0.33f};
+constexpr std::array kVoxelScaleLabels{"100%", "75%", "50%", "33%"};
 constexpr std::array kVoxelAaLabels{"无 AA", "FXAA", "FSR 2", "NSS"};
 constexpr std::array kVoxelDistances{12, 18, 32};
 constexpr std::array kVoxelDistanceLabels{"12 区块", "18 区块", "32 区块"};
 constexpr std::array kVoxelToggleLabels{"关闭", "开启"};
-enum VoxelRow { VoxelAA, VoxelResolution, VoxelDistance, VoxelSharpen, VoxelDiagnostics };
+enum VoxelRow { VoxelAA, VoxelResolution, VoxelDistance, VoxelSimpleWater, VoxelPhysics, VoxelGravity, VoxelDiagnostics };
 struct VoxelSetting {
     const char* label;
     std::span<const char* const> options;
 };
 constexpr VoxelSetting kVoxelSettings[] = {
     {"抗锯齿", kVoxelAaLabels}, {"渲染比例", kVoxelScaleLabels}, {"区块视距", kVoxelDistanceLabels},
-    {"FSR 2 锐化", kVoxelToggleLabels}, {"性能面板", kVoxelToggleLabels},
+    {"简约水面", kVoxelToggleLabels},
+    {"物理模拟", kVoxelToggleLabels}, {"重力", kVoxelToggleLabels}, {"性能面板", kVoxelToggleLabels},
 };
+constexpr float kVoxelPanelHeight = kVoxelContentTop +
+    std::size(kVoxelSettings) * (kVoxelRowHeight + kVoxelRowGap) + 12.0f;
 
 constexpr auto kVoxelFontName = "voxel_hud_font";
 constexpr auto kVoxelFontPath = "ui/voxel_hud_font.png";
-constexpr glm::vec2 kVoxelFontAtlasSize(448, 252);
+constexpr glm::vec2 kVoxelFontAtlasSize(448, 280);
 constexpr float kVoxelFontCell = 28.0f;
 // Atlas cells 0-94 are printable ASCII. The remaining cells use this order.
 constexpr std::u32string_view kVoxelChineseGlyphs =
-    U"不使例关制前化区启围图块备开当形性抗持控支无未板染比流渲用置能范视设距送锐锯闭面齿，";
+    U"不使例关制前化区启围图块备开当形性抗持控支无未板染比流渲用置能范视设距送锐锯闭面齿，物理模拟重力简约水";
 
 float VoxelAdvance(uint32_t codepoint)
 {
@@ -212,8 +216,8 @@ RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::PanelRect() const
 {
     if (UsesVoxelSettings()) {
         const float scale = VoxelScale();
-        const float width = 592.0f * scale;
-        const float height = 316.0f * scale;
+        const float width = kVoxelPanelWidth * scale;
+        const float height = kVoxelPanelHeight * scale;
         return {(m_Width - width) * 0.5f, (m_Height - height) * 0.5f, width, height};
     }
     const float width = std::min(kPanelMaxWidth,
@@ -286,7 +290,7 @@ RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::RowRect(int row) const
 
 float RuntimeSettingsOverlay::VoxelScale() const
 {
-    return std::min({m_Width / 640.0f, m_Height / 360.0f, 2.5f});
+    return std::min({m_Width / (kVoxelPanelWidth + 36.0f), m_Height / (kVoxelPanelHeight + 24.0f), 2.5f});
 }
 
 RuntimeSettingsOverlay::Rect RuntimeSettingsOverlay::VoxelOptionRect(int row, int option, int count) const
@@ -323,13 +327,13 @@ void RuntimeSettingsOverlay::RenderVoxelOptions(Renderer2D& renderer) const
             case VoxelAA: selected = option == activeAa; break;
             case VoxelResolution: selected = std::abs(graphics.renderScale - kVoxelScales[option]) < 0.01f; break;
             case VoxelDistance: selected = distance == kVoxelDistances[option]; break;
-            case VoxelSharpen: selected = graphics.fsr2Sharpening == (option != 0); break;
+            case VoxelSimpleWater: selected = IsSimpleVoxelWaterEnabled() == (option != 0); break;
+            case VoxelPhysics: selected = g_InputController.IsVoxelCameraCollisionEnabled() == (option != 0); break;
+            case VoxelGravity: selected = g_InputController.IsVoxelCameraGravityEnabled() == (option != 0); break;
             case VoxelDiagnostics: selected = m_VoxelDiagnostics == (option != 0); break;
             }
             const bool unavailable = (row == VoxelAA && option == 2 && !fsrAvailable) ||
-                                     (row == VoxelAA && option == 3 && !nssAvailable) ||
-                                     (row == VoxelResolution && activeAa == 3 && option != 2) ||
-                                     (row == VoxelSharpen && activeAa != 2);
+                                     (row == VoxelAA && option == 3 && !nssAvailable);
             const glm::vec4 color = selected ? glm::vec4(0.20f, 0.44f, 0.35f, 0.98f)
                                               : glm::vec4(0.19f, 0.20f, 0.22f, 0.94f);
             renderer.DrawRect({button.x, button.y}, {button.w, button.h}, ApplyUIOpacity(color), 206);
@@ -436,7 +440,8 @@ void RuntimeSettingsOverlay::RenderVoxelDiagnostics(Renderer2D& renderer) const
                   gpu("raster.voxel_water_mask").data(), gpu("pp.water").data());
     line(value);
     if (nss) {
-        std::snprintf(value, sizeof(value), "NSS %s   DEP %s   BALANCED 2X", gpu("pp.nss").data(), gpu("nss.depth").data());
+        std::snprintf(value, sizeof(value), "NSS %s   DEP %s   BALANCED %.0f%%",
+                      gpu("pp.nss").data(), gpu("nss.depth").data(), graphics.renderScale * 100.0f);
     } else {
         std::snprintf(value, sizeof(value), "FSR2 %s  DEP %s  SDK %s  RCAS %s", gpu("pp.fsr2").data(), gpu("fsr2.depth").data(),
                       gpu("fsr2.reconstruct").data(), fsr2 ? (graphics.fsr2Sharpening ? "ON" : "OFF") : "--");
@@ -517,6 +522,8 @@ void RuntimeSettingsOverlay::SetOpen(bool open)
 void RuntimeSettingsOverlay::Reset()
 {
     SetOpen(false);
+    g_InputController.SetVoxelCameraCollision(false);
+    SetSimpleVoxelWaterEnabled(false);
     if (UsesVoxelSettings() && GetGameGraphicsOverrides().voxelViewDistanceChunks != 0) {
         auto graphics = GetGameGraphicsOverrides();
         graphics.voxelViewDistanceChunks = 0;
@@ -640,14 +647,18 @@ bool RuntimeSettingsOverlay::HandleClick(glm::vec2 position)
                     graphics.fxaa = option != 0; // Fallback if the selected upscaler cannot initialize.
                     break;
                 case VoxelResolution:
-                    if (ActivePassEnabled("nss") && option != 2) return true;
                     graphics.renderScale = kVoxelScales[option];
                     break;
                 case VoxelDistance: graphics.voxelViewDistanceChunks = kVoxelDistances[option]; break;
-                case VoxelSharpen:
-                    if (!ActivePassEnabled("fsr2")) return true;
-                    graphics.fsr2Sharpening = option != 0;
-                    break;
+                case VoxelSimpleWater:
+                    SetSimpleVoxelWaterEnabled(option != 0);
+                    return true;
+                case VoxelPhysics:
+                    g_InputController.SetVoxelCameraCollision(option != 0);
+                    return true;
+                case VoxelGravity:
+                    g_InputController.SetVoxelCameraGravity(option != 0);
+                    return true;
                 case VoxelDiagnostics:
                     m_VoxelDiagnostics = option != 0;
                     Core::SetRuntimeDiagnosticsEnabled(m_VoxelDiagnostics);
@@ -911,10 +922,12 @@ void RuntimeSettingsOverlay::Render(Renderer2D& renderer, int viewWidth, int vie
             : nssUnavailable ? nssUnavailable
             : nssEmulated ? "NSS Emulation available"
             : "区块视距控制流送范围";
+        char nssStatus[64];
         if (ActivePassEnabled("nss")) {
             const bool fp16 = Rendering::IsRasterNssFp16Enabled();
-            status = nssEmulated ? (fp16 ? "NSS Emulated FP16 / 50%" : "NSS Emulated FP32 / 50%")
-                                 : (fp16 ? "NSS FP16 / 50%" : "NSS FP32 / 50%");
+            std::snprintf(nssStatus, sizeof(nssStatus), "NSS%s %s / %.0f%%", nssEmulated ? " Emulated" : "",
+                          fp16 ? "FP16" : "FP32", graphics.renderScale * 100.0f);
+            status = nssStatus;
         }
         const std::string unavailable = fsrUnavailable && nssUnavailable && status == fsrUnavailable
             ? std::string(fsrUnavailable) + " / " + nssUnavailable : std::string{};

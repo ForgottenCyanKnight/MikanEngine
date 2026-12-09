@@ -14,11 +14,13 @@ Chunk::Chunk() {
 }
 
 void Chunk::Generate(int x, int z) {
+    Generate(x, z, GetWorldConfig().terrainType);
+}
+
+void Chunk::Generate(int x, int z, TerrainType type) {
     chunkX = x;
     chunkZ = z;
     Clear();
-
-    TerrainType type = GetWorldConfig().terrainType;
 
     switch (type) {
     case FLAT: GenerateFlatTerrain(); break;

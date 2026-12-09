@@ -51,7 +51,7 @@ uint32_t FindCsmMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties
 struct GpuCsmData {
     glm::mat4 shadowMatrices[CascadeShadowRenderer::MAX_CASCADES];   // 世界 → 光 NDC
     glm::vec4 splitDepths;    // 每级联 far（view depth，无效 = -1）
-    glm::vec4 params;         // x = 有效级联数，y = 启用（>0），z 保留
+    glm::vec4 params;         // x: cascade count, y: enabled, z: reserved, w: voxel casters active
 };
 }
 
@@ -296,7 +296,8 @@ glm::vec3 CascadeShadowRenderer::SnapCenterToTexelStable(const glm::vec3& center
     return right * (float)snappedLocalX + up * (float)snappedLocalY + forward * (float)centerLocalZ;
 }
 
-void CascadeShadowRenderer::UpdateCascades(int slot, const glm::mat4& view, const glm::mat4& proj, const glm::vec3& lightDir)
+void CascadeShadowRenderer::UpdateCascades(int slot, const glm::mat4& view, const glm::mat4& proj,
+                                          const glm::vec3& lightDir, float distanceScale)
 {
     if (slot < 0 || slot >= MAX_SLOTS || !m_Initialized || m_Resolution == 0) return;
     Slot& s = m_Slots[slot];
@@ -336,7 +337,7 @@ void CascadeShadowRenderer::UpdateCascades(int slot, const glm::mat4& view, cons
         // 等比分裂（LimitlessSquare GetDirectionalShadowCascadeMaxDistance）：
         // maxDist(i) = base * (scale^(i+1) - 1) / (scale - 1)
         float cascadeMaxDistance = SPLIT_BASE * (std::pow(SPLIT_SCALE, (float)(c + 1)) - 1.0f) / (SPLIT_SCALE - 1.0f);
-        cascadeMaxDistance *= focalCoverageScale;
+        cascadeMaxDistance *= focalCoverageScale * distanceScale;
         float cascadeNear = glm::max(nearP, previousSplitFar);
         float cascadeFar  = glm::min(farP, cascadeMaxDistance);
         previousSplitFar = cascadeMaxDistance;
@@ -426,7 +427,10 @@ void CascadeShadowRenderer::UpdateCascades(int slot, const glm::mat4& view, cons
         data.shadowMatrices[c] = s.valid[c] ? s.shadowMatrices[c] : glm::mat4(0.0f);
         data.splitDepths[c] = s.splitFars[c];
     }
-    data.params = glm::vec4((float)cascadeCount, cascadeCount > 0 ? 1.0f : 0.0f, 1.0f, 0.0f);
+    // SceneShadowPass expands cascade coverage only when voxel casters are active.
+    const bool voxelShadows = cascadeCount > 0 && distanceScale > 1.0f;
+    data.params = glm::vec4((float)cascadeCount, cascadeCount > 0 ? 1.0f : 0.0f, 1.0f,
+                           voxelShadows ? 1.0f : 0.0f);
     if (s.uboMapped[m_FrameIndex % 3]) memcpy(s.uboMapped[m_FrameIndex % 3], &data, sizeof(data));
 
     static bool s_matLogged = false;

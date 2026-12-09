@@ -127,6 +127,7 @@ public:
     ~Chunk() = default;
     float lastMeshDistance = -1.0f; // 上次生成网格时的距离
     void Generate(int x, int z);
+    void Generate(int x, int z, TerrainType type);
     void Clear();
     bool needsMeshUpdate = true; // 原有标记
     bool dataDirty = true;       // 新增数据变化标记

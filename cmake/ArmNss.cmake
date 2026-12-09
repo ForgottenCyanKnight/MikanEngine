@@ -55,3 +55,27 @@ function(mikan_add_arm_nss target root)
         target_link_options(${target} PRIVATE "LINKER:--exclude-libs,libMikanFsr2Sdk.a")
     endif()
 endfunction()
+
+function(mikan_add_windows_arm_nss_layers target)
+    target_compile_definitions(${target} PRIVATE MIKAN_ENABLE_RASTER_NSS=1)
+    set(MIKAN_ARM_NSS_LAYER_DIR "" CACHE PATH "Directory containing the Windows Arm ML Vulkan layer manifests and DLLs")
+    if(NOT MIKAN_ARM_NSS_LAYER_DIR)
+        return()
+    endif()
+
+    set(layer_files)
+    foreach(name VkLayer_Graph.json VkLayer_Graph.dll VkLayer_Tensor.json VkLayer_Tensor.dll)
+        set(file "${MIKAN_ARM_NSS_LAYER_DIR}/${name}")
+        if(NOT EXISTS "${file}")
+            message(FATAL_ERROR "Required Arm NSS compatibility layer file is missing: ${file}")
+        endif()
+        list(APPEND layer_files "${file}")
+    endforeach()
+
+    set(destination "$<TARGET_FILE_DIR:${target}>/arm-nss-layers")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${layer_files})
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${destination}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${layer_files} "${destination}"
+        VERBATIM)
+endfunction()

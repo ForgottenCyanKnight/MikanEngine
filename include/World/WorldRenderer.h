@@ -61,6 +61,10 @@ public:
     bool HasPreparedWater(VkCommandBuffer commandBuffer, int viewSlot) const;
     void DrawWaterToTarget(VkCommandBuffer commandBuffer, const glm::mat4& projView,
                            const glm::vec3& cameraPosition, int viewSlot);
+    // Returns the identity and mesh revision of the current shadow casters, or zeros if empty.
+    std::array<uint64_t, 2> PrepareCsmDepth(VkRenderPass renderPass);
+    void RenderCsmDepth(VkCommandBuffer commandBuffer, const glm::mat4& shadowMatrix,
+                        const std::array<Plane, 6>& cascadePlanes);
 
 private:
     struct ResidentMeshes;

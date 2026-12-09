@@ -41,6 +41,14 @@ bool IsCpuClothProjectActive()
 
 } // namespace
 
+bool HasForwardRenderWork()
+{
+    const auto& world = g_SceneRenderer.GetRenderWorld();
+    if (!world.modelGroups.empty() || !world.particles.empty() || IsCpuClothProjectActive()) return true;
+    const auto& gpuSph = GpuSphSimulation::GetInstance();
+    return IsGpuSphProjectActive() && gpuSph.IsInitialized() && gpuSph.GetRenderBuffer() != VK_NULL_HANDLE;
+}
+
 void RenderParticlePass(
     VkCommandBuffer commandBuffer, uint32_t width, uint32_t height,
     VkRenderPass renderPass, uint32_t subpass, const glm::mat4& view,

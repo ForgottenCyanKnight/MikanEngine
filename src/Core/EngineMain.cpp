@@ -469,10 +469,6 @@ extern SDL_Window* window;
 extern std::chrono::time_point<std::chrono::high_resolution_clock> g_LastTime;
 extern bool g_IsPaused;
 
-// 物理系统
-extern Physics::PhysicsManager g_PhysicsManager;
-extern std::shared_ptr<ECS::PhysicsSystem> g_PhysicsSystemPtr;
-
 // 体素世界系统
 extern std::shared_ptr<ECS::WorldSystem> g_WorldSystemPtr;
 extern World* g_World;

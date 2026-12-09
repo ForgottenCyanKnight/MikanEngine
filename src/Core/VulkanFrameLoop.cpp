@@ -23,6 +23,7 @@
 #include "Core/VulkanStartupPasses.h"
 #include "AtmosphereRenderer.h"
 #include "Game/GameManager.h"
+#include "Rendering/HiZHistory.h"
 #include "Rendering/RenderTarget.h"
 #include "Rendering/SceneRenderer.h"
 #include "Rendering/SkyboxRenderer.h"
@@ -475,8 +476,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
             Core::g_VulkanGpuProfiler.EndScope(fd->CommandBuffer, sceneViewScope);
         }
         
-        // 编辑器模式：始终生成游戏相机视角的 Hi-ZB（用于 Voxel 剔除）
-        // 不管游戏视图是否可见，都需要 Hi-ZB 数据
+        // A hidden GameView renders depth only when SceneView's culling requested it.
         {
             glm::mat4 gameView, gameProj;
             glm::vec3 gameCameraPos;
@@ -500,7 +500,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
                 // SceneView's main-camera culling needs a fresh main-camera
                 // depth source even while the GameView tab is hidden.
                 const bool sceneNeedsMainHiZ = !ProjectManager::GetInstance().GetManifest().standalone2D && g_ShowSceneView && !g_SceneChain.UsesHardwareRayTracing() && !g_GameChain.UsesHardwareRayTracing() &&
-                    g_SceneRenderer.IsGameGrassHiZCullingEnabled();
+                    HiZHistory::MainCameraDepthRequested();
                 if (g_ShowGameView || sceneNeedsMainHiZ) {
                     // SceneView 和 GameView 使用独立的聚簇网格。编辑器路径之前
                     // 只更新了 g_SceneCluster，Game composite 读取的 g_GameCluster

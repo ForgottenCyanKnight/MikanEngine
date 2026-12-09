@@ -1,6 +1,7 @@
 #include "Rendering/SceneEnvironmentPass.h"
 
 #include "AABB.h"
+#include "Core/VulkanContext.h"
 #include "World/WorldGlobals.h"
 
 #include <array>
@@ -41,6 +42,7 @@ void SceneEnvironmentPass::RenderVoxelWorld(SceneRenderer& sceneRenderer, Render
     if (!context.useMainCameraCulling) {
         worldFrustum = AABBUtils::ExtractFrustumPlanes(context.proj * context.view, -10.0f);
     }
+    const bool reflectionProbe = context.viewSlot == 2;
     sceneRenderer.m_WorldRenderer->RenderWorld(
         context.commandBuffer,
         context.width,
@@ -50,5 +52,7 @@ void SceneEnvironmentPass::RenderVoxelWorld(SceneRenderer& sceneRenderer, Render
         context.cameraPos,
         worldFrustum,
         context.viewSlot,
-        context.probeFace);
+        context.probeFace,
+        reflectionProbe ? nullptr : &context.prevProjView,
+        reflectionProbe ? glm::vec2(0.0f) : g_CurrentTAAJitter);
 }

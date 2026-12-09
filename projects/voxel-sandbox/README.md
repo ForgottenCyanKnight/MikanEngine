@@ -5,12 +5,16 @@
 | 设置 | 档位 |
 | --- | --- |
 | 抗锯齿与超分 | 无 AA、FXAA、FSR 2、Arm NSS |
-| 渲染比例 | 100%、75%、50%、25%。NSS Balanced 使用 50% 输入 |
+| 渲染比例 | 100%、75%、50%、33%。NSS 使用 Balanced 预设，33% 档先用 NSS 做 2 倍重建，再缩放到显示尺寸 |
 | 区块视距 | 12、18、32 区块，默认 12 |
-| 锐化 | FSR 2 的 RCAS 独立开关 |
+| 简约水面 | 默认关闭。开启后按菲涅尔权重混合基础水色和水底颜色，省去屏幕空间反射、折射偏移、焦散和水雾 |
+| 物理模拟 | 游戏相机与实体方块碰撞，沿墙滑动 |
+| 重力 | 开启时同时启用碰撞。WASD 水平移动，空格或触屏跳跃键起跳 |
 | 性能面板 | CPU/GPU 分段耗时、超分耗时、输入与输出尺寸、区块和绘制统计 |
 
 项目清单启用引擎的图形面板和位图字体路径。[光栅后处理链](postprocess_raster.json) 在水体合成之后、色调映射之前运行所选超分。设备或构建缺少超分能力时，对应按钮会置灰。
+
+物理模拟和重力默认关闭。只启用物理模拟时仍可飞行，空格上升，Shift 下降。关闭物理模拟会同时关闭重力。
 
 ## 桌面运行
 
@@ -32,14 +36,12 @@ out/build/linux-voxel/MikanEngine \
 
 Windows x64 和 Linux x86-64 可选用 Arm 官方 Vulkan 兼容层。先拉取固定的 NSS SDK，配置时加入 `-DMIKAN_ENABLE_ARM_NSS=ON`。本项目使用 Arm ML Emulation Layer v0.11.0。[官方兼容层下载](https://github.com/arm/ai-ml-emulation-layer-for-vulkan/releases/tag/release/v0.11.0)
 
-Windows 在 Git Bash 运行 `bash tools/fetch_arm_nss.sh --windows`。在 Visual Studio Developer PowerShell 中配置和构建 `x64-release`。将官方 `Windows_AMD64.zip` 解压后，把 `$layers` 指向包含 `bin` 的目录。引擎会在缺少 Arm 原生扩展时自动按 Graph、Tensor 的顺序启用层。
+Windows 在 Git Bash 运行 `bash tools/fetch_arm_nss.sh --windows`。解压官方 Windows x64 兼容层，在 Visual Studio Developer PowerShell 中将 `$layers` 指向解压后的 `bin` 目录，再配置并构建 `x64-release`。构建会把兼容层复制到可执行文件旁，直接启动时引擎会在缺少 Arm 原生扩展的设备上按 Graph、Tensor 顺序启用它们。
 
 ```powershell
-cmake --preset x64-release -DMIKAN_ENABLE_ARM_NSS=ON
+$layers = (Resolve-Path 'path/to/Windows_AMD64/bin').Path
+cmake --preset x64-release -DMIKAN_ENABLE_ARM_NSS=ON "-DMIKAN_ARM_NSS_LAYER_DIR=$layers"
 cmake --build --preset x64-release --target MikanEngine
-$layers = (Resolve-Path 'path/to/Windows_AMD64').Path
-$env:VK_ADD_LAYER_PATH = "$layers\bin"
-$env:PATH = "$layers\bin;$env:PATH"
 .\out\build\x64-Release\MikanEngine.exe --project "$PWD/projects/voxel-sandbox" --no-editor
 ```
 

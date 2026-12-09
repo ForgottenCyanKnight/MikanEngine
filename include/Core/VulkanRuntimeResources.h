@@ -8,6 +8,7 @@
 // not belong to the frame recording/lifecycle coordinator itself.
 VkBuffer GetShIrradianceBuffer();
 
+bool HasForwardRenderWork();
 void RenderParticlePass(
     VkCommandBuffer commandBuffer, uint32_t width, uint32_t height,
     VkRenderPass renderPass, uint32_t subpass, const glm::mat4& view,

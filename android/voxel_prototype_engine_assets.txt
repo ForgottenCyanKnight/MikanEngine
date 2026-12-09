@@ -12,9 +12,13 @@ ui/voxel_hud_font.OFL.txt
 shaders/spv/shader-build-plan.txt
 shaders/spv/gbuffer/world.vert.spv
 shaders/spv/gbuffer/world.frag.spv
+shaders/spv/shadow/voxel_world_csm.vert.spv
+shaders/spv/shadow/voxel_world_csm.frag.spv
 shaders/spv/common/fullscreen.vert.spv
 shaders/spv/gbuffer/fullscreen.frag.spv
 shaders/spv/postprocess/water_composite.frag.spv
+shaders/spv/postprocess/voxel_fog_volume.frag.spv
+shaders/spv/postprocess/voxel_fog_composite.frag.spv
 shaders/spv/postprocess/tonemap.frag.spv
 shaders/spv/postprocess/tonemap.frag.spv.triangle_debug_display.spv
 shaders/spv/postprocess/fxaa.frag.spv
