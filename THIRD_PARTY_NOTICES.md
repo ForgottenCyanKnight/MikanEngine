@@ -25,6 +25,7 @@ is authoritative; binary release packages should retain the applicable notices.
 | stb | `dependencies/stb/` | [stb license](https://github.com/nothings/stb/blob/master/LICENSE) |
 | tinyxml2 | `dependencies/tinyxml2/` | [tinyxml2 license](https://github.com/leethomason/tinyxml2/blob/master/LICENSE.txt) |
 | AMD FidelityFX Super Resolution 2 (FSR2) | `dependencies/FidelityFX-FSR2/` | [FSR2 MIT license](https://github.com/GPUOpen-Effects/FidelityFX-FSR2/blob/1680d1edd5c034f88ebbbb793d8b88f8842cf804/LICENSE.txt) |
+| AMD FidelityFX Super Resolution 3.1.4 (Upscaler, Optical Flow, Frame Interpolation) | `dependencies/FidelityFX-FSR31/` | [MIT](dependencies/FidelityFX-FSR31/LICENSE.txt) · [本地适配](dependencies/FidelityFX-FSR31/README.md) |
 | meshoptimizer | `dependencies/meshoptimizer/` | [meshoptimizer MIT license](https://github.com/zeux/meshoptimizer/blob/9e1f07b159d3cb777f1c67ed31fc11fd117986f4/LICENSE.md) |
 | zlib | `dependencies/zlib/` | [zlib license](https://github.com/madler/zlib/blob/09155eaa2f9270dc4ed1fa13e2b4b2613e6e4851/LICENSE) |
 | Mbed TLS 3.6.4 (AES-GCM/HKDF subset) | `dependencies/mbedtls/` | [`LICENSE`](dependencies/mbedtls/LICENSE), Apache-2.0 selected |

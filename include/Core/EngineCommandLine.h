@@ -4,6 +4,10 @@
 
 namespace Core {
 
+// Zero for interactive rendering. Offline temporal passes use the same
+// time step as the simulation, independent of the host GPU's speed.
+inline float headlessFrameSeconds = 0.0f;
+
 struct EngineCommandLineOptions {
     bool disableVoxelWorld = false;
     bool enableZPrepass = false;

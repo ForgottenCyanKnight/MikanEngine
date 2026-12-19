@@ -35,8 +35,8 @@ DEFINES = {
 }
 
 
-def reflect(data):
-    """Read set 1's image and constant buffer bindings from SPIR-V."""
+def reflect(data, descriptor_set=1):
+    """Read image and constant buffer bindings from SPIR-V."""
     words = struct.unpack(f"<{len(data) // 4}I", data)
     names, bindings, sets, pointers, images, variables = {}, {}, {}, {}, {}, []
     offset = 5
@@ -59,9 +59,15 @@ def reflect(data):
             variables.append(args[:3])
     kinds = {kind: [] for kind in ("storage", "sampled", "uniform")}
     for pointer, variable, storage_class in variables:
-        if sets.get(variable) != 1 or variable not in bindings:
+        if sets.get(variable) != descriptor_set or variable not in bindings:
             continue
-        kind = "uniform" if storage_class == 2 else {1: "sampled", 2: "storage"}[images[pointers[pointer]]]
+        if descriptor_set == 0 and bindings[variable] in (1000, 1001):  # SDK immutable samplers
+            continue
+        if storage_class == 12 and descriptor_set == 0:  # StorageBuffer, FSR 3.1 counters
+            kind = "uavBuffer" if names.get(variable, "").startswith("rw_") else "srvBuffer"
+            kinds.setdefault(kind, [])
+        else:
+            kind = "uniform" if storage_class == 2 else {1: "sampled", 2: "storage"}[images[pointers[pointer]]]
         name = names.get(variable)
         if not name:
             raise ValueError(f"Missing reflection name for binding {bindings[variable]}")

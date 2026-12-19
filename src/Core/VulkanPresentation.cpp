@@ -1,3 +1,4 @@
+#include "Core/VulkanFramePair.h"
 #include "Core/CpuStageTrace.h"
 #include "Core/RuntimeDiagnostics.h"
 #include "Core/DlssFrameGeneration.h"
@@ -141,6 +142,8 @@ VkResult PresentSwapchain(ImGui_ImplVulkanH_Window* window,const VkPresentInfoKH
 // 呈现一帧
 void FramePresent(ImGui_ImplVulkanH_Window* wd)
 {
+    auto continuation=std::move(Core::pendingRealFrame);
+    Core::pendingRealFrame={};
     if (IsVulkanDeviceLost()) return;
     Core::CpuStageTrace cpuStageTrace("swapchain.present");
     // 暂停状态下不执行呈现
@@ -169,8 +172,18 @@ void FramePresent(ImGui_ImplVulkanH_Window* wd)
     // 呈现到屏幕
     {Core::CpuStageTrace trace("swapchain.present_begin_marker");Core::DlssFG::Marker(4);}
     VkResult err;
-    {Core::CpuStageTrace trace("swapchain.present_dispatch");err = Core::PresentSwapchain(wd,info);}
+    {Core::CpuStageTrace trace("swapchain.present_dispatch");if(continuation){
+        // Keep both presents on the same queue. In particular, do not let
+        // the async worker pre-acquire a third image between the two.
+        err=Core::DrainPresentationQueue();
+        if(err==VK_SUCCESS||err==VK_SUBOPTIMAL_KHR)err=vkQueuePresentKHR(g_Queue,&info);
+    }else err = Core::PresentSwapchain(wd,info);}
     {Core::CpuStageTrace trace("swapchain.present_end_marker");Core::DlssFG::Marker(5);}
+    if(continuation && (err==VK_SUCCESS || err==VK_SUBOPTIMAL_KHR)){
+        wd->SemaphoreIndex=(wd->SemaphoreIndex+1)%wd->SemaphoreCount;
+        Core::CpuStageTrace pairTiming("swapchain.fg_real");
+        err=Core::SubmitRealFrame(wd,continuation);
+    }
     // 一次性截图只在确有记录时等待队列，避免影响普通帧；失败/过期呈现时
     // 仍由 EngineMain 清理阶段再次 Finalize，保证不会遗留 staging 资源。
     {Core::CpuStageTrace trace("swapchain.screenshot_finalize");Core::ScreenshotCapture::GetInstance().Finalize();}

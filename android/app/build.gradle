@@ -77,6 +77,9 @@ def syncCryptoNotices = tasks.register('syncMikanCryptoNotices', Sync) {
     from(rootProject.file('../dependencies/libwebp/COPYING')) { into('META-INF/mikan/libwebp') }
     from(rootProject.file('../dependencies/libwebp/PATENTS')) { into('META-INF/mikan/libwebp') }
     from(rootProject.file('../dependencies/libwebp/UPSTREAM.json')) { into('META-INF/mikan/libwebp') }
+    if (useFsr2 && projectManifest.nativeDependencies?.fsr31 == true) {
+        from(rootProject.file('../dependencies/FidelityFX-FSR31/LICENSE.txt')) { into('META-INF/mikan/fsr31') }
+    }
     if (useFsr2) from(rootProject.file('../dependencies/FidelityFX-FSR2/LICENSE.txt')) {
         into('META-INF/mikan/fsr2')
     }

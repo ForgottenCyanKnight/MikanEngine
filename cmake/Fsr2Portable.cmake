@@ -31,7 +31,17 @@ function(mikan_add_portable_fsr2 target root)
     target_include_directories(MikanFsr2Sdk PRIVATE "${api}" "${api}/vk"
         "${root}/dependencies/vulkan/include")
     target_compile_options(MikanFsr2Sdk PRIVATE -include "${root}/cmake/Fsr2PortableCompat.h")
-    target_include_directories(${target} PRIVATE "${api}")
-    target_compile_definitions(${target} PRIVATE MIKAN_ENABLE_RASTER_FSR2=1 FFX_GCC)
+    if(ANDROID)
+        # Only the Vulkan device request and the FSR2 adapter need these
+        # definitions. Keep SDK headers out of unrelated mobile sources.
+        set(adapter "${root}/src/Rendering/Denoising/Fsr2Raster.cpp")
+        set_property(SOURCE "${adapter}" "${root}/src/Core/VulkanDeviceSetup.cpp"
+            APPEND PROPERTY COMPILE_DEFINITIONS MIKAN_ENABLE_RASTER_FSR2=1)
+        set_property(SOURCE "${adapter}" APPEND PROPERTY COMPILE_DEFINITIONS FFX_GCC)
+        set_property(SOURCE "${adapter}" APPEND PROPERTY INCLUDE_DIRECTORIES "${api}")
+    else()
+        target_include_directories(${target} PRIVATE "${api}")
+        target_compile_definitions(${target} PRIVATE MIKAN_ENABLE_RASTER_FSR2=1 FFX_GCC)
+    endif()
     target_link_libraries(${target} PRIVATE MikanFsr2Sdk)
 endfunction()

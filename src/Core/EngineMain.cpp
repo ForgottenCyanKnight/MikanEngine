@@ -934,6 +934,7 @@ extern "C" int MikanEngineMain(int argc, char* argv[]) {
         fixedDeltaSeconds = 1.0f / commandLine.videoFps;
         g_ShowFPS = false;
     }
+    Core::headlessFrameSeconds = headless ? fixedDeltaSeconds : 0.0f;
     if (!g_EnableVoxelWorld) {
         LOGI("Voxel world disabled (--no-voxel-world)");
     }

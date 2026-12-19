@@ -1,3 +1,4 @@
+#include "Core/VulkanFramePair.h"
 #include "Core/CpuStageTrace.h"
 #include "Core/DlssFrameGeneration.h"
 #ifndef VK_ENABLE_BETA_EXTENSIONS
@@ -85,6 +86,7 @@ bool IsGpuSphProjectActive()
 
 void ResetFrameLoopSynchronizationState()
 {
+    Core::pendingRealFrame={};
     g_LastSharedRenderFence = VK_NULL_HANDLE;
 }
 
@@ -169,6 +171,7 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
 #ifdef __ANDROID__
     if (g_SwapChainRebuild) return;
 #endif
+    Core::pendingRealFrame={};
     static bool previousTriangleDebug = false;
     if (previousTriangleDebug != g_ShowTriangleDebug) {
         previousTriangleDebug = g_ShowTriangleDebug;
@@ -710,4 +713,43 @@ void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data,
 uint64_t GetCurrentFrameSerial()
 {
     return g_renderFrameSerial;
+}
+
+// The render targets, post-process descriptor sets and mapped HUD vertices
+// are shared. Retire their previous use before recording the second display
+// pass. Keep the last fence for the next normal frame's existing wait.
+VkResult Core::SubmitRealFrame(ImGui_ImplVulkanH_Window* wd, const DisplayPass& draw)
+{
+    const auto available=wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
+    VkResult err=AcquirePresentationImage(wd->Swapchain,available,&wd->FrameIndex);
+    if(err!=VK_SUCCESS && err!=VK_SUBOPTIMAL_KHR)return err;
+    const auto& fd=wd->Frames[wd->FrameIndex];
+    VkFence fences[]={fd.Fence,g_LastSharedRenderFence};
+    err=vkWaitForFences(g_Device,fences[0]==fences[1]?1:2,fences,VK_TRUE,UINT64_MAX);
+    if(err!=VK_SUCCESS)return err;
+    if((err=vkResetCommandPool(g_Device,fd.CommandPool,0))!=VK_SUCCESS)return err;
+    VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if((err=vkBeginCommandBuffer(fd.CommandBuffer,&begin))!=VK_SUCCESS)return err;
+    draw(fd.CommandBuffer,g_CompositeFramebuffers[wd->FrameIndex]);
+    if((err=vkEndCommandBuffer(fd.CommandBuffer))!=VK_SUCCESS)return err;
+
+    const auto complete=wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
+    const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submit.waitSemaphoreCount=submit.signalSemaphoreCount=submit.commandBufferCount=1;
+    submit.pWaitSemaphores=&available;
+    submit.pWaitDstStageMask=&stage;
+    submit.pCommandBuffers=&fd.CommandBuffer;
+    submit.pSignalSemaphores=&complete;
+    if((err=vkResetFences(g_Device,1,&fd.Fence))!=VK_SUCCESS)return err;
+    if((err=vkQueueSubmit(g_Queue,1,&submit,fd.Fence))!=VK_SUCCESS)return err;
+    g_LastSharedRenderFence=fd.Fence;
+
+    VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+    present.waitSemaphoreCount=present.swapchainCount=1;
+    present.pWaitSemaphores=&complete;
+    present.pSwapchains=&wd->Swapchain;
+    present.pImageIndices=&wd->FrameIndex;
+    return vkQueuePresentKHR(g_Queue,&present);
 }
