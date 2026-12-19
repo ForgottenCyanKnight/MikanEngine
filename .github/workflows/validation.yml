@@ -56,6 +56,27 @@ jobs:
         with:
           arch: x64
 
+      - name: Install pinned glslang for FSR 3.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '16.6.0'
+          $asset = "glslang-$version-windows-x86_64-release.zip"
+          $archive = Join-Path $env:RUNNER_TEMP $asset
+          $destination = Join-Path $env:RUNNER_TEMP "glslang-$version"
+          $expected = '82bf434e69b9bb4829de7e2b4bc2c5e7a7861e53d66cf75e5cc70f5f694a8d9b'
+          Invoke-WebRequest -Uri "https://github.com/KhronosGroup/glslang/releases/download/$version/$asset" -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw "SHA256 mismatch for $asset"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $compiler = Get-ChildItem -LiteralPath $destination -Recurse -File -Filter glslangValidator.exe | Select-Object -First 1
+          if (-not $compiler) { throw "glslangValidator.exe not found in $asset" }
+          Write-Host "FSR 3.1 shader compiler: $($compiler.FullName)"
+          & $compiler.FullName --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "FSR31_HOST_COMPILER=$($compiler.FullName)" >> $env:GITHUB_ENV
+
       # 构建目录缓存：Jolt/引擎的 .obj 按 Ninja 依赖增量复用，二次推送只重编
       # 改动文件（首跑仍全量 ~15min，命中后降到 1-3min）。CMake/Ninja 依赖
       # 跟踪可靠（.inl 已用 OBJECT_DEPENDS 显式声明），缓存目录直接可用。
@@ -63,13 +84,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: out/build/x64-Release
-          key: build-x64-release-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'cmake/**', 'patches/**', '.gitmodules', 'src/**', 'include/**', 'tests/**', 'engine/shaders/glsl/**', 'dependencies/**') }}
+          key: build-x64-release-glslang-16.6.0-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'cmake/**', 'patches/**', '.gitmodules', 'src/**', 'include/**', 'tests/**', 'engine/shaders/glsl/**', 'dependencies/**') }}
           restore-keys: |
-            build-x64-release-
+            build-x64-release-glslang-16.6.0-
 
       - name: Configure
         shell: pwsh
-        run: cmake --preset x64-release
+        run: cmake --preset x64-release -DMIKAN_ENABLE_FSR31=ON "-Dfsr31_compiler:FILEPATH=$env:FSR31_HOST_COMPILER"
 
       - name: Verify Box2D dependency linkage and friction callbacks
         shell: pwsh
