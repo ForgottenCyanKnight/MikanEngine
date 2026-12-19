@@ -70,8 +70,8 @@ jobs:
             throw "SHA256 mismatch for $asset"
           }
           Expand-Archive -LiteralPath $archive -DestinationPath $destination
-          $compiler = Get-ChildItem -LiteralPath $destination -Recurse -File -Filter glslangValidator.exe | Select-Object -First 1
-          if (-not $compiler) { throw "glslangValidator.exe not found in $asset" }
+          $compiler = Get-ChildItem -LiteralPath $destination -Recurse -File -Filter glslang.exe | Select-Object -First 1
+          if (-not $compiler) { throw "glslang.exe not found in $asset" }
           Write-Host "FSR 3.1 shader compiler: $($compiler.FullName)"
           & $compiler.FullName --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
